@@ -17,6 +17,7 @@ tracks, and write only in its ``build/``.
    $ tasks/kernel/mrproper --directory ~/linux
    $ tasks/kernel/series --directory ~/linux --range v7.3..
    $ tasks/kernel/checkpatch --directory ~/linux --range v7.3..
+   $ tasks/kernel/objects --directory ~/linux
    $ tasks/kernel/sparse --directory ~/linux --object init/main.o
    $ tasks/kernel/smatch --directory ~/linux --object init/main.o
 
@@ -33,6 +34,21 @@ with the tree's checkpatch.pl, ``--strict``, before a submission, as
 
 One object at a time
 ====================
+
+:src:`objects <tasks/kernel/objects>` lists the object files to check:
+the ones the build compiles from the C files the tree's series changes
+(:ref:`records-series`), each on an ``object:`` line. A C file the
+configuration does not compile is on an ``unbuilt:`` line, so what no
+check covers shows. Run it after the build:
+
+.. code-block:: console
+   :class: cmd-host
+
+   $ tasks/kernel/objects --directory ~/linux
+   …
+   object: block/blk-merge.o
+   object: drivers/nvme/host/core.o
+   unbuilt: drivers/block/swim.c
 
 .. _kernel-configuration:
 
