@@ -17,8 +17,8 @@ the run made for itself, tasks act as root over SSH.
 
 ## 2. The host provides the tools
 
-A task runs each tool by its name, from `PATH`, and never fetches or
-installs one. The host's distribution provides the tools, and the
+A task runs each tool by its name, from `PATH`, and never fetches one or
+installs a package. The host's distribution provides the tools, and the
 developer installs them from the list the documentation gives for it.
 [Nix] is one of the distributions and the preferred one, for
 reproducibility: it pins every tool, so two hosts given the same inputs
@@ -45,12 +45,19 @@ drop-in of theirs.
 
 A task changes no file that a tree a person works in tracks. In a tree it
 is given, it writes only where its tool keeps what it makes apart from the
-sources, as kbuild keeps a build in `build/`. What tasks share lives in
-the directory of the tool that owns it, under `~/.local/state` or
-`~/.cache` as [UAPI.9] sorts a user's files. Beyond those places a task
-writes only scratch under `$TMPDIR`, never a configuration file of the
-developer's. A task's unit enforces what it can: a kernel task's make
-sees the tree and the developer's home read-only.
+sources, as kbuild keeps a build in `build/`. A tool with no build
+directory, as smatch, builds beside its sources in the files its
+`.gitignore` names, in a clone the developer keeps for the build. What
+tasks share lives in the directory of the tool that owns it, under
+`~/.local/state` or `~/.cache` as [UAPI.9] sorts a user's files, and a
+tool a task installs under `~/.local/lib` and `~/.local/bin`. Beyond
+those places a task writes only scratch under `$TMPDIR`, never a
+configuration file of the developer's. The machine files under
+`~/.config/qemu/systemd` are the one exception: qemu-system-generator
+reads them only there, and the tasks of `tasks/qemu-system` write them.
+A task's unit enforces what it
+can: a kernel task's make sees the tree and the developer's home
+read-only.
 
 ## 5. Commands a developer can run
 
