@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# Guest: a distribution's userspace on a kernel built here
+# The fs fragments build the distributions' root file systems and the
+# EFI partition's vfat. The builtin fragments build in what a guest
+# uses before it can load a module (designs/guests.md, 2).
+core/64bit.config
+core/modules.config
+core/core.config
+core/systemd.config
+core/initrd.config
+core/acpi-poweroff.config
+arch/${ARCH}.config
+fs/btrfs.config
+fs/ext4.config
+fs/fat.config
+virt/virtio-fs.config
+virt/virtio-net.config
+virt/vsock.config
+virt/virtio-extras.config
+builtin/virt/vsock.config
+builtin/virt/virtio-fs.config
