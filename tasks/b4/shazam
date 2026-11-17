@@ -7,6 +7,9 @@
 ##
 ##   tasks/b4/shazam --directory ~/wt/qemu \
 ##       --message-id 20260101-topic-v1-0-0123456789ab@example.org
+##
+## Its tool's output goes to stdout and stderr in
+## build/logs/b4-shazam/ of DIR.
 . "$(dirname "$0")/../common/task"
 : "${directory:?} ${message_id:?}"
 directory=$(realpath "$directory")
