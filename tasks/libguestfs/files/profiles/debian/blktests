@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# What blktests' README lists to build and run it.
+install gcc,g++,make,liburing-dev
+install gawk,fio,blktrace,parted,nvme-cli,sg3-utils
+install e2fsprogs,xfsprogs,f2fs-tools,btrfs-progs
+install multipath-tools,dmsetup,nbd-client,nbd-server
+install python3,ethtool,iproute2
+install cryptsetup,lvm2,mdadm,bcache-tools,ktls-utils,fscrypt,expect,bc
+# With no export configured, nbd-server fails at each boot. The nbd
+# tests start their own.
+run-command systemctl disable nbd-server.service
+# blktests reads /proc/config.gz and loads no module for it.
+write /etc/modules-load.d/blktests.conf:configs
