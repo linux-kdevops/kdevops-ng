@@ -240,5 +240,8 @@ tree:
 The series' page then says of each test how it went on both:
 ``passes on both``, or what the series changed.
 
+A test that differs
+===================
+
 .. _blktests: https://github.com/linux-blktests/blktests
 .. _blktests' own page: https://github.com/linux-blktests/blktests/blob/master/Documentation/running-tests.md
