@@ -11,3 +11,9 @@ TEST_DEVS=(/dev/nvme0n1)
 
 # Made in the guest by tasks/libguestfs/blktests.
 NORMAL_USER=blktests
+
+# The transports the nvme group sets its targets up on: it runs each
+# test once for every one named, and a test of one transport is not
+# run on another. All four take the group four times as long as loop
+# alone, which is blktests' own default.
+NVMET_TRTYPES="loop tcp rdma fc"
