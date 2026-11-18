@@ -142,6 +142,15 @@ the checkout is there under the name it has on the host:
 where a test failed. How the command reaches the guest is yours, or a
 :term:`workflow <Workflow>`'s: the task opens no connection.
 
+What a machine lacks
+====================
+
+The workflow takes ``--requirements yes`` for the same after the
+machine has booted. A test that could run is skipped with ``requirements
+met``, which the task leaves out. Every group takes under a minute on a
+machine of two vCPUs. Nothing is recorded: that skip would stand over the
+verdict of a full run, and says nothing about the kernel.
+
 The records
 ===========
 
