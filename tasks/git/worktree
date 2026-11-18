@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/git/worktree --directory DIR --path PATH --commit-ish COMMIT-ISH
+##
+## Add PATH as a detached worktree of the tree in DIR, at COMMIT-ISH,
+## where PATH has none, and leave a worktree already there as it is. It
+## makes PATH whole or not at all:
+##
+##   tasks/git/worktree --directory ~/linux --path ~/wt/series \
+##       --commit-ish HEAD
+##
+## It runs no unit and leaves no record: git writes the repository of
+## DIR, which is not the tree's build/ that a unit may write.
+. "$(dirname "$0")/../common/task"
+: "${directory:?} ${path:?} ${commit_ish:?}"
+
+transcript
+# git writes PATH/.git first and then checks the files out, so a run cut
+# in between leaves a PATH that looks done. The checkout is made at
+# PATH.new and moved last; a rerun takes a cut one away.
+if [ ! -e "$path/.git" ]; then
+	rm --recursive --force --verbose "$path.new"
+	git -C "$directory" worktree prune
+	git -C "$directory" worktree add --detach "$path.new" "$commit_ish"
+	git -C "$directory" worktree move "$path.new" "$path"
+fi
