@@ -1,0 +1,21 @@
+; SPDX-License-Identifier: copyleft-next-0.3.1
+;
+; Atomic writes racing with the reads that verify them: a torn write
+; fails the crc64 check. The jobs share one range on purpose, so
+; verify_write_sequence is off (fio's examples/atomic-verify.fio).
+; size is a quarter of a 1 GiB namespace. metrics.jq needs
+; group_reporting.
+
+[atomic-verify]
+filename=${DEVICE}
+rw=randwrite
+bs=4k
+size=256m
+direct=1
+ioengine=libaio
+iodepth=16
+verify=crc64
+atomic=1
+verify_write_sequence=0
+numjobs=10
+group_reporting
