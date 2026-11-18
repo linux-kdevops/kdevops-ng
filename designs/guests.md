@@ -279,6 +279,21 @@ lie together.
   number. The kernel is not a link in the state directory: the
   generator has systemd make a share that lies there, and that would
   reach into the developer's tree.
+- `tasks/qemu-system/family` makes the family's directory equal to
+  the repository's, so a line the repository no longer has goes too. The
+  family's file runs as it is, with no line
+  a developer must change first, so a workflow makes a machine with no
+  step by hand; what a series asks of its machines, as the QEMU it is
+  tested on, the developer changes there.
+- The root a kernel command line names differs by distribution, the
+  first partition on Debian and Ubuntu, a btrfs subvolume of the third
+  on Fedora. The distribution's file under
+  `tasks/libguestfs/files/images` says it, beside where its image
+  comes from, and `tasks/qemu-system/machine` reads it there, so the
+  machine's file has it and no family's file is per distribution.
+- `download_image` leaves a link named for the distribution beside
+  the image, `debian-14.qcow2`, so a workflow names an image without
+  the file name its distribution gave it.
 - A long group splits by what its config sets, the transports of nvme.
   The config reads the transport from the machine's name, so every
   machine has the same file and the same disk, any of them can run any

@@ -69,12 +69,13 @@ the directory is there, with the config, before the machine starts:
 namespaces as the devices of the tests that need one, which run once
 on each and overwrite it. The second has metadata, which a few tests
 ask of their device. Change it on the host, with the guest running or
-not: the next run reads it. `blktests' own page`_ lists what else it can set.
+not: the next run reads it. `blktests' own page`_ lists what else it
+can set.
 
 .. literalinclude:: ../../tasks/blktests/files/config
    :language: bash
    :caption: ~/.local/state/qemu-system/guest/blktests/config
-   :start-at: # CHANGE
+   :start-at: dev_group=
 
 Nothing mounts the share as the guest boots. The unit and the task
 below each mount it first, and on a machine without it they fail
