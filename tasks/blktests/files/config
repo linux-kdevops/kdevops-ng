@@ -8,3 +8,6 @@
 # CHANGE: the devices a test that needs one runs on, and overwrites:
 # the machine's NVMe namespace.
 TEST_DEVS=(/dev/nvme0n1)
+
+# Made in the guest by tasks/libguestfs/blktests.
+NORMAL_USER=blktests
