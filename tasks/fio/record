@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/fio/record --directory DIR --machine NAME --job JOB
+##
+## File the sample that the fio job JOB left in the guest of the running
+## machine NAME, on the kernel the Linux tree in DIR built, as a record
+## of that build:
+##
+##   tasks/fio/record --directory ~/linux --machine fio-atomic-series \
+##       --job atomic-merge
+##
+## Its tool's output goes to stdout and stderr in
+## build/logs/fio-record/ of DIR, and the metrics beside them.
+. "$(dirname "$0")/../common/task"
+. "$(dirname "$0")/../common/kbuild"
+: "${machine:?} ${job:?}"
+settings+=(--property=StateDirectory=krecords)
+. "$(dirname "$0")/../common/unit"
+files=$(realpath "$(dirname "$0")")/files
+sum=$(sha256sum <"$build/.config")
+share=${XDG_STATE_HOME:-$HOME/.local/state}/qemu-system/$machine/fio
+results=$share/$(<"$build/include/config/kernel.release")-${sum::12}
+# disk_util names the device without /dev/.
+device=$(sed --quiet 's|^DEVICE=/dev/||p' "$share/config")
+IFS=$'\t' read -r started seconds exit_status \
+	< <(jq --raw-output --from-file "$files/sample.jq" "$results/$job/fio.json")
+pid=$(systemctl --user show --property=MainPID --value "qemu-system@$machine.service")
+qemu=$(readlink "/proc/$pid/exe")
+
+transcript
+jq --raw-output --arg device "$device" --from-file "$files/metrics.jq" \
+	"$results/$job/fio.json" >"$log/metrics"
+# The install put this tree's job file in the guest.
+"${unit[@]}" krecord sample --command "fio $job.fio" \
+	--output "fio/$device/$job.json" --exit "$exit_status" \
+	--started "$started" --seconds "$seconds" \
+	--machine "$results/machine" --install "$results/machine" \
+	--qemu "$qemu" --metrics "$log/metrics" --job "$files/jobs/$job.fio" \
+	--output-file "$results/$job/stderr" "${config[@]}" "${producer[@]}"
