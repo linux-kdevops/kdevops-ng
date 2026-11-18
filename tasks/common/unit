@@ -1,18 +1,11 @@
 # shellcheck shell=bash disable=SC2034 # the task that sources this reads it
 # SPDX-License-Identifier: copyleft-next-0.3.1
-# The unit a task runs its tool in, as "${unit[@]}" before the tool's
-# command: a transient unit of the developer's service manager, named for
-# the task and its process. It runs in $directory and sees the developer's
-# home read-only (designs/principles.md, 4). $settings are the options of
-# systemd-run a task or its tasks/common file adds: what of $directory
-# the tool may write.
-# systemd writes the tool's standard output and standard error to the
-# files stdout and stderr of $log, a directory of the tree's build/ named
-# for the task, and for the object where the task checks one
-# (designs/output.md). The tool's exit status is the task's.
-# The unit gets none of the caller's environment, so each of $variables
-# that is set is named, and the log shows it (designs/tasks.md, I2).
-: "${directory:?} ${variables[*]:?} ${settings[*]:?}"
+# "${unit[@]}" goes before a tool's command (designs/tasks.md, 6, and
+# designs/output.md). $settings is what of $directory the tool may write.
+: "${directory:?} ${settings[*]:?}"
+# A tool that reads no variable still names an empty list.
+# shellcheck disable=SC2154 # the task sets it
+declare -p variables >/dev/null
 task=$(basename "$(dirname "$0")")-$(basename "$0")
 name=$task-$$.service
 log=build/logs/$task${object:+/$object}
