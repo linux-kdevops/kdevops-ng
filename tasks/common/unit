@@ -22,13 +22,8 @@ unit=(systemd-run --user --unit="$name" --wait --collect
 	"${settings[@]}" --property=ReadWritePaths="$directory/$log"
 	--property=StandardOutput="append:$directory/$log/stdout"
 	--property=StandardError="append:$directory/$log/stderr")
-# A task that leaves a record names krecord's options in $record
-# (designs/tasks.md, R1): systemd runs krecord as the tool exits, pass or
-# fail. The record holds the files of $log that $outputs names, stderr
-# where the task names none (R2). The "-" has systemd ignore krecord's
-# exit status and env finds krecord on the unit's PATH, so a host without
-# krecord still does the work. A word with a space is quoted, and a quote
-# in it escaped, as systemd reads the line.
+# $producer is for a task that hands krecord its options itself.
+producer=(--producer kdevops-ng --producer-tree "$(realpath "$(dirname "$0")")")
 if [ -n "${record[*]-}" ]; then
 	# "-" ignores krecord's exit status, and env lets a host without
 	# krecord do the work (designs/tasks.md, R4).
@@ -37,8 +32,7 @@ if [ -n "${record[*]-}" ]; then
 		record+=(--output-file "$log/$output")
 	done
 	# Quote a word with a space as systemd reads the line.
-	for word in "${record[@]}" --producer kdevops-ng \
-		--producer-tree "$(realpath "$(dirname "$0")")"; do
+	for word in "${record[@]}" "${producer[@]}"; do
 		case $word in *' '*) word="\"${word//\"/\\\"}\"" ;; esac
 		stop+=" $word"
 	done
