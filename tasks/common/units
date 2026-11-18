@@ -1,0 +1,10 @@
+# shellcheck shell=bash disable=SC2034 # the task that sources this reads $units
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# The tree keeps no owner or mode for /usr/lib. Each suite installs all
+# the units, since suite-machine@.service is every suite's.
+system=/usr/lib/systemd/system
+units=()
+for unit in "$(realpath "$(dirname "$0")")"/files/units/*; do
+	file=$system/$(basename "$unit")
+	units+=(--upload "$unit:$file" --chown "0:0:$file" --chmod "0644:$file")
+done

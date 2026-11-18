@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+
+[Unit]
+Description=fio %i
+Documentation=https://fio.readthedocs.io/
+Requires=fio-job@%i.service
+After=fio-job@%i.service
+
+[Service]
+Type=oneshot
+# The job files expand ${DEVICE}, which this sets.
+EnvironmentFile=/var/lib/fio/config
+StandardOutput=truncate:/run/fio/%i/fio.json
+StandardError=truncate:/run/fio/%i/stderr
+ExecStart=/usr/lib/fio/bin/fio --output-format=json /usr/lib/fio/jobs/%i.fio

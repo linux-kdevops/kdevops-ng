@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# systemd opens fio@%i.service's output files before any of its
+# commands, so this unit makes their directory. It stays inactive, so
+# each start of fio@%i.service empties it again.
+
+[Unit]
+Description=fio job %i directory
+Requires=suite-machine@fio.service
+After=suite-machine@fio.service
+
+[Service]
+Type=oneshot
+ExecStart=rm --recursive --force --verbose /run/fio/%i
+ExecStart=mkdir --verbose /run/fio/%i
