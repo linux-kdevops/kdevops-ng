@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/lorefetch/record --directory DIR --profile NAME
+##
+## File as records the series that tasks/lorefetch/fetch fetched for
+## the kernel profile NAME and the Linux tree DIR:
+##
+##   tasks/lorefetch/record --directory ~/linux --profile nvm-express-driver
+##
+## Its tool's output goes to stdout and stderr in
+## build/logs/lorefetch-record/ of DIR.
+. "$(dirname "$0")/../common/task"
+. "$(dirname "$0")/../common/lore"
+. "$(dirname "$0")/../common/prefix"
+# krecord keeps the records under it where it is set.
+variables=(XDG_STATE_HOME)
+settings=(--property=ReadOnlyPaths="$directory"
+	--property=StateDirectory=krecords)
+. "$(dirname "$0")/../common/unit"
+
+transcript
+"${unit[@]}" krecord lore --maildir "$maildir" --query "$query" \
+	--lorefetch "$prefix" "${producer[@]}"
