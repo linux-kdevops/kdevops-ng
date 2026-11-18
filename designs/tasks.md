@@ -223,7 +223,8 @@ inputs and values, then the commands.
   that needs what a tool printed reads the file. A task with no tool to
   run, only commands on files, as `tasks/smatch/uninstall`'s `rm`, starts
   no unit. Nor does one that leaves no record and runs nothing a tree
-  holds, as `tasks/pgpkeys/verify`'s `git verify-commit` or
+  holds, as `tasks/pgpkeys/verify`'s `git verify-commit`, the `go build`
+  of `tasks/dagu/build`, which compiles a tree and runs none of it,
   `tasks/libguestfs/download_image`'s `curl`: a unit would give it nothing to
   limit, keep or measure.
 - U2. The unit is named for the task and the task's process, as
