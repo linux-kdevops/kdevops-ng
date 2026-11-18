@@ -182,27 +182,37 @@ Several guests at once
 
 A group runs in one guest, and a host has room for more than one: each
 group gets a guest of its own, on the series' kernel and on the base's,
-and they run side by side. The machines are a family, as
-qemu-system-generator reads one: the lines they share lie in
-directories named for the start of their names, and a machine's own
-file holds its vsock number and its share.
+and they run side by side. A machine is named for the suite, the group
+and the kernel, with a name of the series after it where two are
+tested at once:
 
-:src:`guest-blktests-.qemu.d <tasks/qemu-system/files/machines/guest-blktests-.qemu.d/10-machine.conf>`
-   What every machine named ``guest-blktests-*`` has. Its namespaces
-   are sparse files the machine makes empty at each start, so they
-   take no room until a test writes.
+.. code-block:: text
 
-:src:`guest-blktests-series-.qemu.d <tasks/qemu-system/files/machines/guest-blktests-series-.qemu.d/10-kernel.conf>`, :src:`guest-blktests-base-.qemu.d <tasks/qemu-system/files/machines/guest-blktests-base-.qemu.d/10-kernel.conf>`
-   The kernel of the machines named for the series, and for its base.
+   blktests-block-series        blktests-block-base
+   blktests-nvme-tcp-series     blktests-nvme-tcp-base
+   blktests-nvme-rdma-series    blktests-nvme-rdma-base
 
-:src:`guest-blktests-series-block.qemu <tasks/qemu-system/files/machines/guest-blktests-series-block.qemu>`
-   One machine. Copy it for each, and change the two lines marked.
+The nvme group is the long one, and splits by transport: the config
+sets ``NVMET_TRTYPES`` to the transport in the machine's name, so the
+machines share one file, and a machine named for none runs all four.
 
-Name a machine for the kernel and the group it runs,
-``guest-blktests-base-nvme-tcp``. The nvme group is the long one, and
-splits by transport: the config sets ``NVMET_TRTYPES`` to the transport
-in the machine's name, so the machines share one file, and a machine
-named for none runs all four.
+The machines are a family, as qemu-system-generator reads one, and
+:src:`tasks/qemu-system/files/families/blktests` has its two files.
+``blktests-.qemu.d`` holds what every machine named ``blktests-*`` has,
+and a machine's own file, written from ``template.qemu``, its vsock
+number and its kernel. The namespaces are sparse files the machine
+makes empty at each start, so they take no room until a test writes.
+
+The workflow's tasks run alone as well:
+:src:`tasks/blktests/start` runs a group in a machine's guest from the
+host, and :src:`is-active <tasks/qemu-system/is-active>`
+of :doc:`qemu-system` says whether a guest has booted. Both reach the
+guest as ``systemctl --host`` does.
+
+Size the machines to the host: each takes the processors and memory the
+family's file names, and more guests than the host has processors make
+the tests that measure time fail. ``systemctl --user stop
+machines.target`` stops them all.
 
 The base
 ========

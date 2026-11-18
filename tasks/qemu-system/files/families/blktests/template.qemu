@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# What one machine of the blktests-* family has for itself, beside the
+# lines of blktests-.qemu.d: its vsock number, the kernel it boots and
+# the root of its disk's distribution. tasks/qemu-system/machine writes
+# it as ~/.config/qemu/systemd/NAME.qemu, with each in place of a word
+# between at signs.
+
+[QEMU]
+device=vhost-vsock-pci-non-transitional,guest-cid=@cid@
+kernel=@directory@/build/arch/x86_64/boot/bzImage
+initrd=@directory@/build/initrd
+append=console=ttyS0 @root@ rw TERM=dumb
+
+[virtiofsd]
+shared-dir=@directory@/build/mod-install/lib/modules
+tag=modules
+cache=always
+sandbox=namespace
+uid-map=:0:%U:1:
+gid-map=:0:%G:1:
