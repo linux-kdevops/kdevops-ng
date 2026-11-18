@@ -323,6 +323,15 @@ lie together.
   group under KASAN. The unit has `OOMPolicy=continue`, so a test
   that is killed fails and the group goes on.
 
+## 9c. A series goes from its Message-ID to records
+
+- The profile's default is the one every blktests group runs on. A
+  series of another subsystem names its own.
+- Machines are named without the series, so one series runs at a time.
+- b4 shazam applies the latest revision of a series, and `tasks/b4/mbox`
+  keeps the thread of the revision the ID names. A caller gives the ID of
+  the latest revision, or the base and the applied tree disagree.
+
 ## 9b. fio is a suite on the same disk
 
 fio is installed and run as a suite is (sections 7 to 10), and the
