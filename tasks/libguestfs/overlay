@@ -12,6 +12,7 @@
 : "${directory:?} ${backing_file:?}"
 
 transcript
+mkdir --parents --verbose "$directory"
 # The overlay keeps IMAGE as given, and a relative one resolves here.
 # shellcheck disable=SC2164 # errexit ends the task where cd fails
 cd "$directory"

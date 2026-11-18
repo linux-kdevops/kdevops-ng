@@ -8,8 +8,6 @@
 ##
 ##   tasks/libguestfs/download_image \
 ##       --directory ~/.local/state/machines --distribution debian-13
-##
-## The download lies in download/ of DIR until the image has passed.
 . "$(dirname "$0")/../common/task"
 : "${directory:?} ${distribution:?}"
 # shellcheck disable=SC2034 # the distribution's file reads it
@@ -30,4 +28,5 @@ curl --fail --fail-early --location --continue-at - --remote-name-all "${urls[@]
 "${verify[@]}"
 "${check[@]}"
 mv --verbose "$image" "$directory"
+ln --symbolic --force --verbose "$image" "$directory/$distribution.qcow2"
 rm --recursive --verbose "$directory/download"
