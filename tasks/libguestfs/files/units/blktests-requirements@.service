@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# The instance is escaped as for blktests@.service. --require-only needs
+# a blktests that has it.
+
+[Unit]
+Description=blktests requirements of %I
+Documentation=https://github.com/linux-blktests/blktests
+Requires=suite-machine@blktests.service
+After=suite-machine@blktests.service
+
+[Service]
+Type=oneshot
+PrivateTmp=yes
+WorkingDirectory=/usr/lib/blktests
+StandardOutput=truncate:/run/blktests/%i.requirements
+StandardError=truncate:/run/blktests/%i.requirements.stderr
+ExecStart=/usr/lib/blktests/check --require-only \
+	--config=/var/lib/blktests/config --output=/tmp/blktests %I
