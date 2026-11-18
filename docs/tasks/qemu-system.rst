@@ -27,6 +27,14 @@ A machine that names a key powers its guest off over :cmd:`ssh` when it
 stops, and has its power button pressed otherwise. ``restart`` is what a
 guest takes a rebuilt kernel with.
 
+:src:`is-active <tasks/qemu-system/is-active>` asks the guest's own
+systemd whether it has booted, by the target it boots to, from the
+host as ``systemctl --host`` does. It fails while the guest takes no
+connection yet or still boots, so a
+:term:`workflow <Workflow>` repeats it. A unit of the guest that
+failed does not fail it: a suite's tests leave such units, as
+nvme-cli's connection unit after a test of a fabric.
+
 :src:`status <tasks/qemu-system/status>` shows the unit, the command it
 runs, and the processor time and memory it has taken.
 :src:`journal <tasks/qemu-system/journal>` shows the guest's console
