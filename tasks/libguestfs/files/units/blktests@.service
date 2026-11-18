@@ -21,6 +21,7 @@ After=blktests-machine.service
 
 [Service]
 Type=oneshot
+OOMPolicy=continue
 WorkingDirectory=/usr/lib/blktests
 StandardOutput=truncate:/run/blktests/%i.stdout
 StandardError=truncate:/run/blktests/%i.stderr
