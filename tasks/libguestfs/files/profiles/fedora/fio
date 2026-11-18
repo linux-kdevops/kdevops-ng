@@ -1,0 +1,3 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# The libraries are those of the engines and options the jobs name.
+install gcc,make,libaio-devel,liburing-devel,zlib-devel
