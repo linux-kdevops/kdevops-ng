@@ -10,9 +10,8 @@
 ##       --message-id 20260101-topic-v1-0-0123456789ab@example.org \
 ##       --project qemu
 ##
-## The thread goes to build/logs/b4-mbox/thread.mbx of DIR, and its tool's
-## output to stdout and stderr beside it. The series' records get what
-## its first message says of it, and none of the mail.
+## Its tool's output goes to stdout and stderr in build/logs/b4-mbox/ of
+## DIR.
 . "$(dirname "$0")/../common/task"
 : "${directory:?} ${message_id:?} ${project:?}"
 directory=$(realpath "$directory")
@@ -29,3 +28,4 @@ transcript
 echo "$message_id" | tee "$log/message-id"
 "${unit[@]}" b4 --no-stdin mbox --outdir "$log" --mbox-name thread.mbx \
 	"$message_id"
+sed --quiet '0,/^base-commit: /s//base_commit=/p' "$log/thread.mbx"
