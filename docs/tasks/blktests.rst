@@ -39,7 +39,7 @@ not tell apart:
        ├── machine/            the guest's processors and memory, and blktests' commit
        ├── block-003.stdout    what check printed, and block-003.stderr
        └── block/003/          the group or test asked for
-           └── nvme0n1/        the device, or nodev for a test that makes its own
+           └── nvme-QEMU_NVMe_Ctrl_nvme0_1/  the device, or nodev
                └── block/
                    └── 003     status, runtime, description, exit status, date
 
@@ -68,9 +68,12 @@ the directory is there, with the config, before the machine starts:
 :src:`config <tasks/blktests/files/config>` names the machine's NVMe
 namespaces as the devices of the tests that need one, which run once
 on each and overwrite it. The second has metadata, which a few tests
-ask of their device. Change it on the host, with the guest running or
-not: the next run reads it. `blktests' own page`_ lists what else it
-can set.
+ask of their device. It names them by the links udev makes from the
+namespace id and the controller's serial, because the kernel's names
+follow the order of its scan and a record named for one could hold
+either namespace; the long names are the records'. Change it on the
+host, with the guest running or not: the next run reads it. `blktests'
+own page`_ lists what else it can set.
 
 .. literalinclude:: ../../tasks/blktests/files/config
    :language: bash
@@ -176,17 +179,18 @@ QEMU. Each test gets a record, named for the device it ran on:
    ~/.local/state/krecords/linux/v7.3/blktests/block-layer/guest/x86_64/gcc/
    └── blktests/
        ├── nodev/loop/001.json
-       └── nvme0n1/block/003.json
+       └── nvme-QEMU_NVMe_Ctrl_nvme0_1/block/003.json
 
 The record names the machine under test and the commit of blktests,
 from ``machine/`` of the results, and the QEMU the machine runs. It
 links the commit where a remote of your blktests tree with an
-``https`` address has it. A test
-that did not run is a skip, with the reason blktests printed. A group
-that did not run is one skip, ``nvme0n1/block.json``. A test that runs
-once for each condition has a record for each, in the directory
-blktests names for it: ``nvme0n1_tr_loop/nvme/035.json``. Run the task
-again after another group: what is filed already is left as it is.
+``https`` address has it. A test that did not run is a skip, with the
+reason blktests printed. A group that did not run is one skip,
+``nvme-QEMU_NVMe_Ctrl_nvme0_1/block.json``. A test that runs once for
+each condition has a record for each, in the directory blktests names
+for it: ``nvme-QEMU_NVMe_Ctrl_nvme0_1_tr_loop/nvme/035.json``. Run the
+task again after another group: what is filed already is left as it
+is.
 
 Several guests at once
 ======================

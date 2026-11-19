@@ -5,7 +5,15 @@
 
 # The devices a test that needs one runs on, once on each, and
 # overwrites: the machine's NVMe namespaces, the second with metadata.
-TEST_DEVS=(/dev/nvme0n1 /dev/nvme0n2)
+# The kernel numbers them in the order its scan finds them, so nvme0n1
+# is not always namespace 1. udev's links follow the namespace id and
+# the serial of tasks/qemu-system/files/families/10-machine.conf, and
+# check names the results after them, so a record names one namespace
+# on every machine.
+TEST_DEVS=(
+	/dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme0_1
+	/dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme0_2
+)
 
 # Made in the guest by tasks/libguestfs/blktests.
 NORMAL_USER=blktests

@@ -449,7 +449,12 @@ Fedora sign the checksums, with keys the host's `ubuntu-keyring` and
    goes with it. A module that a group's own `group_requires()` loads is
    never unloaded, and the next run skips the tests that need it
    unloaded.
-2. A limit on each test. `TIMEOUT` bounds only the tests that read it.
+2. The kernel's name from sysfs. `TEST_DEVS` may name a device by a
+   link, which stays with the namespace while the kernel's names follow
+   the scan. nvme/039, 046, 049, 050, 059 and 067 built the kernel's
+   name from the `TEST_DEV` string and fail on a link. They would read
+   it from `TEST_DEV_SYSFS`, as block/005 does.
+3. A limit on each test. `TIMEOUT` bounds only the tests that read it.
    `blktests@.service` is a oneshot, whose start timeout systemd leaves
    off: a hung test holds the group, the workflow and the machine.
    `check` would run each test in a transient scope,
@@ -457,7 +462,7 @@ Fedora sign the checksums, with keys the host's `ubuntu-keyring` and
    or for one test an entry `group/nnn:seconds` of `TEST_TIMEOUTS`. A
    test past it fails and the run goes on. The suite's config then sets
    the two.
-3. A hung task fails the test. `_check_dmesg` does not match "blocked
+4. A hung task fails the test. `_check_dmesg` does not match "blocked
    for more than". A test during which a task blocked for six minutes
    passed, its trace in no record. With the pattern, the test fails and
    the trace goes to its `.dmesg`, which the record holds.
@@ -468,10 +473,10 @@ These stay with the project:
   on the `systemd-run` line.
 - A test device's name is not the namespace's. With native multipath
   a namespace's disk is numbered in the order the scan finds it: on one
-  machine of eight, `nvme0n1` was namespace 2. A record is named for
-  the device, so one name on two kernels may be two namespaces. The
-  config would name the devices by a link that follows the namespace
-  id.
+  machine of eight, `nvme0n1` was namespace 2, and on another the names
+  changed during a boot. A record is named for the device, so one name
+  on two kernels may be two namespaces. The config names each namespace
+  by udev's link by namespace id.
 - What a machine lacks for a group is for others to give. The disk's:
   `blkzone`, an `nbd-client` recent enough for the nbd group, tracefs
   at `/sys/kernel/debug/tracing` and `multipathd` stopped. The kernel

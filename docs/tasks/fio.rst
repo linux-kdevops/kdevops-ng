@@ -87,8 +87,8 @@ file to run on the second namespace, which has metadata:
     # reads. fio@.service gives it to fio, whose job files name it
     # ${DEVICE}. tasks/fio/config puts this file in the machine's share.
     # A job writes to the device and overwrites what it holds.
-   -DEVICE=/dev/nvme0n1
-   +DEVICE=/dev/nvme0n2
+   -DEVICE=/dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme0_1
+   +DEVICE=/dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme0_2
 
 :src:`tasks/fio/config` puts the file in the machine's share before the
 machine starts, and leaves one that is there as it is:
