@@ -120,7 +120,8 @@ warning):
 - Headings take the kernel's adornments: `=` with an overline for the
   title, `=` for chapters and `-` for sections, in sentence case.
 - Commands go in a `.. code-block:: console`, each after a `$` prompt, and
-  a literal in double backticks.
+  a literal in double backticks. A command takes its tool's long options,
+  as a task's do (`designs/tasks.md`, section 6).
 - A command that installs a file or a directory, as `ln`, `mkdir` or `cp`
   does, takes `--verbose`, so its output shows what it installed.
 - A block of commands run on the host carries `:class: cmd-host`, and

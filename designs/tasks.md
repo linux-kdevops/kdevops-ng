@@ -206,6 +206,11 @@ inputs and values, then the commands.
   directory, as `mkdir`, `ln` or `rm`, takes `--verbose`, so the log
   shows what changed. A task that fails ends it with its name and the
   exit status of the last command shown.
+- Every option takes its long form where its tool has one, `--parents`
+  and not `-p`, in a task, a workflow, a doc and a commit message alike.
+  A developer runs a logged line again, and a long option says what it
+  does without the tool's manual. An option with no long form keeps its
+  short one, as `git -C` does.
 - A task changes no file that a tree it is given tracks. It writes there
   only where its tool keeps what it makes apart from the sources, as
   kbuild's `O=` keeps a build in `build/` of the tree.
