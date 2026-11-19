@@ -452,9 +452,16 @@ Fedora sign the checksums, with keys the host's `ubuntu-keyring` and
 2. The kernel's name from sysfs. `TEST_DEVS` may name a device by a
    link, which stays with the namespace while the kernel's names follow
    the scan. nvme/039, 046, 049, 050, 059 and 067 built the kernel's
-   name from the `TEST_DEV` string and fail on a link. They would read
-   it from `TEST_DEV_SYSFS`, as block/005 does.
-3. A limit on each test. `TIMEOUT` bounds only the tests that read it.
+   name from the `TEST_DEV` string, and bcache's tests and md/003 from
+   the devices of their array, and fail on a link. They would read it
+   from `TEST_DEV_SYSFS` and `TEST_DEV_ARRAY_SYSFS_DIRS`, as block/005
+   does.
+3. tracefs where it is. blktests looks for it at
+   `/sys/kernel/debug/tracing`, which debugfs mounts only in a kernel
+   built with `TRACEFS_AUTOMOUNT_DEPRECATED`: tracefs moved to
+   `/sys/kernel/tracing` in 2015, and a kernel of the profiles has no
+   automount. blktrace/002 is then skipped.
+4. A limit on each test. `TIMEOUT` bounds only the tests that read it.
    `blktests@.service` is a oneshot, whose start timeout systemd leaves
    off: a hung test holds the group, the workflow and the machine.
    `check` would run each test in a transient scope,
@@ -462,7 +469,7 @@ Fedora sign the checksums, with keys the host's `ubuntu-keyring` and
    or for one test an entry `group/nnn:seconds` of `TEST_TIMEOUTS`. A
    test past it fails and the run goes on. The suite's config then sets
    the two.
-4. A hung task fails the test. `_check_dmesg` does not match "blocked
+5. A hung task fails the test. `_check_dmesg` does not match "blocked
    for more than". A test during which a task blocked for six minutes
    passed, its trace in no record. With the pattern, the test fails and
    the trace goes to its `.dmesg`, which the record holds.
@@ -477,9 +484,17 @@ These stay with the project:
   changed during a boot. A record is named for the device, so one name
   on two kernels may be two namespaces. The config names each namespace
   by udev's link by namespace id.
-- What a machine lacks for a group is for others to give. The disk's:
-  `blkzone`, an `nbd-client` recent enough for the nbd group, tracefs
-  at `/sys/kernel/debug/tracing` and `multipathd` stopped. The kernel
-  profile's: the `crc32c` driver. The machine's: the controller in a
-  slot that takes a hot plug (block/019) and a SCSI disk (the scsi
-  group). The config's: `USE_RXE=1` and `TEST_CASE_DEV_ARRAY`.
+- What a group asks of a machine comes from where it belongs. The
+  disk has `blkzone` (`util-linux-extra` on Debian and Ubuntu) and
+  `multipathd` masked: the srp group starts its own and is not run
+  while one is. The kernel profile has PCIe's hot plug, which block/019
+  needs to bring back the device whose link it broke, and the `crc32c`
+  driver of the bcache group. The family's machines have the NVMe
+  controller and a SCSI disk in slots that take a hot plug, and a
+  second controller of four namespaces for the tests that take several
+  devices. The config adds the SCSI disk to the test devices, except on
+  a machine named for the nvme group, where each nvme test would file a
+  skip on it, names the arrays, and sets `USE_RXE=1`: rnbd runs on no
+  other driver, and the nvme group's rdma transport and srp move from
+  siw to rxe with it. Open: the nbd group finds no `-L` in the help of
+  Debian's `nbd-client` 3.27, which is built with netlink.
