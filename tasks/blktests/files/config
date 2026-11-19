@@ -14,6 +14,23 @@ TEST_DEVS=(
 	/dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme0_1
 	/dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme0_2
 )
+# The SCSI disk of a machine of the blktests family
+# (tasks/qemu-system/files/families/blktests). A machine named for the
+# nvme group leaves it out: no nvme test runs on it, and each would be
+# filed as a skip.
+if [[ -e /dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_scsi0 &&
+	! $HOSTNAME =~ -nvme(-|$) ]]; then
+	TEST_DEVS+=(/dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_scsi0)
+fi
+
+# The tests that take several devices at once take the namespaces of the
+# family's second controller, which no other test writes: three for
+# bcache's, four NVMe devices for md/003. check reads each list as one
+# line.
+if [[ -e /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme1_1 ]]; then
+	TEST_CASE_DEV_ARRAY["bcache/*"]="/dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme1_1 /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme1_2 /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme1_3"
+	TEST_CASE_DEV_ARRAY["md/003"]="/dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme1_1 /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme1_2 /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme1_3 /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme1_4"
+fi
 
 # Made in the guest by tasks/libguestfs/blktests.
 NORMAL_USER=blktests
@@ -24,3 +41,6 @@ NVMET_TRTYPES="loop tcp rdma fc"
 if [[ $HOSTNAME =~ -nvme-(loop|tcp|rdma|fc)(-|$) ]]; then
 	NVMET_TRTYPES=${BASH_REMATCH[1]}
 fi
+
+# rdma_rxe in place of siw: the rnbd group runs on no other.
+USE_RXE=1
