@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/krecords/commit --directory DIR --path PATH --ran TEXT
+##
+## Commit the record directory PATH of the tree of records DIR, alone, as
+## the developer: a base or a commit under its name, a series under its
+## cover letter's subject, with its Message-ID and the commits it became.
+## TEXT is what ran this time, in the body as "Ran TEXT." It prints
+## committed=HASH, or committed=no where nothing changed, and never pushes:
+##
+##   tasks/krecords/commit --directory ~/.local/state/krecords \
+##       --path linux/v7.4/v7.4-rc3-230-g4405c18c95d2 --ran "blktests nvme"
+. "$(dirname "$0")/../common/task"
+: "${directory:?} ${path:?} ${ran:?}"
+
+transcript
+krecord commit --records "$directory" --path "$path" --ran "$ran"

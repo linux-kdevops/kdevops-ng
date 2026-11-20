@@ -46,35 +46,39 @@ record says where it was made, and names no :term:`host <Host>`:
 Where records go
 ================
 
-Records lie under ``~/.local/state/krecords``, by commit and by
-build:
+Records lie under ``~/.local/state/krecords``, by project, then by the
+commit they are of, or by the series, whose commits lie in it:
 
 ::
 
    linux/
-   └── v7.3/                          the commit, as git describe names it
-       ├── series.json                how the commit came
-       ├── tinyconfig/i386/gcc/       the build: configuration, ARCH, compiler
-       │   ├── config                 its .config
-       │   └── make/
-       │       ├── tinyconfig.json    tasks/kernel/kconfig
-       │       └── all.json           tasks/kernel/build
-       └── xfs-filesystem/x86_64/gcc/ the profiles merge_config merged
-           ├── config                 its .config
-           └── merge_config.sh.json   tasks/kernel/merge_config
+   ├── 2026/11/15/
+   │   └── <message-id>/                   a series, on the day it was posted
+   │       ├── series.json                 what its first message says
+   │       ├── b4/                         b4 shazam and b4 mbox
+   │       └── v7.4-rc2-472-gc05380122469/ a commit the series became
+   │           ├── series.json             how it came, and its base
+   │           ├── config/                 each .config an entry names
+   │           ├── make/                   kconfig, build
+   │           ├── merge_config.sh.json
+   │           ├── checkpatch.pl.json
+   │           ├── sparse/, smatch/        one record for each object
+   │           └── blktests/               one for each test, and each group
+   └── v7.4/
+       └── v7.4-rc2-470-g7e1392a42ea2/     a base, of every series on it
+   qemu/
+   └── v11.1.0/
+       └── v11.1.0-rc2-13-g7a34f7b8794b/   configure.json, make/all.json
 
-A series taken from a mailing list has records of its own, under
-``series/`` and its Message-ID, not under a commit (:doc:`/tasks/b4`):
-``linux/series/<message-id>/b4/shazam.json`` and ``b4/mbox.json``, with
-``series.json`` for what its first message says of it.
+A commit is named as ``git describe`` names it, and lies under its
+release. A series is named by its Message-ID, without the ``<>``, under
+the day of its first message in UTC, and the commits it became lie in
+it (:doc:`/tasks/b4`). A series on a base has a record of the base too,
+once, which every series on it names. A checkpatch record lies under the
+last commit of the range it checked.
 
-A QEMU commit has no build below it: ``qemu/<commit>/configure.json`` and
-``qemu/<commit>/make/all.json``.
-
-A checkpatch record lies under the commit alone as well, the last one of
-the range it checked: ``linux/<commit>/checkpatch.pl.json`` and
-``qemu/<commit>/checkpatch.pl.json``. The latest range checked on a commit
-is its record.
+The records are a Git repository, and one task commits them
+(:doc:`/tasks/krecords`).
 
 A :term:`tree <Tree>` with changes not committed is filed apart, under its
 commit's name with ``-dirty``. A run again of the same build, with the same

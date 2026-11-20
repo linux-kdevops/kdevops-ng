@@ -292,8 +292,9 @@ format: its `validate` accepts every file a task leaves.
   no result: `krecord` files a record only where `EXIT_CODE` is
   `exited`, which holds for any status the tool ends itself with.
 - R3. Records go to `~/.local/state/krecords`, `krecord`'s own default
-  and the unit's `StateDirectory=`, a plain directory. Nothing commits or
-  sends them yet.
+  and the unit's `StateDirectory=`, a plain directory and a Git
+  repository. Only `tasks/krecords/commit` commits it (R6), and nothing
+  pushes.
 - R4. A run that leaves no record still does its work. `krecord` says why
   in one line of the log, and a host without `krecord` gets env's line
   that it is missing. No task tests for either.
@@ -304,6 +305,24 @@ format: its `validate` accepts every file a task leaves.
   `krecord series`'s to read from the tree. Nothing guesses the range
   from the tree's remotes, which keep a base such as a `for-next` for a
   day.
+- R6. A record directory is committed after each filing, alone: a base
+  or a commit as `PROJECT: NAME`, a series as `PROJECT: SUBJECT` of its
+  cover letter without the `[PATCH ...]` tag, cut to 72 columns, whose
+  body holds the Message-ID, each commit it became with its base, and
+  what ran. A rerun adds to the same files, so each filing is a commit
+  of its own. `krecord commit` stages only that directory by path, takes
+  a lock so that machines that file at once commit one at a time, and
+  uses the developer's identity and `Signed-off-by` as the only trailer.
+  A series that was only fetched, with no record of a build or a test,
+  is not committed: it has nothing a reader would look for. Listing what
+  changed is `krecord changed`'s, behind `tasks/krecords/changed`, and
+  the loop over it is the workflow's (T5). The list takes `--since
+  SECONDS`, the time before
+  a step filed, and holds only the directories with a file changed
+  after: a commit says what its own step ran. A directory that two steps
+  file into at once goes to the first to commit. krecord's unfinished
+  `.NAME.XXXXXXXX.tmp` files are neither listed nor staged, by pathspec
+  and not by a `.gitignore` in a repository that is the owner's.
 
 ## 8. Review
 

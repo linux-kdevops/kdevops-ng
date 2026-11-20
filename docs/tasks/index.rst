@@ -34,6 +34,7 @@ argument, as ``--directory`` is :cmd:`make`'s own.
    fio
    git
    kernel
+   krecords
    libguestfs
    lorefetch
    qemu
