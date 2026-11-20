@@ -9,5 +9,4 @@
 sum=$(sha256sum <"$build/.config")
 results=${XDG_STATE_HOME:-$HOME/.local/state}/qemu-system/$machine/blktests
 results+=/$(<"$build/include/config/kernel.release")-${sum::12}
-group=${machine#blktests-}
-group=${group%%-*}
+. "$(dirname "$0")/../common/group"

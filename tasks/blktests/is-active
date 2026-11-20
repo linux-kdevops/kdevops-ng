@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/blktests/is-active --machine NAME
+##
+## Say whether the guest of the machine NAME is running its group now,
+## as active=yes or active=no: its unit blktests@GROUP.service is
+## activating, as a oneshot unit is while its tests run, or active:
+##
+##   tasks/blktests/is-active --machine blktests-nvme-tcp-series
+##
+## It runs on the host and reaches the guest as systemctl does with
+## --host.
+. "$(dirname "$0")/../common/task"
+. "$(dirname "$0")/../common/group"
+
+transcript
+state=$(systemctl --host "$machine" show --property=ActiveState --value "blktests@$group.service")
+case $state in
+activating | active) echo active=yes ;;
+*) echo active=no ;;
+esac

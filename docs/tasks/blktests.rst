@@ -194,9 +194,12 @@ reason blktests printed. A group that did not run is one skip,
 each condition has a record for each, in the directory blktests names
 for it: ``nvme-QEMU_NVMe_Ctrl_nvme0_1_tr_loop/nvme/035.json``. Run the
 task again after another group: what is filed already is left as it
-is. The records also hold the guest's console since the results began,
-the journal of the machine's unit: a test that was running when the
-guest crashed or hung left no result of its
+is. It prints ``filed=yes``, or ``filed=no`` and succeeds where there is
+nothing to file yet: no results of the build, or no machine facts. A
+failure to file is a failure of the task. The records also hold the
+guest's console since the results began, the journal of the machine's
+unit: a test that was running when the guest crashed or hung left no
+result of its
 own, and is filed as failed, with the console from its start as its
 output.
 
@@ -228,6 +231,12 @@ that stopped the guest is filed failed. A run that stops again adds its
 tests to the file; a run that ends, pass or fail, writes ``.done``, and
 the next one is a whole run again, so ``resume`` prints ``resume=no``
 and removes the file.
+
+A group the guest is still running is not stopped, and ``resume`` would
+mislead there. :src:`is-active <tasks/blktests/is-active>` prints
+``active=yes`` while the guest's ``blktests@GROUP.service`` is running,
+and ``active=no`` otherwise; a oneshot unit is ``activating`` while its
+tests run, so ``systemctl is-active`` alone says no.
 
 To run a stopped group whole instead, remove its ``.stdout`` and
 ``.exclude`` under ``~/.local/state/qemu-system/MACHINE/blktests/``. A

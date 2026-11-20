@@ -1,0 +1,7 @@
+# shellcheck shell=bash disable=SC2034 # the task that sources this reads it
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# The blktests group the machine $machine runs: its name is
+# blktests-GROUP-... (docs/tasks/blktests.rst).
+: "${machine:?}"
+group=${machine#blktests-}
+group=${group%%-*}

@@ -313,6 +313,12 @@ every test that ended, so the rerun starts where the run stopped.
   run with nothing printed keeps the file, and one that finds some
   adds to it, so a run that stops again loses none of the earlier
   exclusions.
+- A run the guest still has is not a stopped one: `tasks/blktests/is-active`
+  prints whether `blktests@GROUP.service` is `activating` or `active`,
+  since `systemctl is-active` calls a running oneshot unit inactive.
+  `tasks/blktests/record` prints `filed=no` and succeeds with nothing
+  to file, so its failure is a real one and an engine need not ignore
+  its status.
 - A group that ended is a whole run the next time, and `resume` removes
   its exclude file. Stopping a run by hand and starting it whole is
   removing the group's `.stdout`.
