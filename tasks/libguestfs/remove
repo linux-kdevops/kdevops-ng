@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: copyleft-next-0.3.1
 ## Usage: tasks/libguestfs/remove --directory DIR
 ##
-## Remove the disk in DIR, work.qcow2, and DIR with it. A disk that is
+## Remove the disk in DIR, work.qcow2, its layers/, and DIR with it. A disk that is
 ## an overlay of this one no longer opens:
 ##
 ##   tasks/libguestfs/remove \
@@ -11,5 +11,7 @@
 : "${directory:?}"
 
 transcript
-rm --force --verbose "$directory/work.qcow2"
+# An overlay that was cut leaves work.qcow2.new, and rmdir fails on it.
+rm --force --verbose "$directory"/work.qcow2 "$directory"/*.new
+rm --recursive --force --verbose "$directory/layers"
 rmdir --verbose "$directory"

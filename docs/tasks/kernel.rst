@@ -28,7 +28,11 @@ tracks, and write only in its ``build/``.
 says, with a job for each processor.
 :src:`modules_install <tasks/kernel/modules_install>` installs the
 build's modules, stripped, into ``build/mod-install/``, which holds one
-release: a guest mounts it as its ``/usr/lib/modules``.
+release: a guest mounts it as its ``/usr/lib/modules``. The modules are
+installed in ``build/mod-install.new/`` and take the place of
+``build/mod-install/`` in one step, so a guest that runs sees the old
+release or the new and never a half. The old one stays as
+``build/mod-install.old/`` until the next run.
 :src:`mrproper <tasks/kernel/mrproper>`
 removes what `kbuild`_ made in ``build/``, the ``.config`` with it.
 :src:`series <tasks/kernel/series>` names the commits of a range as the

@@ -4,16 +4,22 @@
 ##
 ## Make work.qcow2, the disk of the guest whose state directory is DIR,
 ## as an overlay of the cloud image IMAGE. What the guest writes stays
-## in the overlay, and making it again starts the guest over:
+## in the overlay, and making it again starts the guest over. It is the
+## first layer of the disk (tasks/common/layer):
 ##
 ##   tasks/libguestfs/overlay --directory ~/.local/state/qemu-system/guest \
 ##       --backing-file ~/.local/state/machines/debian-13-genericcloud-amd64.qcow2
 . "$(dirname "$0")/../common/task"
 : "${directory:?} ${backing_file:?}"
+. "$(dirname "$0")/../common/layer"
 
 transcript
 mkdir --parents --verbose "$directory"
+rm --recursive --force --verbose "$layers"
 # The overlay keeps IMAGE as given, and a relative one resolves here.
 # shellcheck disable=SC2164 # errexit ends the task where cd fails
 cd "$directory"
-qemu-img create -f qcow2 -F qcow2 -b "$backing_file" work.qcow2
+qemu-img create -f qcow2 -F qcow2 -b "$backing_file" work.qcow2.new
+mv --force --verbose work.qcow2.new work.qcow2
+mkdir --parents --verbose "$layers"
+cp --verbose /dev/null "$layers/$layer"

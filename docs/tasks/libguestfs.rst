@@ -34,7 +34,8 @@ moves the image into the directory only when it passes: until then the
 download lies in ``download/`` there. A run leaves a whole image or
 none, and a link to it named for the distribution,
 ``debian-13.qcow2``, so what makes a disk of it need not know the
-file's name.
+file's name. The link is made last and replaced whole, and a run cut
+after the image is in place only makes the link.
 
 A distribution is a file under :src:`tasks/libguestfs/files/images` that
 names the image for this host's machine, ``x86_64`` or ``aarch64``, its
@@ -66,6 +67,14 @@ here, a user's ``/var/lib/machines``: a disk does not start without its
 image, so a cache that may be emptied is no place for it. Making the
 disk again starts the guest over. Stop the guest first.
 
+A disk is made in layers, each of these tasks changing ``work.qcow2``
+in place. A layer is done when its file is in ``layers/`` of the
+directory, ``overlay``, ``customize``, ``install``, ``blktests`` or
+``fio``. A task removes its own file and those of the layers after it
+when it starts and writes its own when it ends, so a task that was
+killed leaves its layer not done, and ``overlay``, the first, removes
+them all. Make the disk again from ``overlay`` where a layer is not done.
+
 :src:`customize <tasks/libguestfs/customize>` changes the disk with
 :cmd:`virt-customize`, which takes seconds and needs the guest stopped:
 
@@ -93,7 +102,8 @@ disk again starts the guest over. Stop the guest first.
   home is the guest's root's to read and write, as it is yours.
 
 :src:`remove <tasks/libguestfs/remove>` deletes a disk with its
-directory, as one no machine is an overlay of any more.
+directory with its ``layers/``, as one no machine is an overlay of any
+more.
 
 The machine that boots the disk is in :doc:`/getting-started/guest`.
 Run the task again after a change: it takes its earlier lines and key out

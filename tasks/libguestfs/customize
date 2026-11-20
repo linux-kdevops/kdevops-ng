@@ -12,6 +12,7 @@
 ##       --hostname guest --ssh-inject ~/.ssh/guests.pub
 . "$(dirname "$0")/../common/task"
 : "${directory:?} ${hostname:?} ${ssh_inject:?}"
+. "$(dirname "$0")/../common/layer"
 ssh_inject=$(realpath "$ssh_inject")
 mark=x-kdevops-ng
 ssh=/root/.ssh
@@ -28,6 +29,8 @@ MulticastDNS=yes
 '
 
 transcript
+rm --force --verbose "${stale[@]}"
+mkdir --parents --verbose "$layers"
 virt-customize --add "$directory/work.qcow2" \
 	--hostname "$hostname" \
 	--run-command 'ssh-keygen -A' \
@@ -46,3 +49,4 @@ virt-customize --add "$directory/work.qcow2" \
 	--append-line "/etc/fstab:$ssh $HOME/.ssh none bind,ro,nosuid,nodev,$mark 0 0" \
 	--append-line "/etc/fstab:tmpfs $HOME/.config/systemd tmpfs ro,nosuid,nodev,mode=0555,$mark 0 0" \
 	--append-line "/etc/fstab:tmpfs $HOME/.local/share/systemd tmpfs ro,nosuid,nodev,mode=0555,$mark 0 0"
+cp --verbose /dev/null "$layers/$layer"

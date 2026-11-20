@@ -1,0 +1,16 @@
+# shellcheck shell=bash disable=SC2034 # the task that sources this reads them
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# A layer of the disk in $directory is done when its file in layers/
+# exists. $stale is its own and the later layers'.
+: "${directory:?}"
+# The overlay makes the directory, and its task works from inside it.
+directory=$(realpath --canonicalize-missing "$directory")
+layers=$directory/layers
+order=(overlay customize install blktests fio)
+layer=$(basename "$0")
+stale=()
+found=
+for name in "${order[@]}"; do
+	[ "$name" != "$layer" ] || found=1
+	[ -z "$found" ] || stale+=("$layers/$name")
+done

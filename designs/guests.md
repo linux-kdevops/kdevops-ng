@@ -27,6 +27,13 @@ point is `/usr/lib/modules`, not `/lib/modules`: `/lib` is a link on a
 merged-usr root, and systemd refuses a mount whose path runs through a
 link.
 
+The directory is replaced in one rename (`mv --exchange` of a
+directory made beside it), and the one it replaced stays as
+`build/mod-install.old` until the next run: the guest that runs holds
+the old inode, and a share emptied or half filled under it fails the
+guest's next module load. The engine makes the kernels before it stops
+the machines, so a guest runs while the modules are made.
+
 Two things are built in, since the guest uses them before it can load
 a module (`tasks/kernel/files/profiles/guest`):
 
@@ -124,6 +131,14 @@ boot.
 - Each fstab line the task adds carries the option `x-kdevops-ng`,
   which mount ignores, so a second run finds and removes the lines of
   the first.
+
+A disk is made by layers (`tasks/common/layer`): `overlay`, `customize`,
+`install`, `blktests`, `fio`, each changing `work.qcow2` in place, which
+a kill leaves half made and a timestamp cannot tell from a whole one.
+Each task writes `layers/NAME` of the disk's directory last. It removes
+its own file and the later ones first, and `overlay`, which makes the
+disk anew under a temporary name, all of them. The file of the last
+layer of a disk is what an engine takes as the disk's target.
 
 ## 6. What a test needs is a profile
 

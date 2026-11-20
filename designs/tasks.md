@@ -95,6 +95,23 @@ date, so a series applied twice is the same commits, and the same
 release, record and build. Anything named by what it holds is stable
 only if its inputs are.
 
+A task that is killed at any point leaves nothing another task or an
+engine takes for its result:
+
+- A file or a directory another task reads is written under a temporary
+  name beside it and renamed into place last, with `mv`, so a reader
+  sees the one before or the whole new one. A directory that something
+  already uses, as the modules a running guest mounts, is replaced with
+  `mv --exchange` and the one it replaced is kept until the next run,
+  since the user still holds it.
+- Where a task changes one thing in place by steps, as the layers of a
+  disk, the task is done when the file it writes last exists. It
+  removes that file, and the files of what depends on it, before it
+  starts, and a task that makes the thing anew removes them all.
+- A task notices work already done where redoing it is slow or not
+  repeatable, as `tasks/libguestfs/download_image` does for an image in
+  place that passed its checks.
+
 ## 3. Why the line is here
 
 ### Why not a task for each tool

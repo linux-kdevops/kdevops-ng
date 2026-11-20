@@ -10,6 +10,7 @@
 ##       --copy-in ~/blktests
 . "$(dirname "$0")/../common/task"
 : "${directory:?} ${copy_in:?}"
+. "$(dirname "$0")/../common/layer"
 copy_in=$(realpath "$copy_in")
 tree=/work/$(basename "$copy_in")
 jobs=$(nproc)
@@ -24,6 +25,8 @@ user=(
 )
 
 transcript
+rm --force --verbose "${stale[@]}"
+mkdir --parents --verbose "$layers"
 # blktests prints no version, so the version file names the commit.
 virt-customize --format qcow2 --add "$directory/work.qcow2" \
 	--memsize 4096 --smp "$jobs" \
@@ -34,3 +37,4 @@ virt-customize --format qcow2 --add "$directory/work.qcow2" \
 	--write "/usr/lib/blktests/version:$version" \
 	--write "/usr/lib/blktests/url:$url" \
 	"${units[@]}" "${user[@]}"
+cp --verbose /dev/null "$layers/$layer"

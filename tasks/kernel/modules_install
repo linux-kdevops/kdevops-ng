@@ -4,7 +4,8 @@
 ##
 ## Install the modules the Linux tree in DIR built into its
 ## build/mod-install/, stripped, for a guest to mount as its
-## /usr/lib/modules:
+## /usr/lib/modules. The directory is replaced in one step, and the one
+## it replaced stays as build/mod-install.old until the next run:
 ##
 ##   tasks/kernel/modules_install --directory ~/linux
 ##
@@ -15,11 +16,12 @@
 . "$(dirname "$0")/../common/unit"
 
 transcript
-# modules_install adds to an earlier run's, and a guest mounts the
-# whole directory.
-rm --recursive --force build/mod-install
+rm --recursive --force --verbose build/mod-install.new build/mod-install.old
 # A relative INSTALL_MOD_PATH would lie under O=, one build/ too deep.
 # kbuild skips depmod where it does not find it, and Debian keeps it in
 # /usr/sbin, off a user's PATH.
 "${unit[@]}" env PATH="$PATH:/usr/sbin" "${make[@]}" modules_install \
-	INSTALL_MOD_PATH="$build/mod-install" INSTALL_MOD_STRIP=1
+	INSTALL_MOD_PATH="$build/mod-install.new" INSTALL_MOD_STRIP=1
+mkdir --parents --verbose build/mod-install
+mv --exchange --no-target-directory --verbose build/mod-install.new build/mod-install
+mv --no-target-directory --verbose build/mod-install.new build/mod-install.old

@@ -19,14 +19,21 @@ gpg=(gpg --homedir gnupg --batch --no-autostart)
 image=$(basename "${urls[0]}")
 
 transcript
-mkdir --parents --verbose "$directory/download"
-# shellcheck disable=SC2164 # errexit ends the task where cd fails
-cd "$directory/download"
-# A rerun resumes a cut download.
-curl --fail --fail-early --location --continue-at - --remote-name-all "${urls[@]}"
-"${import[@]}"
-"${verify[@]}"
-"${check[@]}"
-mv --verbose "$image" "$directory"
-ln --symbolic --force --verbose "$image" "$directory/$distribution.qcow2"
-rm --recursive --verbose "$directory/download"
+# The image is moved after its checks, so one in DIR passed them, and a
+# run cut before the link is made only makes the link.
+if [ ! -e "$directory/$image" ]; then
+	mkdir --parents --verbose "$directory/download"
+	# shellcheck disable=SC2164 # errexit ends the task where cd fails
+	cd "$directory/download"
+	mkdir --parents --mode=0700 --verbose gnupg
+	curl --fail --fail-early --location --continue-at - --remote-name-all "${urls[@]}"
+	"${import[@]}"
+	"${verify[@]}"
+	"${check[@]}"
+	mv --verbose "$image" "$directory"
+fi
+# The link is what the guests' disks name, so it is renamed into place
+# whole: ln --force would remove it first.
+ln --symbolic --force --no-target-directory --verbose "$image" "$directory/$distribution.qcow2.new"
+mv --no-target-directory --verbose "$directory/$distribution.qcow2.new" "$directory/$distribution.qcow2"
+rm --recursive --force --verbose "$directory/download"

@@ -18,4 +18,5 @@ release=$(cat "$build/include/config/kernel.release")
 
 transcript
 "${unit[@]}" dracut --force --no-hostonly --omit "i18n console-setup" --kver "$release" \
-	--kmoddir "build/mod-install/lib/modules/$release" build/initrd
+	--kmoddir "build/mod-install/lib/modules/$release" build/initrd.new
+mv --force --verbose build/initrd.new build/initrd

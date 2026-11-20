@@ -19,8 +19,9 @@ the initrd, the build's modules over ``/usr/lib/modules``. One
    $ tasks/dracut/initrd --directory ~/linux
 
 :src:`initrd <tasks/dracut/initrd>` writes ``build/initrd``, built for
-any machine and not for this host, with no keyboard or font setup. Make
-it again after the modules change.
+any machine and not for this host, with no keyboard or font setup. It
+makes ``build/initrd.new`` and renames it, so ``build/initrd`` is whole
+or the one before. Make it again after the modules change.
 
 .. _requirements-dracut:
 
