@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/qemu-system/family --family NAME
+##
+## Make the lines the machines of the family NAME share, the directory
+## NAME-.qemu.d of ~/.config/qemu/systemd, equal to the repository's:
+##
+##   tasks/qemu-system/family --family blktests
+. "$(dirname "$0")/../common/task"
+: "${family:?}"
+files=$(realpath "$(dirname "$0")")/files/families
+config=${XDG_CONFIG_HOME:-$HOME/.config}/qemu/systemd
+
+transcript
+mkdir --parents --verbose "$config"
+rm --recursive --force --verbose "$config/$family-.qemu.d"
+cp --recursive --verbose "$files/$family/$family-.qemu.d" "$config"
+cp --verbose "$files/10-machine.conf" "$config/$family-.qemu.d"
+systemctl --user start qemu-system-generator.service

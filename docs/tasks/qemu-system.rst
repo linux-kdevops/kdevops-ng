@@ -43,20 +43,30 @@ since the machine last started.
 :src:`kill <tasks/qemu-system/kill>` ends a machine whose guest does not
 stop, and clears the failure that leaves its unit in.
 
+:src:`family <tasks/qemu-system/family>` copies the lines the machines
+of a family share to ``~/.config/qemu/systemd``, replacing the copy
+there. Run it before the first machine of the family and again when the
+repository's lines change: a line the repository no longer has goes
+too, so a machine's own lines go in with ``drop-in``.
+:src:`tasks/qemu-system/files/families` has them: the lines every
+family's machines share, ``10-machine.conf``, and for each family a
+directory with what its machines have beside the others': the share of
+its suite.
+
 :src:`machine <tasks/qemu-system/machine>` describes a machine of a
 family, one of many that share their lines: the family is the first
-word of the machine's name. :src:`tasks/qemu-system/files/families`
-has the lines every family's machines share, ``10-machine.conf``, the
-file a machine's own is written from, ``template.qemu``, with a vsock
-number no other machine has, the tree whose kernel it boots, and the
-root of its distribution's image, and for each family a directory with
-what its machines have beside the others': the share of its suite. The
-task copies the family's lines to ``~/.config/qemu/systemd`` once.
+word of the machine's name. It writes the machine's file from
+``template.qemu`` there, with a vsock number no other machine has, the
+tree whose kernel it boots, and the root of its distribution's image,
+named as ``download_image`` takes it. A second run, as for another
+tree, keeps the machine's number. Both tasks then have
+qemu-system-generator make the units again.
 
 .. code-block:: console
    :caption: host
    :class: cmd-host
 
+   $ tasks/qemu-system/family --family blktests
    $ tasks/qemu-system/machine --machine blktests-nvme-tcp-series \
        --directory ~/linux --distribution debian-14
    $ tasks/qemu-system/remove --machine blktests-nvme-tcp-series

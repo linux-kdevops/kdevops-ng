@@ -3,20 +3,12 @@
 ## Usage: tasks/qemu-system/machine --machine NAME --directory DIR --distribution NAME
 ##
 ## Describe the machine NAME, which boots the kernel of the Linux tree
-## in DIR on a disk of the distribution NAME, as
-## tasks/libguestfs/download_image takes it: its file in
-## ~/.config/qemu/systemd, with a vsock number no other machine there
-## has, beside the lines its family shares. The
-## family is the first word of the name, blktests of
-## blktests-nvme-tcp-series: tasks/qemu-system/files/families has the
-## family's share and, for every family, the lines of a machine.
-## qemu-system-generator then makes the machine's units:
+## in DIR on a disk of the distribution NAME, in its file in
+## ~/.config/qemu/systemd, once tasks/qemu-system/family has copied the
+## lines of its family:
 ##
 ##   tasks/qemu-system/machine --machine blktests-nvme-tcp-series \
 ##       --directory ~/linux --distribution debian-14
-##
-## A second run for another tree keeps the machine's number, and the
-## family's lines are left as they are found.
 . "$(dirname "$0")/../common/task"
 : "${machine:?} ${directory:?} ${distribution:?}"
 directory=$(realpath "$directory")
@@ -25,7 +17,6 @@ directory=$(realpath "$directory")
 gpg=()
 # shellcheck source=tasks/libguestfs/files/images/debian-13
 . "$(dirname "$0")/../libguestfs/files/images/$distribution"
-family=${machine%%-*}
 files=$(realpath "$(dirname "$0")")/files/families
 config=${XDG_CONFIG_HOME:-$HOME/.config}/qemu/systemd
 number='s/.*guest-cid=\([0-9]*\).*/\1/p'
@@ -38,8 +29,6 @@ fi
 
 transcript
 mkdir --parents --verbose "$config"
-cp --recursive --update=none --verbose "$files/$family/$family-.qemu.d" "$config"
-cp --update=none --verbose "$files/10-machine.conf" "$config/$family-.qemu.d"
 sed --expression="s|@cid@|$cid|" --expression="s|@directory@|$directory|" \
 	--expression="s|@root@|$root|" \
 	"$files/template.qemu" | tee "$config/$machine.qemu.new"

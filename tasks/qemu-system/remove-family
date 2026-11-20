@@ -4,7 +4,7 @@
 ##
 ## Remove the lines the machines of the family NAME share, the
 ## directory NAME-.qemu.d of ~/.config/qemu/systemd that
-## tasks/qemu-system/machine copied there. A machine of the family that
+## tasks/qemu-system/family copied there. A machine of the family that
 ## is left does not start without them: remove the machines first.
 ##
 ##   tasks/qemu-system/remove-family --family blktests
