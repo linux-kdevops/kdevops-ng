@@ -244,6 +244,9 @@ format: its `validate` accepts every file a task leaves.
   files in `outputs`. What else
   a record holds, when two runs are equal and how a tree with changes
   not committed is filed are kresults' to say, and no task repeats them.
+  A tool that a signal ended, from `systemctl stop` or a timeout, ran to
+  no result: `krecord` files a record only where `EXIT_CODE` is
+  `exited`, which holds for any status the tool ends itself with.
 - R3. Records go to `~/.local/state/krecords`, `krecord`'s own default
   and the unit's `StateDirectory=`, a plain directory. Nothing commits or
   sends them yet.

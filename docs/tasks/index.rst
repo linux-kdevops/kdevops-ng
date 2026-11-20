@@ -95,7 +95,8 @@ sees that directory and your home read-only, and writes only where the
 task's tool keeps what it makes, as ``build/`` of a Linux tree, and
 ``~/.local/state``, where records go. The ``ExecStopPost=`` among them
 is the :cmd:`krecord` line that files the run's record
-(:doc:`/records`).
+(:doc:`/records`). A run a signal ended, as ``Ctrl+C``, a stopped unit
+or ``RuntimeMaxSec``, files none: it did not reach a result.
 
 A `drop-in`_ of your own changes or adds a setting. One under the task's name,
 with the dash that ends it, holds for every run of the task:

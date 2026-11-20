@@ -19,7 +19,7 @@ unit=(systemd-run --user --unit="$name" --wait --collect
 producer=(--producer kdevops-ng --producer-tree "$(realpath "$(dirname "$0")")")
 if [ -n "${record[*]-}" ]; then
 	# "-" ignores krecord's exit status, and env lets a host without
-	# krecord do the work (designs/tasks.md, R4).
+	# krecord do the work.
 	stop="-env krecord"
 	for output in "${outputs[@]-stderr}"; do
 		record+=(--output-file "$log/$output")
