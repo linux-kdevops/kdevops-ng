@@ -149,9 +149,11 @@ arguments and prints as the command.
 inputs and values, then the commands.
 
 - The header is the lines that start with `##`: the usage line, a sentence
-  of what the task does, and the command that runs it by hand. `--help`
-  prints it, and arguments of another form print it on the standard error
-  and exit with status 2 (I1).
+  of what the task does, the command that runs it by hand, and where its
+  tool's output goes. `--help` prints it, and arguments of another form
+  print it on the standard error and exit with status 2 (I1). What else
+  the task does is its page's in `docs/`, so the header holds at most six
+  lines of prose, a workflow's too.
 - `tasks/common/task` comes first. It sets Bash's strict mode, gives
   `transcript`, and reads the usage line as the one form the task takes:
   each `--option VALUE` of it, in its order, becomes the variable of the

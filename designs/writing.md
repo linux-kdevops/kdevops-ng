@@ -200,7 +200,8 @@ refusing them would refuse good writing.
 
 `scripts/check-style.sh` refuses, in the tracked files, trailing
 whitespace, a carriage return, a missing final newline, and a file that
-can carry a comment and has no SPDX line in its first two lines. On HEAD
+can carry a comment and has no SPDX line in its first two lines, and a
+task's or a workflow's header of more than six lines of prose. On HEAD
 it refuses a trailer that marks the use of a tool and a last
 `Signed-off-by` that is not the committer's, and runs the prose check on
 HEAD's message and on what HEAD adds.

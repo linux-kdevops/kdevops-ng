@@ -81,5 +81,15 @@ while IFS= read -r f; do
 	fi
 done < <(git ls-files "${scope[@]}" | grep --extended-regexp '\.(nix|sh|py|md|rst|txt|yaml|yml|toml|jsonc|ini|service|timer)$|(^|/)\.gitignore$|^(scripts|tasks)/(.*/)?[^./]*$' || true)
 
+# 5. A header holds one sentence and the log's place (designs/tasks.md,
+#    section 5); what else a task does is its page's.
+while IFS= read -r f; do
+	n=$(grep '^##' "$f" | grep --count --invert-match --extended-regexp '^## Usage:|^##$|^##   ' || true)
+	if [ "$n" -gt 6 ]; then
+		echo "error: $f: a header of $n lines of prose; keep at most 6, and move the rest to its page"
+		status=1
+	fi
+done < <(git grep --files-with-matches '^## Usage:' -- tasks engines || true)
+
 [ "$status" -eq 0 ] && echo "style: OK"
 exit "$status"
