@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# zbd/007 needs a device-mapper device on a zoned one. This one spans a
+# zoned namespace of tasks/qemu-system/files/families/blktests.
+
+[Unit]
+Description=blktests zoned device-mapper device
+# A machine without the namespace skips the unit and waits for no device.
+ConditionPathExists=/dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme2_2
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=sh -c 'dmsetup create blktests-zoned --table \
+	"0 $$(blockdev --getsz /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme2_2) linear /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme2_2 0"'
+ExecStop=dmsetup remove blktests-zoned

@@ -7,6 +7,8 @@ Description=blktests %I
 Documentation=https://github.com/linux-blktests/blktests
 Requires=suite-machine@blktests.service
 After=suite-machine@blktests.service
+Wants=blktests-zoned.service blktests-fscrypt.service
+After=blktests-zoned.service blktests-fscrypt.service
 
 [Service]
 Type=oneshot
