@@ -29,5 +29,8 @@ rm --recursive --force "$output"
 cd /usr/lib/blktests
 ./check --config=/var/lib/blktests/config --config=/var/lib/blktests/fallback \
 	--output="$output" "$group" 2>&1 | tee "$printed" || true
+status=0
 ./check --config=/var/lib/blktests/config --output="$output" "$group" 2>&1 |
-	tee --append "$printed"
+	tee --append "$printed" || status=$?
+[ "$status" -eq 0 ] ||
+	grep --quiet --extended-regexp '^[A-Za-z0-9_]+/[0-9]+ ' "$printed" || exit "$status"

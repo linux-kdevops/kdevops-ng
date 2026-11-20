@@ -105,13 +105,15 @@ the slash:
    $ tail --follow \
        ~/.local/state/qemu-system/guest/blktests/*/loop.stdout
 
-``start`` returns when the group is done, and fails where a test on the
-machine's devices failed. With ``--no-block`` it returns at once, the
-group runs on with the terminal closed, and ``is-active`` says how it
-stands:
-``activating`` while it runs, ``inactive`` once it has passed,
-``failed`` otherwise. In the guest the lines are the same without
-``--host guest``. Which groups of a guest failed is one line:
+``start`` returns when the group is done, and succeeds where it ran,
+whatever its tests found: a failed test is the group's result, filed in
+its record, and not the task's failure. A group that did not run, as
+check's own error, a guest that stopped or one that did not boot, fails
+it. With ``--no-block`` it returns at once, the group runs on with the
+terminal closed, and ``is-active`` says how it stands: ``activating``
+while it runs, ``inactive`` once it ran, ``failed`` otherwise. In the
+guest the lines are the same without ``--host guest``. Which groups of a
+guest did not run is one line:
 
 .. code-block:: console
    :caption: host
@@ -145,8 +147,10 @@ the checkout is there under the name it has on the host:
        runtime    ...  31.548s
 
 :src:`check <tasks/blktests/check>` runs blktests' ``check`` from
-``/usr/lib/blktests`` and exits with its status, which is not zero
-where a test failed. How the command reaches the guest is yours, or a
+``/usr/lib/blktests`` and succeeds where the group ran: ``check`` exits
+0 or printed a test. ``check`` exits 1 for a failed test and for its own
+errors alike, so a status of 1 with no test printed fails the task.
+How the command reaches the guest is yours, or a
 :term:`workflow <Workflow>`'s: the task opens no connection.
 
 What a machine lacks
@@ -300,8 +304,8 @@ config alone and runs the rest of the group on the devices above,
 block/007 and zbd/001 to 006 among them, which have a device of their
 own too. A unit for one test ends the first run at once, and runs a
 listed test on its own device in the second. A test that fails in the
-first run stops neither run and leaves the unit's verdict to the
-second, and its record still says it failed.
+first run stops neither run, and its record still says it failed. The
+unit ends well where the second run ran, as ``start`` says above.
 
 The workflow's tasks run alone as well:
 :src:`tasks/blktests/start` runs a group in a machine's guest from the

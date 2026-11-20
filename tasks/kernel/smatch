@@ -3,7 +3,8 @@
 ## Usage: tasks/kernel/smatch --directory DIR --object OBJECT
 ##
 ## Check the object file OBJECT of the Linux tree in DIR with smatch, as
-## kbuild's C=2 with its fatal checks, silent but for what smatch says:
+## kbuild's C=2 with its fatal checks, silent but for what smatch says.
+## What it says is the result, and the task succeeds where smatch ran:
 ##
 ##   tasks/kernel/smatch --directory ~/linux --object init/main.o
 ##
@@ -19,4 +20,10 @@ record=(--command 'make --silent C=2 CHECK="smatch --project=kernel --fatal-chec
 . "$(dirname "$0")/../common/unit"
 
 transcript
-"${unit[@]}" "${make[@]}" --silent C=2 CHECK="smatch --project=kernel --fatal-checks" "$object"
+# smatch ran where it exited 0 or printed "FILE:LINE FUNC() warn:" or
+# "error:" for any file, which a compiler does not (U7).
+status=0
+"${unit[@]}" "${make[@]}" --silent C=2 CHECK="smatch --project=kernel --fatal-checks" "$object" || status=$?
+[ "$status" -eq 0 ] ||
+	grep --quiet --extended-regexp "^[^ :]+:[0-9]+ .*(warn|error):" "$log/stdout" "$log/stderr" ||
+	exit "$status"

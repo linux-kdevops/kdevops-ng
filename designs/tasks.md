@@ -208,9 +208,10 @@ inputs and values, then the commands.
   command. systemd writes the tool's standard output and standard error
   to two files, `stdout` and `stderr`, in `build/logs/` of the tree, in a
   directory named for the task (`designs/output.md`). `tail` shows
-  their lines as they come, and the tool's exit status is the task's. No
-  task captures or times a tool's output itself, and none reads it back
-  from the journal, which drops lines of a unit that prints fast. A task
+  their lines as they come. The task's status says whether the tool ran
+  properly (U7). No task captures or times a tool's output itself, and
+  none reads it back from the journal, which drops lines of a unit that
+  prints fast. A task
   that needs what a tool printed reads the file. A task with no tool to
   run, only commands on files, as `tasks/smatch/uninstall`'s `rm`, starts
   no unit. Nor does one that leaves no record and runs nothing a tree
@@ -241,6 +242,32 @@ inputs and values, then the commands.
 - U6. A task that is interrupted stops its unit, with the `systemctl`
   line in the log. `systemd-run` leaves the unit running when a signal
   ends it.
+- U7. A task's status says whether the work was done, and what a tool
+  found is not that. Two kinds of task differ here.
+  - An operation the next step needs, as applying a series, configuring
+    or building the kernel, installing its modules, making the initrd, a
+    disk or a machine, fails its task when it does not succeed, with its
+    record where it makes one, and stops what depends on it: nothing
+    after it can run.
+  - A check or a test, as blktests, fio, sparse, smatch or checkpatch,
+    never fails on what it found. A failed test or a warning is filed in
+    the record with the tool's own `exit` (R2), shown by the site, and
+    leaves the task at status 0: a finding blocks nothing, and a status
+    that reports it makes a run that worked look like one that did not.
+    It fails where the work could not be done: the tool did not start,
+    crashed or was stopped by a signal, usage was wrong, a guest did not
+    boot, or results could not be filed.
+  A check tells the two apart from what the tool leaves where the tool's
+  status mixes them: checkpatch.pl ran where it printed its summary,
+  blktests' `check`, which exits 1 for a failed test and for its own
+  errors, where it exited 0 or printed a test, and `fio` where its
+  document names jobs. The task runs the unit with `|| status=$?` so
+  that krecord still gets the tool's real status, then judges, and ends
+  with `exit "$status"` only for a run that did not happen. A flag that
+  turns a finding into an exit status, smatch's `--fatal-checks` and
+  sparse's `-Wsparse-error`, stays, since the record keeps the tool's
+  verdict: the task tells a finding from a compile or kbuild failure by
+  the checker's own diagnostics for the object.
 
 ## 7. Records
 
@@ -280,7 +307,7 @@ format: its `validate` accepts every file a task leaves.
 
 ## 8. Review
 
-Check each changed task against T1 to T6, I1 to I3, O1, U1 to U6 and R1.
+Check each changed task against T1 to T6, I1 to I3, O1, U1 to U7 and R1.
 A finding names the rule, the file and line, what fails, and the smaller
 design.
 

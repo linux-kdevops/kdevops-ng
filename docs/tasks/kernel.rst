@@ -39,7 +39,9 @@ removes what `kbuild`_ made in ``build/``, the ``.config`` with it.
 series the tree's records are of (:ref:`records-series`).
 :src:`checkpatch <tasks/kernel/checkpatch>` checks each commit of a range
 with the tree's checkpatch.pl, ``--strict``, before a submission, as
-`submitting-patches.rst`_ asks.
+`submitting-patches.rst`_ asks. The task ran where checkpatch.pl printed
+its ``total:`` summary: the errors and warnings it found are the result,
+in the record with its exit status of 1, and not the task's failure.
 
 One object at a time
 ====================

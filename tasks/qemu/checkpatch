@@ -20,4 +20,6 @@ record=(--project qemu --command "scripts/checkpatch.pl --branch {range}"
 . "$(dirname "$0")/../common/unit"
 
 transcript
-"${unit[@]}" scripts/checkpatch.pl --branch "$range"
+status=0
+"${unit[@]}" scripts/checkpatch.pl --branch "$range" || status=$?
+[ "$status" -eq 0 ] || grep --quiet '^total: [0-9]* errors, ' "$log/stdout" || exit "$status"

@@ -188,9 +188,10 @@ The guest's systemd is the second way to start a group:
 (principle 3), installed with the suite. `systemctl` starts it, in the
 guest or from the host with `--host`, which is systemctl's own option,
 so nothing of the project carries the transport here either. The unit
-is one-shot: `start` returns the group's verdict, and with `--no-block`
-the group outlives the session that started it, which a command over
-ssh does not. Blocking or not is the caller's to choose on that line.
+is one-shot: `start` returns whether the group ran, not its verdict,
+which is the record's (U7), and with `--no-block` the group outlives
+the session that started it, which a command over ssh does not.
+Blocking or not is the caller's to choose on that line.
 
 Two tasks on the host act on a guest this way, `tasks/blktests/start`
 and `tasks/qemu-system/is-active`: each runs `systemctl
@@ -291,8 +292,9 @@ every test that ended, so the rerun starts where the run stopped.
 
 - The share holds the state, since it outlasts the guest and is on the
   host: `GROUP.stdout` shows how far check got, and the unit writes
-  `GROUP.done` when check ends, pass or fail, from `ExecStopPost=`
-  where `EXIT_CODE` is `exited`. A unit stopped, or a guest that
+  `GROUP.done` when its main run of check ends having run: check
+  exited 0 or printed a test after the fallback run's lines, whatever
+  the tests found (U7). A unit stopped, or a guest that
   crashed, ends with no exit of check's and writes none. No file of the
   engine says where a group was.
 - `tasks/blktests/resume` turns `GROUP.stdout` without `GROUP.done`
@@ -598,10 +600,10 @@ on the same machine: first with `tasks/blktests/files/fallback` loaded
 after the config, which empties `TEST_DEVS` and runs only the config's
 `fallback_tests`, then with the config alone, which leaves those out.
 The first run's failure is ignored, as systemd stops a unit at its
-first failed command, so a failed test stops neither run and the
-verdict is the second run's. A machine of its own for the fallback cost
-a boot and a run of every group for scsi/009 alone, and a second unit
-template would copy each unit.
+first failed command, so a failed test stops neither run. The second
+run ends the unit well where the group ran, and writes `GROUP.done`. A
+machine of its own for the fallback cost a boot and a run of every group
+for scsi/009 alone, and a second unit template would copy each unit.
 
 `fallback_tests` lists only what no device of the machine serves. A
 test with a fallback that runs on the machine's devices runs there

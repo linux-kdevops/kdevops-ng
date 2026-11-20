@@ -51,7 +51,10 @@ What a task prints
 
 A task runs its tool as a `unit`_ of your `service manager`_, named for the task
 and its process, as ``kernel-build-12345.service``. The task shows what the
-tool prints as it comes, and exits with the tool's status.
+tool prints as it comes. It exits well where the tool ran, and a check
+or a test that found something has run: its findings are its result,
+in the record with the tool's own status, and no failure of the task.
+A tool that could not start, crashed or was stopped fails it.
 
 systemd writes what the tool prints to two files in ``build/logs/`` of
 the :term:`tree <Tree>`, in a directory named for the task:

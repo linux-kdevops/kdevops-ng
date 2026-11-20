@@ -12,4 +12,8 @@ Type=oneshot
 EnvironmentFile=/var/lib/fio/config
 StandardOutput=truncate:/run/fio/%i/fio.json
 StandardError=truncate:/run/fio/%i/stderr
-ExecStart=/usr/lib/fio/bin/fio --output-format=json /usr/lib/fio/jobs/%i.fio
+# fio exits 1 for a job that found an error and for a job file it could not
+# read alike: it ran where its document names jobs (designs/tasks.md, U7).
+ExecStart=sh -c '/usr/lib/fio/bin/fio --output-format=json /usr/lib/fio/jobs/%i.fio; \
+	status=$$?; [ $$status -eq 0 ] || grep --quiet jobs /run/fio/%i/fio.json || exit $$status'
+

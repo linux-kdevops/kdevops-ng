@@ -3,7 +3,8 @@
 ## Usage: tasks/kernel/sparse --directory DIR --object OBJECT
 ##
 ## Check the object file OBJECT of the Linux tree in DIR with sparse, as
-## kbuild's C=2 with its warnings made errors:
+## kbuild's C=2 with its warnings made errors. They are the result, and
+## the task succeeds where sparse ran:
 ##
 ##   tasks/kernel/sparse --directory ~/linux --object init/main.o
 ##
@@ -17,4 +18,11 @@ record=(--command "make C=2 CF=-Wsparse-error {file}" --file "$object"
 . "$(dirname "$0")/../common/unit"
 
 transcript
-"${unit[@]}" "${make[@]}" C=2 CF=-Wsparse-error "$object"
+# sparse ran where it exited 0 or printed a diagnostic after kbuild's
+# CHECK line for the file, which a compile error lacks (U7).
+status=0
+"${unit[@]}" "${make[@]}" C=2 CF=-Wsparse-error "$object" || status=$?
+[ "$status" -eq 0 ] ||
+	{ grep --quiet "^  CHECK   ${object%.o}\.c" "$log/stdout" &&
+		grep --quiet --extended-regexp '^[^ :]+:[0-9]+:[0-9]+: (warning|error):' "$log/stderr"; } ||
+	exit "$status"

@@ -116,8 +116,10 @@ fio. Its instance is the job, and a start runs it once:
    $ systemctl --host guest start fio@atomic-merge.service
    $ systemctl --host guest status fio@atomic-merge.service
 
-``start`` returns when the job is done, and fails where fio exits with an
-error, as a verify does that found a torn block. In the guest the lines
+``start`` returns when the job is done, and succeeds where fio ran, as
+it did where a verify found a torn block: the error is the job's result,
+in the record. A job file fio could not read, which leaves no JSON,
+fails it. In the guest the lines
 are the same without ``--host guest``. fio prints one JSON document,
 ``--output-format=json``, which goes to ``fio.json`` under the build, and
 its warnings and errors to ``stderr`` there, on the host as they come
@@ -139,7 +141,7 @@ The tasks
 =========
 
 :src:`tasks/fio/start` starts the unit from the host, with
-``systemctl --host``, and returns with its verdict:
+``systemctl --host``, and returns whether the job ran:
 
 .. code-block:: console
    :caption: host
