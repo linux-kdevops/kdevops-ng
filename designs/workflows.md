@@ -28,6 +28,17 @@ kbuild's.
 
 Each of its inputs but that one has a default that works.
 
+### W6. A finding is a result, and a run that found one ran
+
+A workflow's status, and each step's, says whether its work was done:
+it is the tasks' (designs/tasks.md, U7). A check or a test that ran
+succeeded, whatever it found, and blocks nothing: a failed test or a
+warning is in the records, which is where a developer reads it. An
+operation the next step needs, as applying the series, building a
+kernel or making a disk or a machine, stops what needs it when it does
+not succeed, since nothing after it can run. A run whose every step ran
+ends with status 0.
+
 ## 2. Engines
 
 An engine runs the workflows written for it. kdevops-ng is tied to none,
@@ -47,7 +58,7 @@ and any number can be supported at once: the tasks are the same for all.
 
 ## 4. Review
 
-Check each changed workflow against W1 to W5 and E1. A finding names the
+Check each changed workflow against W1 to W6 and E1. A finding names the
 rule, the file and line, what fails, and the smaller design.
 
 [Dagu]: https://github.com/dagucloud/dagu
