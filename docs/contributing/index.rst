@@ -6,8 +6,9 @@ Contributing
 
 Patches go to ``kdevops@lists.linux.dev``. The rules a change follows and is
 reviewed against are in :src:`designs`: :src:`designs/principles.md`,
-:src:`designs/tasks.md` for a :term:`task <Task>`, and :src:`designs/writing.md`
-for a commit, a page and a comment.
+:src:`designs/tasks.md` for a :term:`task <Task>`, :src:`designs/workflows.md`
+for a :term:`workflow <Workflow>`, and :src:`designs/writing.md` for a commit,
+a page and a comment.
 
 .. toctree::
    :maxdepth: 1

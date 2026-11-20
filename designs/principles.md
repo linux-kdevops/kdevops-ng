@@ -77,8 +77,8 @@ does the work, the host provides the tools, systemd runs what lasts, and an
 engine orders, repeats and chooses. A task holds only what none of them
 can, so it does not loop over work, retry, choose how to work or run
 another task, and it copies no logic another task holds. KISS, DRY, YAGNI
-and SRP are the measure, and `designs/tasks.md` turns them into the rules
-a change is reviewed against.
+and SRP are the measure, and `designs/tasks.md` and `designs/workflows.md`
+turn them into the rules a change is reviewed against.
 
 ## 7. The engine is replaceable
 

@@ -1,11 +1,10 @@
 <!-- SPDX-License-Identifier: copyleft-next-0.3.1 -->
 
-# Tools, tasks and workflows
+# Tools and tasks
 
-A change to a task or a workflow is reviewed against these rules, and a
-finding cites one by its number. No workflow exists yet, and of the tasks
-named below only `tasks/kernel/kconfig`, `tasks/kernel/build` and
-`tasks/kernel/checkpatch` do: the other names show the form.
+A change to a task is reviewed against these rules, and a finding cites
+one by its number. `designs/workflows.md` holds the rules of a workflow
+and an engine.
 
 ## 1. Three layers
 
@@ -17,8 +16,8 @@ The tool works, the task binds, the workflow decides.
   the place, the tool's flags and the project's settings filled in.
 - A workflow decides which tasks run, in what order, for which items of a
   list, on which earlier result, and how often again. It is written for
-  one engine, in that engine's language, and is that engine's own (section
-  5).
+  one engine, in that engine's language, and is that engine's own
+  (`designs/workflows.md`).
 
 `docs/terms.rst` defines the words these rules use, and the ones to
 avoid. A place is a directory a task works in, such as a worktree or a
@@ -87,24 +86,6 @@ a commit to build, an object file to check. A loop that computes one value
 from data inside a task is not a loop over work items. Nor is a list the
 tool takes on one command line, as `make` takes several targets.
 
-### W1. A workflow holds only control flow
-
-It names the tasks, their order and loops, the conditions and retries, and
-what runs as the run ends. It carries no command or flag of a tool, and no
-place. Everything else about the work is in the tasks, so a workflow
-written for another engine writes the control flow again and nothing more.
-
-### W2. A workflow gives a task its inputs in the task's forms
-
-It passes an option on the task's command line and sets a tool's variable
-in the task's environment (I1, I2), whatever form its own inputs take in
-its engine. An input keeps the name of what it becomes: `ref` for `--ref`,
-`ARCH` for kbuild's.
-
-### W3. A workflow started with only what it works on runs
-
-Each of its inputs but that one has a default that works.
-
 ## 3. Why the line is here
 
 ### Why not a task for each tool
@@ -132,9 +113,6 @@ task somewhere to hide. An argument array, `"${make[@]}"`, shares the
 arguments and prints as the command.
 
 ## 4. A task's inputs and results
-
-A workflow's own inputs are its engine's: how they are declared, given and
-checked is that engine's way (section 5).
 
 - I1. A task takes options, `--option VALUE`, each naming what it works
   on. An option keeps the name its tool gives the argument it becomes, as
@@ -165,27 +143,7 @@ checked is that engine's way (section 5).
   (I2).
 - Operands without a name. `--ref v7.3` says in the log what `v7.3` is.
 
-## 5. Engines
-
-An engine runs the workflows written for it. kdevops-ng is tied to none,
-and any number can be supported at once: the tasks are the same for all.
-
-- E1. An engine's workflows are under `engines/<engine>/`, in the engine's
-  own language and layout. Supporting an engine adds that directory and
-  changes no task.
-- E2. A workflow belongs to its engine. No format defines one for every
-  engine: with nothing to translate it into each engine's language, it
-  would be a second copy to keep. A workflow wanted under another engine
-  is written again there, which W1 keeps cheap.
-- E3. An engine can drive the tasks when it can run a command with
-  arguments and an environment, read the `name=value` lines a task prints
-  and branch on one or pass it on, repeat a task for each item of a list,
-  and run a task again until it passes.
-
-The first engine is [Dagu]. Ansible, a Bash script or a CI system can be
-another.
-
-## 6. Writing a task
+## 5. Writing a task
 
 `tasks/kernel/kconfig` shows the form: the header, the prelude, the
 inputs and values, then the commands.
@@ -215,7 +173,7 @@ inputs and values, then the commands.
   only where its tool keeps what it makes apart from the sources, as
   kbuild's `O=` keeps a build in `build/` of the tree.
 
-## 7. The unit a task runs in
+## 6. The unit a task runs in
 
 - U1. A task runs its tool as a transient unit of the developer's service
   manager: `"${unit[@]}"` of `tasks/common/unit`, before the tool's
@@ -256,7 +214,7 @@ inputs and values, then the commands.
   line in the log. `systemd-run` leaves the unit running when a signal
   ends it.
 
-## 8. Records
+## 7. Records
 
 kdevops-ng is a producer of [kresults] records, in version 1 of the
 format: its `validate` accepts every file a task leaves.
@@ -289,12 +247,11 @@ format: its `validate` accepts every file a task leaves.
   from the tree's remotes, which keep a base such as a `for-next` for a
   day.
 
-## 9. Review
+## 8. Review
 
-Check each changed task against T1 to T5, I1 to I3, O1, U1 to U6 and R1,
-and each changed workflow against W1 to W3 and E1. A finding names the
-rule, the file and line, what fails, and the smaller design.
+Check each changed task against T1 to T5, I1 to I3, O1, U1 to U6 and R1.
+A finding names the rule, the file and line, what fails, and the smaller
+design.
 
-[Dagu]: https://github.com/dagucloud/dagu
 [kdevops]: https://github.com/linux-kdevops/kdevops
 [kresults]: https://github.com/linux-kdevops/kresults

@@ -1,0 +1,53 @@
+<!-- SPDX-License-Identifier: copyleft-next-0.3.1 -->
+
+# Workflows and engines
+
+A change to a workflow or an engine is reviewed against these rules, and
+a finding cites one by its number. `designs/tasks.md` says what a tool, a
+task and a workflow are, and holds the rules of a task.
+
+## 1. The rules
+
+### W1. A workflow holds only control flow
+
+It names the tasks, their order and loops, the conditions and retries, and
+what runs as the run ends. It carries no command or flag of a tool, and no
+place but the files a rerun goes by (section 3). Everything else about
+the work is in the tasks, so a workflow
+written for another engine writes the control flow again and nothing more.
+
+### W2. A workflow gives a task its inputs in the task's forms
+
+It passes an option on the task's command line and sets a tool's variable
+in the task's environment (I1, I2). Its own inputs are its engine's: how
+they are declared, given and checked is that engine's way (section 2). An
+input keeps the name of what it becomes: `ref` for `--ref`, `ARCH` for
+kbuild's.
+
+### W3. A workflow started with only what it works on runs
+
+Each of its inputs but that one has a default that works.
+
+## 2. Engines
+
+An engine runs the workflows written for it. kdevops-ng is tied to none,
+and any number can be supported at once: the tasks are the same for all.
+
+- E1. An engine's workflows are under `engines/<engine>/`, in the engine's
+  own language and layout. Supporting an engine adds that directory and
+  changes no task.
+- E2. A workflow belongs to its engine. No format defines one for every
+  engine: with nothing to translate it into each engine's language, it
+  would be a second copy to keep. A workflow wanted under another engine
+  is written again there, which W1 keeps cheap.
+- E3. An engine can drive the tasks when it can run a command with
+  arguments and an environment, read the `name=value` lines a task prints
+  and branch on one or pass it on, repeat a task for each item of a list,
+  and run a task again until it passes.
+
+## 4. Review
+
+Check each changed workflow against W1 to W5 and E1. A finding names the
+rule, the file and line, what fails, and the smaller design.
+
+[Dagu]: https://github.com/dagucloud/dagu

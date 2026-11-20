@@ -11,8 +11,9 @@ runs the commands a developer would type to reach one goal. A workflow
 orders the tasks, in the language of the engine that runs it; the tasks are
 tied to no engine.
 [designs/principles.md](designs/principles.md) holds the seven rules
-everything follows, and [designs/tasks.md](designs/tasks.md) draws the
-lines between a tool, a task and a workflow.
+everything follows, [designs/tasks.md](designs/tasks.md) draws the
+lines between a tool, a task and a workflow, and
+[designs/workflows.md](designs/workflows.md) holds a workflow's rules.
 
 ## Documentation
 

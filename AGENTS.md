@@ -26,7 +26,9 @@ lasts goes to `designs/` before the work ends.
 
 - `designs/principles.md`: the seven rules everything follows, with the
   reasons.
-- `designs/tasks.md`: the rules for a task, a workflow and an engine.
+- `designs/tasks.md`: what a tool, a task and a workflow are, and the
+  rules for a task.
+- `designs/workflows.md`: the rules for a workflow and an engine.
 - `designs/guests.md`: how a guest boots a tree's kernel, and why dracut
   makes its initrd.
 - `designs/lore.md`: how the mail of a `MAINTAINERS` entry is fetched
