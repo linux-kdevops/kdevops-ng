@@ -224,7 +224,9 @@ of the kernel. They go to the guest's state directory on the host,
   machine able to start.
 - `machine/` under the build holds what a record of a test names
   and the suite's results lack: the guest's `/proc/cpuinfo`,
-  `/proc/meminfo` and arch, and the commit of the suite with the
+  `/proc/meminfo` and arch, the links under `/dev/disk/by-id` and
+  `/dev/mapper` in `devices`, since a suite names a device by its
+  link's basename alone, and the commit of the suite with the
   address to read it at, which the install wrote into the disk. The
   address is that of the first remote of the developer's tree that has
   the commit and an `https` address, and empty where none has: a

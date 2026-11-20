@@ -20,6 +20,8 @@ mkdir --parents --verbose "$build/machine"
 cp --verbose /proc/cpuinfo /proc/meminfo /proc/sys/kernel/arch \
 	/usr/lib/blktests/version /usr/lib/blktests/url \
 	"$build/machine"
+find /dev/disk/by-id /dev/mapper -mindepth 1 -maxdepth 1 \
+	>"$build/machine/devices"
 # What an earlier run left would pass for this one's.
 rm --recursive --force "$output"
 # check runs from its own directory.
