@@ -494,11 +494,33 @@ These stay with the project:
   profile has PCIe's hot plug, which block/019
   needs to bring back the device whose link it broke, and the `crc32c`
   driver of the bcache group. The family's machines have the NVMe
-  controller and a SCSI disk in slots that take a hot plug, and a
-  second controller of four namespaces for the tests that take several
-  devices. The config adds the SCSI disk to the test devices, except on
-  a machine named for the nvme group, where each nvme test would file a
-  skip on it, names the arrays, and sets `USE_RXE=1`: rnbd runs on no
-  other driver, and the nvme group's rdma transport and srp move from
-  siw to rxe with it. Open: the nbd group finds no `-L` in the help of
-  Debian's `nbd-client` 3.27, which is built with netlink.
+  controller and a SCSI disk in slots that take a hot plug, a second
+  controller of four namespaces for the tests that take several
+  devices, and a third of two zoned ones for the zbd group. The config
+  chooses the test devices by the group, which the unit gives it as
+  `BLKTESTS_TESTS`, because check sources it before it has read the
+  groups. The SCSI disk joins them except for the nvme group, where each
+  test would file a skip on it. The config names the arrays and sets
+  `USE_RXE=1`: rnbd runs on no other driver, and the nvme group's rdma
+  transport and srp move from siw to rxe with it. Open: the nbd group
+  finds no `-L` in the help of Debian's `nbd-client` 3.27, which is
+  built with netlink.
+
+### What runs here
+
+A fallback device is used only when `TEST_DEVS` is empty, so the
+machines are split by it. zbd/001 to 007 run on the zoned controller,
+zbd/007 on a device-mapper device over one of its namespaces, which
+needs a zoned `TEST_DEV` that no fallback makes. scsi/009 needs atomic
+writes, which QEMU's `scsi-hd` has not, and runs on its scsi_debug
+fallback on a machine named for `fallback`, as zbd/001 to 006 and
+block/007 do on theirs.
+
+These run nowhere here:
+
+- nvme/056 needs the NVMe/TCP offload series, which is not in mainline,
+  a NIC with that offload and a second host.
+- nvme/066 needs TCG Opal, and QEMU's NVMe Security Send and Receive
+  handles only SPDM. QEMU is not patched.
+- srp/003 and srp/004 need dm's legacy request path, which 6a23e05c2fe3c
+  removed in v4.20.

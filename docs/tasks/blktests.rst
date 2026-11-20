@@ -68,7 +68,8 @@ the directory is there, with the config, before the machine starts:
 :src:`config <tasks/blktests/files/config>` names the machine's NVMe
 namespaces as the devices of the tests that need one, which run once
 on each and overwrite it. The second has metadata, which a few tests
-ask of their device. It names them by the links udev makes from the
+ask of their device. The group being run chooses them, as the section
+on several guests says. It names them by the links udev makes from the
 namespace id and the controller's serial, because the kernel's names
 follow the order of its scan and a record named for one could hold
 either namespace; the long names are the records'. Change it on the
@@ -217,12 +218,24 @@ machine named ``blktests-*`` has, from
 :src:`tasks/qemu-system/files/families`: in ``blktests/blktests-.qemu.d``,
 the share of blktests' results (``05-share.conf``) and the devices of
 the groups that need more than two namespaces (``20-devices.conf``), a
-SCSI disk and a second NVMe controller of four namespaces; and
+SCSI disk, a second NVMe controller of four namespaces, and a third of
+two zoned ones; and
 ``10-machine.conf``, the lines every suite's machines share. A
 machine's own file is written from ``template.qemu`` there, with its
 vsock number and its kernel. The disks under test are sparse files the
 machine makes empty at each start, so they take no room until a test
 writes.
+
+The two zoned namespaces have 256 zones of 4M. The zbd group runs on the
+first and on ``/dev/mapper/blktests-zoned``, a device-mapper device over
+the second that
+:src:`blktests-zoned.service
+<tasks/libguestfs/files/units/blktests-zoned.service>`
+makes at boot, because zbd/007 asks for one. Every other group runs on
+the namespaces of the first controller, and on the SCSI disk unless it
+is the nvme group. The unit that runs a group names it to the config in
+``BLKTESTS_TESTS``; ``check`` run by hand has none, and the config then
+chooses as for a group other than zbd.
 
 The workflow's tasks run alone as well:
 :src:`tasks/blktests/start` runs a group in a machine's guest from the

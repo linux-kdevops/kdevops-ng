@@ -56,3 +56,9 @@ fi
 
 # rdma_rxe in place of siw: the rnbd group runs on no other.
 USE_RXE=1
+
+# blktests uses a test's fallback_device only with TEST_DEVS empty, so
+# this stays last.
+if [[ $HOSTNAME =~ -fallback(-|$) ]]; then
+	TEST_DEVS=()
+fi
