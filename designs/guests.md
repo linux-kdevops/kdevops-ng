@@ -486,8 +486,12 @@ These stay with the project:
   by udev's link by namespace id.
 - What a group asks of a machine comes from where it belongs. The
   disk has `blkzone` (`util-linux-extra` on Debian and Ubuntu) and
-  `multipathd` masked: the srp group starts its own and is not run
-  while one is. The kernel profile has PCIe's hot plug, which block/019
+  `multipathd` masked, by links the profile makes: the srp group
+  starts its own and is not run while one is. `/etc/fscrypt.conf`,
+  without which zbd/014 skips, is made in the guest by
+  `blktests-fscrypt.service`, which the group's unit waits for:
+  fscrypt reads the mount table of the root it runs on. The kernel
+  profile has PCIe's hot plug, which block/019
   needs to bring back the device whose link it broke, and the `crc32c`
   driver of the bcache group. The family's machines have the NVMe
   controller and a SCSI disk in slots that take a hot plug, and a

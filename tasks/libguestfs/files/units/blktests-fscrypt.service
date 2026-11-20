@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# zbd/014 skips without /etc/fscrypt.conf. fscrypt reads the mount table
+# of the root it runs on, so no image holds the file.
+
+[Unit]
+Description=fscrypt setup for blktests
+Documentation=https://github.com/google/fscrypt
+ConditionPathExists=!/etc/fscrypt.conf
+
+[Service]
+Type=oneshot
+ExecStart=fscrypt setup --quiet --force
