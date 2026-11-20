@@ -124,6 +124,12 @@ the b4 tasks says what it writes. What is left:
 # Message-ID.
 ```
 
+The test is to delete the comment: if no reason is lost, it stays
+deleted. A reason goes too when the code already carries it, in an
+option, a variable's name or a unit's setting, and when the comment
+beside it gives it already: a reason is said once, where a reader meets
+it first. A comment over a value says why that value, never the value.
+
 ## Documentation
 
 From the kernel's [doc guide]: keep the markup simple, update the content

@@ -27,6 +27,8 @@ draft gets before it is committed.
    - in a comment, anything but the one reason the code cannot show
      (the writing rules, "Comments and docstrings").
 3. Keep the kernel's register: no first person, no opinion, no humour.
+   On a change, trim only the comments it adds or edits; a cleanup of
+   others is a commit of its own.
 4. Check the form. A subject is `subsystem: summary` in 75 columns. A body
    is wrapped at 75 and has no list. A page is wrapped at 80. The only
    trailer is the owner's `Signed-off-by`.
