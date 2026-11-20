@@ -33,7 +33,7 @@ drive=file=work.qcow2,if=virtio,format=qcow2
 kernel=%h/linux/build/arch/x86_64/boot/bzImage
 initrd=%h/linux/build/initrd
 # root= is the image's root partition: the first on Debian and Ubuntu.
-append=console=ttyS0 root=/dev/vda1 rw TERM=dumb
+append=console=ttyS0 root=/dev/vda1 rw TERM=dumb panic=-1
 netdev=user,id=net0
 device=virtio-net-pci-non-transitional,netdev=net0
 # CHANGE: a vsock number no other machine of this host has.

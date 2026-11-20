@@ -58,9 +58,11 @@ family, one of many that share their lines: the family is the first
 word of the machine's name. It writes the machine's file from
 ``template.qemu`` there, with a vsock number no other machine has, the
 tree whose kernel it boots, and the root of its distribution's image,
-named as ``download_image`` takes it. A second run, as for another
-tree, keeps the machine's number. Both tasks then have
-qemu-system-generator make the units again.
+named as ``download_image`` takes it, and the words its family adds to
+the kernel command line, the ``cmdline`` file of the family's directory
+in :src:`tasks/qemu-system/files/families`, where it has one. A second
+run, as for another tree, keeps the machine's number. Both tasks then
+have qemu-system-generator make the units again.
 
 .. code-block:: console
    :caption: host

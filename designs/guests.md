@@ -316,6 +316,17 @@ every test that ended, so the rerun starts where the run stopped.
 - A group that ended is a whole run the next time, and `resume` removes
   its exclude file. Stopping a run by hand and starting it whole is
   removing the group's `.stdout`.
+- A crash must end the run, not hold it: `panic=-1` restarts the guest
+  at once on a panic. `hung_task_panic=1` and `softlockup_panic=1` are
+  not set: a hung task that recovers, as nvme/044 on rdma in 369
+  seconds, would become a panic filed as a failure, and the serial
+  console at loglevel 7 can itself trip a soft lockup in a chatty test.
+  A hang is bounded by a time limit for each test, not by a panic. The
+  words are the blktests family's (`families/blktests/cmdline`), not every
+  guest's: a developer's guest that hangs is to be looked at, and one
+  that restarts hides what it printed. QEMU keeps the guest's reboot
+  in the same unit, so the console of the crash is in the journal
+  after it.
 - The console is the host's journal of the machine's unit since the
   results file was made: the guest cannot say what it printed as it
   died, and its own journal is lost with the disk's last writes. The

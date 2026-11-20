@@ -204,7 +204,11 @@ A group that stopped
 ====================
 
 A group's tests run one after the other, and the guest, the host or you
-may stop it before the last.
+may stop it before the last. The guest of a machine named for blktests
+restarts itself where the kernel panics, instead of staying up with no
+test running: ``panic=-1`` is on its kernel command line, which
+:src:`machine <tasks/qemu-system/machine>` takes from the family's
+``cmdline`` file. Copy the words to a machine file of your own.
 
 .. code-block:: console
    :caption: host

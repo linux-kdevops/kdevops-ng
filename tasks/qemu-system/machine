@@ -18,6 +18,8 @@ gpg=()
 # shellcheck source=tasks/libguestfs/files/images/debian-13
 . "$(dirname "$0")/../libguestfs/files/images/$distribution"
 files=$(realpath "$(dirname "$0")")/files/families
+family=${machine%%-*}
+cmdline=$(sed --quiet "/^[^#]/p" "$files/$family/cmdline" 2>/dev/null || true)
 config=${XDG_CONFIG_HOME:-$HOME/.config}/qemu/systemd
 number='s/.*guest-cid=\([0-9]*\).*/\1/p'
 cid=$(sed --quiet "$number" "$config/$machine.qemu" 2>/dev/null || true)
@@ -30,7 +32,7 @@ fi
 transcript
 mkdir --parents --verbose "$config"
 sed --expression="s|@cid@|$cid|" --expression="s|@directory@|$directory|" \
-	--expression="s|@root@|$root|" \
+	--expression="s|@root@|$root|" --expression="s|@crash@|${cmdline:+ $cmdline}|" \
 	"$files/template.qemu" | tee "$config/$machine.qemu.new"
 mv --force --verbose "$config/$machine.qemu.new" "$config/$machine.qemu"
 systemctl --user start qemu-system-generator.service
