@@ -19,6 +19,7 @@ the base its cover letter names, and one keeps the thread there. With
    base_commit=BASE
    $ tasks/b4/shazam --directory ~/wt/qemu --message-id ID \
        --project qemu
+   commit=TIP
    $ tasks/qemu/series --directory ~/wt/qemu --range BASE..
 
 :src:`shazam <tasks/b4/shazam>` runs ``b4 shazam --add-link
@@ -26,15 +27,18 @@ the base its cover letter names, and one keeps the thread there. With
 the commit the cover letter names as ``base-commit``, and leaves the
 result as ``FETCH_HEAD``, which the task checks out in yours as a
 branch named for the Message-ID without its domain, as
-``b4/20260101-topic-v1-0-0123456789ab``, and resets on a rerun. The
-worktree may be at any commit before. It applies the
-revision posted as ``ID``, which it reads from the thread ``mbox``
-kept, where b4 alone would take a later revision of the series. Each
-commit ends with a ``Link:`` to its message, and b4 reads your own
-configuration, the keys it checks attestation against included. A
-series that names no base, or one your tree lacks, is applied on what
-the worktree has checked out, so fetch the tree its maintainers apply
-to first. A series that does not apply changes nothing in the worktree.
+``b4/20260101-topic-v1-0-0123456789ab``, and resets on a rerun. It
+prints ``commit=``, the hash of the branch's tip. Each commit's committer
+date is its author date, the patch's, so a rerun on the same base makes
+the same commits and not new ones. The worktree may be at any commit
+before. It applies the revision posted as ``ID``, which it reads from
+the thread ``mbox`` kept, where b4 alone would take a later revision of
+the series. Each commit ends with a ``Link:`` to its message, and b4
+reads your own configuration, the keys it checks attestation against
+included. A series that names no base, or one your tree lacks, is
+applied on what the worktree has checked out, so fetch the tree its
+maintainers apply to first. A series that does not apply changes
+nothing in the worktree.
 
 :src:`mbox <tasks/b4/mbox>` runs ``b4 mbox`` and keeps the thread as
 ``build/logs/b4-mbox/thread.mbx`` of the worktree. The series task hands

@@ -32,8 +32,10 @@ version=$(sed --quiet '/^Subject: \[/{s/^[^]]*\bv\([0-9]\+\)\b.*/\1/p;q}' \
 
 transcript
 echo "$message_id" | tee "$log/message-id"
-"${unit[@]}" b4 --no-stdin shazam --add-link --make-fetch-head \
+"${unit[@]}" b4 --no-stdin --config b4.shazam-am-flags=--committer-date-is-author-date \
+	shazam --add-link --make-fetch-head \
 	--use-version "${version:-1}" "$message_id"
 # The record needs a ref, so FETCH_HEAD becomes a branch, which a rerun
 # resets.
 git switch --force-create "b4/${message_id%@*}" FETCH_HEAD
+printf 'commit=%s\n' "$(git rev-parse HEAD)"

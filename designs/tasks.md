@@ -86,6 +86,15 @@ a commit to build, an object file to check. A loop that computes one value
 from data inside a task is not a loop over work items. Nor is a list the
 tool takes on one command line, as `make` takes several targets.
 
+### T6. A task is safe to run twice
+
+Run again on the same inputs, a task makes the same outputs: no date or
+random value of the run goes into a file or a hash another task reads,
+as `tasks/b4/shazam` sets each commit's committer date to its author
+date, so a series applied twice is the same commits, and the same
+release, record and build. Anything named by what it holds is stable
+only if its inputs are.
+
 ## 3. Why the line is here
 
 ### Why not a task for each tool
@@ -251,7 +260,7 @@ format: its `validate` accepts every file a task leaves.
 
 ## 8. Review
 
-Check each changed task against T1 to T5, I1 to I3, O1, U1 to U6 and R1.
+Check each changed task against T1 to T6, I1 to I3, O1, U1 to U6 and R1.
 A finding names the rule, the file and line, what fails, and the smaller
 design.
 
