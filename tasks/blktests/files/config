@@ -23,11 +23,10 @@ if [[ -e /dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_scsi0 &&
 	TEST_DEVS+=(/dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_scsi0)
 fi
 
-# The tests that take several devices at once take the namespaces of the
-# family's second controller, which no other test writes: three for
-# bcache's, four NVMe devices for md/003. check reads each list as one
-# line.
+# The second controller, which no other test writes. check reads each
+# list as one string.
 if [[ -e /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme1_1 ]]; then
+	TEST_CASE_DEV_ARRAY["meta/*"]="/dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme1_1 /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme1_2"
 	TEST_CASE_DEV_ARRAY["bcache/*"]="/dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme1_1 /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme1_2 /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme1_3"
 	TEST_CASE_DEV_ARRAY["md/003"]="/dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme1_1 /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme1_2 /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme1_3 /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme1_4"
 fi
