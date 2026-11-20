@@ -461,7 +461,14 @@ Fedora sign the checksums, with keys the host's `ubuntu-keyring` and
    built with `TRACEFS_AUTOMOUNT_DEPRECATED`: tracefs moved to
    `/sys/kernel/tracing` in 2015, and a kernel of the profiles has no
    automount. blktrace/002 is then skipped.
-4. A limit on each test. `TIMEOUT` bounds only the tests that read it.
+4. `nbd-client`'s options from its usage. The nbd group looks for `-L`
+   in `nbd-client --help`, which nbd 3.27.1 answers with a segfault:
+   its `args.c` passes a NULL format to `vsnprintf()`. Run with no
+   arguments it prints the same usage, as releases back to 3.24 do.
+5. The sg programs where the tests look. `make install` puts
+   `sg/syzkaller1` and `sg/dxfer-from-dev` in `src/`, and scsi/001 and
+   scsi/002 look in `src/sg/`.
+6. A limit on each test. `TIMEOUT` bounds only the tests that read it.
    `blktests@.service` is a oneshot, whose start timeout systemd leaves
    off: a hung test holds the group, the workflow and the machine.
    `check` would run each test in a transient scope,
@@ -469,7 +476,7 @@ Fedora sign the checksums, with keys the host's `ubuntu-keyring` and
    or for one test an entry `group/nnn:seconds` of `TEST_TIMEOUTS`. A
    test past it fails and the run goes on. The suite's config then sets
    the two.
-5. A hung task fails the test. `_check_dmesg` does not match "blocked
+7. A hung task fails the test. `_check_dmesg` does not match "blocked
    for more than". A test during which a task blocked for six minutes
    passed, its trace in no record. With the pattern, the test fails and
    the trace goes to its `.dmesg`, which the record holds.
@@ -499,12 +506,11 @@ These stay with the project:
   devices, and a third of two zoned ones for the zbd group. The config
   chooses the test devices by the group, which the unit gives it as
   `BLKTESTS_TESTS`, because check sources it before it has read the
-  groups. The SCSI disk joins them except for the nvme group, where each
-  test would file a skip on it. The config names the arrays and sets
+  groups. The scsi group runs on the SCSI disk alone and the nvme group
+  on the namespaces alone: a device a group's tests skip would file a
+  skip for each test. The config names the arrays and sets
   `USE_RXE=1`: rnbd runs on no other driver, and the nvme group's rdma
-  transport and srp move from siw to rxe with it. Open: the nbd group
-  finds no `-L` in the help of Debian's `nbd-client` 3.27, which is
-  built with netlink.
+  transport and srp move from siw to rxe with it.
 
 ### What runs here
 

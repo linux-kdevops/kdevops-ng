@@ -231,11 +231,12 @@ first and on ``/dev/mapper/blktests-zoned``, a device-mapper device over
 the second that
 :src:`blktests-zoned.service
 <tasks/libguestfs/files/units/blktests-zoned.service>`
-makes at boot, because zbd/007 asks for one. Every other group runs on
-the namespaces of the first controller, and on the SCSI disk unless it
-is the nvme group. The unit that runs a group names it to the config in
-``BLKTESTS_TESTS``; ``check`` run by hand has none, and the config then
-chooses as for a group other than zbd.
+makes at boot, because zbd/007 asks for one. The scsi group runs on the
+SCSI disk alone, and every other group on the namespaces of the first
+controller, with the SCSI disk unless it is the nvme group. The unit
+that runs a group names it to the config in ``BLKTESTS_TESTS``;
+``check`` run by hand has none, and the config then chooses as for a
+group other than zbd and scsi.
 
 The workflow's tasks run alone as well:
 :src:`tasks/blktests/start` runs a group in a machine's guest from the
