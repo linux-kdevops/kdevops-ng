@@ -48,18 +48,20 @@ One object at a time
 
 :src:`objects <tasks/kernel/objects>` lists the object files to check:
 the ones the build compiles from the C files the tree's series changes
-(:ref:`records-series`), each on an ``object:`` line. A C file the
-configuration does not compile is on an ``unbuilt:`` line, so what no
-check covers shows. Run it after the build:
+(:ref:`records-series`), each as an ``object=`` fact. A C file the
+configuration does not compile is an ``unbuilt=`` fact, so what no
+check covers shows. The lines are :cmd:`krecord`'s own, and
+``objects=`` gives the length of the list. Run it after the build:
 
 .. code-block:: console
    :class: cmd-host
 
    $ tasks/kernel/objects --directory ~/linux
    …
-   object: init/main.o
-   object: kernel/fork.o
-   unbuilt: arch/arm64/kernel/setup.c
+   object=init/main.o
+   object=kernel/fork.o
+   unbuilt=arch/arm64/kernel/setup.c
+   objects=2
 
 .. code-block:: console
    :class: cmd-host
