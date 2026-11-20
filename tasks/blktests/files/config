@@ -3,6 +3,8 @@
 # What blktests' check sources (Documentation/running-tests.md of
 # blktests).
 
+fallback_tests=(scsi/009)
+
 dev_group=${BLKTESTS_TESTS-}
 dev_group=${dev_group%%/*}
 TEST_DEVS=()
@@ -32,7 +34,13 @@ scsi)
 	;;
 esac
 
-unset dev_group zdev
+# check ignores EXCLUDE for a test named alone, so it gets no device.
+EXCLUDE+=("${fallback_tests[@]}")
+for fb_test in "${fallback_tests[@]}"; do
+	[[ ${BLKTESTS_TESTS-} != "$fb_test" ]] || TEST_DEVS=()
+done
+
+unset dev_group zdev fb_test
 
 # The second controller, which no other test writes. check reads each
 # list as one string.
@@ -54,9 +62,3 @@ fi
 
 # rdma_rxe in place of siw: the rnbd group runs on no other.
 USE_RXE=1
-
-# blktests uses a test's fallback_device only with TEST_DEVS empty, so
-# this stays last.
-if [[ $HOSTNAME =~ -fallback(-|$) ]]; then
-	TEST_DEVS=()
-fi

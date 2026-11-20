@@ -12,11 +12,18 @@ After=blktests-zoned.service
 
 [Service]
 Type=oneshot
-# tasks/blktests/files/config chooses the devices by it.
+# tasks/blktests/files/config and fallback choose the devices by it.
 Environment=BLKTESTS_TESTS=%I
 PrivateTmp=yes
 WorkingDirectory=/usr/lib/blktests
-StandardOutput=truncate:/run/blktests/%i.requirements
-StandardError=truncate:/run/blktests/%i.requirements.stderr
+StandardOutput=append:/run/blktests/%i.requirements
+StandardError=append:/run/blktests/%i.requirements.stderr
+# As in blktests@.service: both runs append, the last unit's files go,
+# and the fallback devices' run comes first.
+ExecStartPre=rm --force /run/blktests/%i.requirements \
+	/run/blktests/%i.requirements.stderr
+ExecStart=-/usr/lib/blktests/check --require-only \
+	--config=/var/lib/blktests/config --config=/var/lib/blktests/fallback \
+	--output=/tmp/blktests %I
 ExecStart=/usr/lib/blktests/check --require-only \
 	--config=/var/lib/blktests/config --output=/tmp/blktests %I

@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: copyleft-next-0.3.1
 ## Usage: tasks/blktests/config --machine NAME
 ##
-## Give the machine NAME blktests' config, tasks/blktests/files/config,
-## in the share of its state directory that its guest mounts at
-## /var/lib/blktests, in place of the one there:
+## Give the machine NAME blktests' config and fallback files,
+## tasks/blktests/files/config and tasks/blktests/files/fallback, in the
+## share of its state directory that its guest mounts at /var/lib/blktests,
+## in place of the ones there:
 ##
 ##   tasks/blktests/config --machine blktests-nvme-tcp-series
 . "$(dirname "$0")/../common/task"
@@ -14,4 +15,4 @@ share=${XDG_STATE_HOME:-$HOME/.local/state}/qemu-system/$machine/blktests
 
 transcript
 mkdir --parents --verbose "$share"
-cp --verbose "$files/config" "$share"
+cp --verbose "$files/config" "$files/fallback" "$share"

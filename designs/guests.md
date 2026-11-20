@@ -514,13 +514,27 @@ These stay with the project:
 
 ### What runs here
 
-A fallback device is used only when `TEST_DEVS` is empty, so the
-machines are split by it. zbd/001 to 007 run on the zoned controller,
-zbd/007 on a device-mapper device over one of its namespaces, which
-needs a zoned `TEST_DEV` that no fallback makes. scsi/009 needs atomic
-writes, which QEMU's `scsi-hd` has not, and runs on its scsi_debug
-fallback on a machine named for `fallback`, as zbd/001 to 006 and
-block/007 do on theirs.
+A fallback device is used only when `TEST_DEVS` is empty, and blktests
+decides that once for a run of `check`. So each unit runs `check` twice
+on the same machine: first with `tasks/blktests/files/fallback` loaded
+after the config, which empties `TEST_DEVS` and runs only the config's
+`fallback_tests`, then with the config alone, which leaves those out.
+The first run's failure is ignored, as systemd stops a unit at its
+first failed command, so a failed test stops neither run and the
+verdict is the second run's. A machine of its own for the fallback cost
+a boot and a run of every group for scsi/009 alone, and a second unit
+template would copy each unit.
+
+`fallback_tests` lists only what no device of the machine serves. A
+test with a fallback that runs on the machine's devices runs there
+alone: a run on its fallback as well only repeats it, and a listed test
+left in the second run files a skip beside its result.
+
+zbd/001 to 007 run on the zoned controller, zbd/007 on a device-mapper
+device over one of its namespaces, which needs a zoned `TEST_DEV` that
+no fallback makes. scsi/009 needs atomic writes, which QEMU's `scsi-hd`
+has not, and is the one test in `fallback_tests`: it runs on its
+scsi_debug fallback in the first run.
 
 These run nowhere here:
 

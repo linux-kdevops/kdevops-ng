@@ -25,6 +25,7 @@ rm --recursive --force "$output"
 # check runs from its own directory.
 # shellcheck disable=SC2164 # errexit ends the task where cd fails
 cd /usr/lib/blktests
-# Only what check prints says why a test did not run.
+./check --config=/var/lib/blktests/config --config=/var/lib/blktests/fallback \
+	--output="$output" "$group" 2>&1 | tee "$printed" || true
 ./check --config=/var/lib/blktests/config --output="$output" "$group" 2>&1 |
-	tee "$printed"
+	tee --append "$printed"

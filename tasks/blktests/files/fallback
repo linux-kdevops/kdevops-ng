@@ -1,0 +1,25 @@
+# shellcheck shell=bash disable=SC2034 # blktests' check reads them
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# What blktests' check sources after config in the run on the fallback
+# devices, which the units make first.
+
+# blktests uses a test's fallback_device only with TEST_DEVS empty.
+TEST_DEVS=()
+
+# Only the tests in fallback_tests (config) run here; the others run on the
+# machine's devices. check runs from /usr/lib/blktests.
+EXCLUDE=(tests/*/[0-9][0-9][0-9])
+EXCLUDE=("${EXCLUDE[@]#tests/}")
+# shellcheck disable=SC2154 # fallback_tests comes from config
+for fb_test in "${fallback_tests[@]}"; do
+	for i in "${!EXCLUDE[@]}"; do
+		[[ ${EXCLUDE[i]} != "$fb_test" ]] || unset 'EXCLUDE[i]'
+	done
+done
+unset fb_test i
+
+# check ignores EXCLUDE for a test named alone; the run on the devices
+# handles it, so end check.
+if [[ ${BLKTESTS_TESTS-} == */* ]]; then
+	exit 0
+fi

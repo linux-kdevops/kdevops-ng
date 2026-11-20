@@ -103,9 +103,10 @@ the slash:
    $ tail --follow \
        ~/.local/state/qemu-system/guest/blktests/*/loop.stdout
 
-``start`` returns when the group is done, and fails where a test
-failed. With ``--no-block`` it returns at once, the group runs on with
-the terminal closed, and ``is-active`` says how it stands:
+``start`` returns when the group is done, and fails where a test on the
+machine's devices failed. With ``--no-block`` it returns at once, the
+group runs on with the terminal closed, and ``is-active`` says how it
+stands:
 ``activating`` while it runs, ``inactive`` once it has passed,
 ``failed`` otherwise. In the guest the lines are the same without
 ``--host guest``. Which groups of a guest failed is one line:
@@ -237,6 +238,21 @@ controller, with the SCSI disk unless it is the nvme group. The unit
 that runs a group names it to the config in ``BLKTESTS_TESTS``;
 ``check`` run by hand has none, and the config then chooses as for a
 group other than zbd and scsi.
+
+blktests runs a test on a device of its own, its ``fallback_device()``,
+only when ``TEST_DEVS`` is empty, and decides that once for a run of
+``check``. The config's ``fallback_tests`` names the tests that only
+their own device serves: scsi/009, which needs a SCSI disk with atomic
+writes, which QEMU's has not, and runs on a scsi_debug disk. So the unit
+runs ``check`` twice on the same machine. The first run loads
+:src:`fallback <tasks/blktests/files/fallback>` after the config, which
+empties ``TEST_DEVS`` and runs those tests alone. The second loads the
+config alone and runs the rest of the group on the devices above,
+block/007 and zbd/001 to 006 among them, which have a device of their
+own too. A unit for one test ends the first run at once, and runs a
+listed test on its own device in the second. A test that fails in the
+first run stops neither run and leaves the unit's verdict to the
+second, and its record still says it failed.
 
 The workflow's tasks run alone as well:
 :src:`tasks/blktests/start` runs a group in a machine's guest from the
