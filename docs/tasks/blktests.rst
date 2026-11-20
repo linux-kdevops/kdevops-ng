@@ -38,6 +38,8 @@ not tell apart:
    └── 7.3.0-c159a85d968d/     the kernel's release and .config
        ├── machine/            the guest's processors and memory, and blktests' commit
        ├── block-003.stdout    what check printed, and block-003.stderr
+       ├── block-003.done      check ended, pass or fail
+       ├── block-003.exclude   the tests a run that stopped got through
        └── block/003/          the group or test asked for
            └── nvme-QEMU_NVMe_Ctrl_nvme0_1/  the device, or nodev
                └── block/
@@ -45,7 +47,7 @@ not tell apart:
 
 A test that failed leaves its output beside it, as ``003.out.bad``,
 ``003.full`` and ``003.dmesg``. A run starts with the directory of what
-it was asked for empty.
+it was asked for empty, once what an earlier run left is filed.
 
 The machine's file names the share, as
 :src:`tasks/qemu-system/files/machines/guest-blktests.qemu` does, and
@@ -192,7 +194,41 @@ reason blktests printed. A group that did not run is one skip,
 each condition has a record for each, in the directory blktests names
 for it: ``nvme-QEMU_NVMe_Ctrl_nvme0_1_tr_loop/nvme/035.json``. Run the
 task again after another group: what is filed already is left as it
-is.
+is. The records also hold the guest's console since the results began,
+the journal of the machine's unit: a test that was running when the
+guest crashed or hung left no result of its
+own, and is filed as failed, with the console from its start as its
+output.
+
+A group that stopped
+====================
+
+A group's tests run one after the other, and the guest, the host or you
+may stop it before the last.
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ tasks/blktests/resume --directory ~/linux --machine blktests-nvme-tcp-series
+   resume=yes
+
+:src:`resume <tasks/blktests/resume>` reads what the group printed. A
+group with a ``.stdout`` and no ``.done`` stopped: ``resume`` writes
+``GROUP.exclude`` beside them, the tests whose lines are before the last
+one, and the test that was running when the guest stopped, and prints
+``resume=yes``. The group's next run skips them. File what the stopped
+run left first, with ``record``, since the next run empties its
+directory. The skipped tests keep the records they have, and the one
+that stopped the guest is filed failed. A run that stops again adds its
+tests to the file; a run that ends, pass or fail, writes ``.done``, and
+the next one is a whole run again, so ``resume`` prints ``resume=no``
+and removes the file.
+
+To run a stopped group whole instead, remove its ``.stdout`` and
+``.exclude`` under ``~/.local/state/qemu-system/MACHINE/blktests/``. A
+test that ran on several transports or devices, as ``nvme/012``, is
+skipped whole once any of its runs started.
 
 Several guests at once
 ======================

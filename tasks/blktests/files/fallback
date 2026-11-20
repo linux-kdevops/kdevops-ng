@@ -16,6 +16,9 @@ for fb_test in "${fallback_tests[@]}"; do
 		[[ ${EXCLUDE[i]} != "$fb_test" ]] || unset 'EXCLUDE[i]'
 	done
 done
+# The run on the machine's devices skips the tests of an earlier run.
+# shellcheck disable=SC2154 # resumed_tests comes from config
+EXCLUDE+=("${resumed_tests[@]}")
 unset fb_test i
 
 # check ignores EXCLUDE for a test named alone; the run on the devices

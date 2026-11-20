@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/blktests/resume --directory DIR --machine NAME
+##
+## Say whether the group of the machine NAME, on the kernel the Linux
+## tree in DIR built, stopped before it ended, and print resume=yes or
+## resume=no. For yes, GROUP.exclude of its results names the tests that
+## ended, and the one that crashed the guest, so the
+## guest's next run of the group skips them. The tests that ended before
+## are in the ones tasks/blktests/record filed:
+##
+##   tasks/blktests/resume --directory ~/linux --machine blktests-nvme-tcp-series
+. "$(dirname "$0")/../common/task"
+. "$(dirname "$0")/../common/kbuild"
+: "${machine:?}"
+. "$(dirname "$0")/../common/results"
+printed=$results/$group.stdout
+exclude=$results/$group.exclude
+crashed=$results/$group.crashed
+finished=$results/$group.done
+# check prints a test's line when it starts and again with its status
+# when it ends: a last line without one was running. It is excluded if
+# GROUP.crashed names it. A test run several ways is excluded whole.
+# shellcheck disable=SC2016 # awk's $0 and $1
+ended='
+BEGIN { split(crashed, names, "\n"); for (n in names) cut[names[n]] = 1 }
+/^[A-Za-z0-9_]+\/[0-9]+ / {
+	name = $1
+	if (!(name in seen)) { seen[name] = 1; order[++count] = name }
+	last = name
+	running = ($0 !~ /\[[^]]*\][[:space:]]*$/)
+}
+END {
+	for (i = 1; i <= count; i++)
+		if (order[i] != last || (running && (last in cut)))
+			print order[i]
+}'
+
+transcript
+mkdir --parents --verbose "$results"
+if [ -e "$printed" ] && [ ! -e "$finished" ]; then
+	{
+		awk --assign crashed="$(cat "$crashed" 2>/dev/null || true)" "$ended" "$printed"
+		cat "$exclude" 2>/dev/null || true
+	} |
+		sort --unique >"$exclude.new"
+else
+	: >"$exclude.new"
+fi
+if [ -s "$exclude.new" ]; then
+	mv --force --verbose "$exclude.new" "$exclude"
+	echo resume=yes
+else
+	rm --force --verbose "$exclude.new" "$exclude" "$crashed"
+	echo resume=no
+fi

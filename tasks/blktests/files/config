@@ -34,6 +34,13 @@ scsi)
 	;;
 esac
 
+resumed_tests=()
+resume_group=${BLKTESTS_TESTS-}
+resume_file=/run/blktests/${resume_group//\//-}.exclude
+[[ ! -r $resume_file ]] || mapfile -t resumed_tests <"$resume_file"
+EXCLUDE+=("${resumed_tests[@]}")
+unset resume_group resume_file
+
 # check ignores EXCLUDE for a test named alone, so it gets no device.
 EXCLUDE+=("${fallback_tests[@]}")
 for fb_test in "${fallback_tests[@]}"; do

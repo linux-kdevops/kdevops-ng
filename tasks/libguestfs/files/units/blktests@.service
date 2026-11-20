@@ -18,11 +18,15 @@ OOMPolicy=continue
 WorkingDirectory=/usr/lib/blktests
 StandardOutput=append:/run/blktests/%i.stdout
 StandardError=append:/run/blktests/%i.stderr
-# Both runs of check write the files, so they append and the last
-# unit's go here (designs/output.md).
+# Both runs of check append to the files, and the host filed an earlier
+# run's before this one. %i.exclude stays: tasks/blktests/resume writes
+# it and tasks/blktests/files/config reads it (designs/output.md).
 ExecStartPre=rm --recursive --force /run/blktests/%I \
-	/run/blktests/%i.stdout /run/blktests/%i.stderr
+	/run/blktests/%i.stdout /run/blktests/%i.stderr /run/blktests/%i.done
 ExecStart=-/usr/lib/blktests/check --config=/var/lib/blktests/config \
 	--config=/var/lib/blktests/fallback --output=/run/blktests/%I %I
 ExecStart=/usr/lib/blktests/check --config=/var/lib/blktests/config \
 	--output=/run/blktests/%I %I
+# check ended, whatever its status: a stop or a crash of the guest ends
+# the unit with no exit of check's, and the group is not done.
+ExecStopPost=sh -c '[ "$$EXIT_CODE" != exited ] || : > /run/blktests/%i.done'

@@ -1,0 +1,13 @@
+# shellcheck shell=bash disable=SC2034 # the task that sources this reads them
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# Where the guest of $machine leaves blktests' results for the build of
+# $directory, in $results, and $group, the one its name asks for:
+# blktests-GROUP-... (docs/tasks/blktests.rst). The guest's
+# /var/lib/blktests is the share these lie in.
+: "${machine:?}"
+# shellcheck disable=SC2154 # tasks/common/kbuild sets build
+sum=$(sha256sum <"$build/.config")
+results=${XDG_STATE_HOME:-$HOME/.local/state}/qemu-system/$machine/blktests
+results+=/$(<"$build/include/config/kernel.release")-${sum::12}
+group=${machine#blktests-}
+group=${group%%-*}

@@ -283,6 +283,50 @@ of the kernel. They go to the guest's state directory on the host,
   unit and the task always name it: a machine has a config, though it
   may set nothing.
 
+## 9d. A group resumes from the test it was at
+
+A group runs for hours, and the host, the guest or the developer may
+stop it before the last test. Rerunning the whole group would repeat
+every test that ended, so the rerun starts where the run stopped.
+
+- The share holds the state, since it outlasts the guest and is on the
+  host: `GROUP.stdout` shows how far check got, and the unit writes
+  `GROUP.done` when check ends, pass or fail, from `ExecStopPost=`
+  where `EXIT_CODE` is `exited`. A unit stopped, or a guest that
+  crashed, ends with no exit of check's and writes none. No file of the
+  engine says where a group was.
+- `tasks/blktests/resume` turns `GROUP.stdout` without `GROUP.done`
+  into `GROUP.exclude`, which the guest's config adds to `EXCLUDE`. check
+  prints a test's line when it starts and again with its status when it
+  ends, so the last line shows the test that was running. That test is
+  excluded as well where `tasks/blktests/record` listed it in
+  `GROUP.crashed`, from the `crashed=` facts of krecord's reading of
+  the console: it stopped the guest, and running it again would stop
+  it again with no end. A test cut off by a host reboot or a stop
+  crashed nothing and runs again; the console decides, and its parse
+  is kresults'. Its verdict is the record's. A test that ran several ways,
+  as nvme/012 on each transport, is excluded whole: `EXCLUDE` names
+  tests, not runs of them.
+- The unit's `ExecStartPre=` removes the group's results, its files and
+  `GROUP.done`, and keeps `GROUP.exclude`. The files are filed by then:
+  record, resume, start, record is the order. A resume that finds a
+  run with nothing printed keeps the file, and one that finds some
+  adds to it, so a run that stops again loses none of the earlier
+  exclusions.
+- A group that ended is a whole run the next time, and `resume` removes
+  its exclude file. Stopping a run by hand and starting it whole is
+  removing the group's `.stdout`.
+- The console is the host's journal of the machine's unit since the
+  results file was made: the guest cannot say what it printed as it
+  died, and its own journal is lost with the disk's last writes. The
+  journal is not U1's file: it may drop lines of a unit that prints
+  fast, and at loglevel 7 rate-limit a crash's. A crash whose lines are
+  lost leaves a test with no verdict, and none is invented; a log file
+  of QEMU's serial chardev would keep every line, and is the machine
+  file's to add.
+  blktests writes `run blktests TEST at DATE` to `/dev/kmsg` before each
+  test, so the host finds where a test began.
+
 ## 9a. A suite runs in several guests at once
 
 A group of blktests is the unit a guest runs, so the groups are what
