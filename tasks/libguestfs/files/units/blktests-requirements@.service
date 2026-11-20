@@ -12,6 +12,8 @@ After=blktests-zoned.service
 
 [Service]
 Type=oneshot
+# tasks/blktests/files/config chooses the devices by it.
+Environment=BLKTESTS_TESTS=%I
 PrivateTmp=yes
 WorkingDirectory=/usr/lib/blktests
 StandardOutput=truncate:/run/blktests/%i.requirements

@@ -4,24 +4,37 @@
 # blktests).
 
 # The devices a test that needs one runs on, once on each, and
-# overwrites: the machine's NVMe namespaces, the second with metadata.
-# The kernel numbers them in the order its scan finds them, so nvme0n1
-# is not always namespace 1. udev's links follow the namespace id and
-# the serial of tasks/qemu-system/files/families/10-machine.conf, and
-# check names the results after them, so a record names one namespace
-# on every machine.
-TEST_DEVS=(
-	/dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme0_1
-	/dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme0_2
-)
-# The SCSI disk of a machine of the blktests family
-# (tasks/qemu-system/files/families/blktests). A machine named for the
-# nvme group leaves it out: no nvme test runs on it, and each would be
-# filed as a skip.
-if [[ -e /dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_scsi0 &&
-	! $HOSTNAME =~ -nvme(-|$) ]]; then
-	TEST_DEVS+=(/dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_scsi0)
+# overwrites. The unit that runs check gives the group, or the test of
+# one, as BLKTESTS_TESTS; check's own arguments are not there yet when it
+# sources this. Run by hand, it is unset and the machine is configured
+# for a group other than zbd.
+dev_group=${BLKTESTS_TESTS-}
+dev_group=${dev_group%%/*}
+TEST_DEVS=()
+if [[ $dev_group == zbd ]]; then
+	# The zbd group needs zoned devices: the first zoned namespace of
+	# the third controller, and zbd/007's device-mapper device on the
+	# second (tasks/libguestfs/files/units/blktests-zoned.service).
+	for zdev in /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme2_1 /dev/mapper/blktests-zoned; do
+		[[ ! -e $zdev ]] || TEST_DEVS+=("$zdev")
+	done
+else
+	# The second has metadata. The kernel's nvme0n1 need not be namespace
+	# 1, and check names the results after these links.
+	TEST_DEVS=(
+		/dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme0_1
+		/dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme0_2
+	)
+	# The SCSI disk of a machine of the blktests family
+	# (tasks/qemu-system/files/families/blktests), for every group but
+	# nvme: no nvme test runs on it, and each would be filed as a skip.
+	if [[ -e /dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_scsi0 &&
+		$dev_group != nvme ]]; then
+		TEST_DEVS+=(/dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_scsi0)
+	fi
 fi
+
+unset dev_group zdev
 
 # The second controller, which no other test writes. check reads each
 # list as one string.

@@ -12,6 +12,8 @@ After=blktests-zoned.service blktests-fscrypt.service
 
 [Service]
 Type=oneshot
+# tasks/blktests/files/config chooses the devices by it.
+Environment=BLKTESTS_TESTS=%I
 OOMPolicy=continue
 WorkingDirectory=/usr/lib/blktests
 StandardOutput=truncate:/run/blktests/%i.stdout
