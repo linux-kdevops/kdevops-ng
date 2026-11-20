@@ -153,7 +153,7 @@ inputs and values, then the commands.
   tool's output goes. `--help` prints it, and arguments of another form
   print it on the standard error and exit with status 2 (I1). What else
   the task does is its page's in `docs/`, so the header holds at most six
-  lines of prose, a workflow's too.
+  lines of prose, a workflow's too, under each of its usage lines.
 - `tasks/common/task` comes first. It sets Bash's strict mode, gives
   `transcript`, and reads the usage line as the one form the task takes:
   each `--option VALUE` of it, in its order, becomes the variable of the

@@ -82,11 +82,13 @@ while IFS= read -r f; do
 done < <(git ls-files "${scope[@]}" | grep --extended-regexp '\.(nix|sh|py|md|rst|txt|yaml|yml|toml|jsonc|ini|service|timer)$|(^|/)\.gitignore$|^(scripts|tasks)/(.*/)?[^./]*$' || true)
 
 # 5. A header holds one sentence and the log's place (designs/tasks.md,
-#    section 5); what else a task does is its page's.
+#    section 5); what else a task does is its page's. A file of several
+#    usage lines is held to it under each.
 while IFS= read -r f; do
-	n=$(grep '^##' "$f" | grep --count --invert-match --extended-regexp '^## Usage:|^##$|^##   ' || true)
+	n=$(awk '/^## Usage:/ { b++; next } /^##$|^##   / { next }
+		/^##/ && ++c[b] > m { m = c[b] } END { print m + 0 }' "$f")
 	if [ "$n" -gt 6 ]; then
-		echo "error: $f: a header of $n lines of prose; keep at most 6, and move the rest to its page"
+		echo "error: $f: a header of $n lines of prose under one usage; keep at most 6, and move the rest to its page"
 		status=1
 	fi
 done < <(git grep --files-with-matches '^## Usage:' -- tasks engines || true)

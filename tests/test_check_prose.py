@@ -135,6 +135,8 @@ class ProseTest(unittest.TestCase):
         self.assert_clean(self.file("task", header + "# A\n# B\n# C\ntrue\n"))
         result = self.file("bad", header + "# A\n# B\n# C\n# D\ntrue\n")
         self.assert_denied(result, "bad:10: a comment of 4 lines")
+        makefile = "# SPDX\n\nall:\n" + "# A line.\n" * 4 + "x:\n"
+        self.assert_denied(self.file("Makefile", makefile), "Makefile:4: a comment")
 
     def test_commit_checks_its_message_and_what_it_adds(self) -> None:
         def git(*args: str) -> None:

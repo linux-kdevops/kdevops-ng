@@ -17,8 +17,8 @@ rest of the kernel matches 2.4%. Dashes alone appear 1.3 times in 10,000
 maintainer messages and 199 times in 10,000 that declare a tool's use.
 
 Prose is a .md or .rst file outside its code blocks, the comments and
-docstrings of Python, and the comments of a shell script, Nix, YAML, TOML,
-INI, JSONC and systemd units. Code is not prose, so a string can hold a
+docstrings of Python, and the comments of a shell script, a Makefile, Nix,
+YAML, TOML, INI, JSONC and systemd units. Code is not prose, so a string can hold a
 refused word, as the patterns here do.
 """
 
@@ -94,7 +94,15 @@ FENCE = re.compile(r"`{3,}|~{3,}")
 RST_LITERAL = re.compile(r"\.\. (?:code-block|code|sourcecode)::|(?!\.\.).*::$")
 DOCUMENTED = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
 # A file with no suffix that starts with a shebang takes # comments too.
-HASH = (".sh", ".nix", ".yaml", ".yml", ".toml", ".ini", ".service", ".timer")
+HASH = (".sh", ".mk", ".nix", ".yaml", ".yml", ".toml", ".ini", ".service", ".timer")
+
+
+def hashed(path: str, source: str) -> bool:
+    """Return whether a file's comments start with #, as its name or first line says."""
+    name = PurePath(path)
+    if name.suffix in HASH or name.name == "Makefile":
+        return True
+    return not name.suffix and source.startswith("#!")
 
 
 def git(*args: str) -> str:
@@ -224,7 +232,7 @@ def prose_of(path: str, source: str) -> list[Line]:
         return python_prose(source)
     if suffix == ".jsonc":
         return line_comments(source, "//")
-    if suffix in HASH or (not suffix and source.startswith("#!")):
+    if hashed(path, source):
         return line_comments(source)
     return []
 
@@ -233,9 +241,7 @@ def long_comments(path: str, source: str) -> list[range]:
     """Return the line ranges of the comment blocks past the file's header."""
     suffix = PurePath(path).suffix
     leader = "//" if suffix == ".jsonc" else "#"
-    if suffix not in (*HASH, ".py", ".jsonc") and not (
-        not suffix and source.startswith("#!")
-    ):
+    if suffix not in (".py", ".jsonc") and not hashed(path, source):
         return []
     blocks: list[range] = []
     start = 0
