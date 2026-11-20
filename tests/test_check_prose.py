@@ -130,6 +130,12 @@ class ProseTest(unittest.TestCase):
         self.assert_denied(self.file("unit.service", "# A vital unit.\n"), "AI vocab")
         self.assert_denied(self.file("x.jsonc", "// A vital key.\n{}\n"), "AI vocab")
 
+    def test_long_comment(self) -> None:
+        header = "#!/bin/sh\n## Usage: x\n" + "# A line.\n" * 6 + "true\n"
+        self.assert_clean(self.file("task", header + "# A\n# B\n# C\ntrue\n"))
+        result = self.file("bad", header + "# A\n# B\n# C\n# D\ntrue\n")
+        self.assert_denied(result, "bad:10: a comment of 4 lines")
+
     def test_commit_checks_its_message_and_what_it_adds(self) -> None:
         def git(*args: str) -> None:
             subprocess.run([*GIT, *args], cwd=self.tmp, env=ENV, check=True)

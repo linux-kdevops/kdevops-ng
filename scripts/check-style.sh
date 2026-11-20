@@ -10,10 +10,8 @@ scope=(-- . ':!LICENSES' ':!*.png' ':!*.ico' ':!vendor')
 status=0
 here="$(dirname "${BASH_SOURCE[0]}")"
 
-# A message's trailers, matched case-insensitively as the kernel's
-# checkpatch.pl matches them. Only the trailer block counts, so a body line
-# that quotes a tag is prose, and --no-divider keeps a diff quoted in the
-# body from hiding it.
+# Case-insensitive, as checkpatch.pl matches. --no-divider keeps a diff
+# quoted in the body from hiding the trailer block.
 check_trailers() {
 	local where="$1" msg="$2" committer="$3" trailers tag last
 	trailers="$(printf '%s\n' "$msg" | git interpret-trailers --parse --no-divider)"

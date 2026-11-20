@@ -163,10 +163,8 @@ def _src_role(name, rawtext, text, lineno, inliner, options=None, content=None):
     return [nodes.reference(rawtext, "", code, refuri=uri)], []
 
 
-# A diff block is git's output from the "--- a/<path>" line on. Pygments'
-# diff lexer reads that line as a deletion and "+++ b/<path>" as an
-# insertion, which custom.css paints red and green; read them as the
-# heading they are.
+# Pygments reads "--- a/<path>" and "+++ b/<path>" as a deletion and an
+# insertion, which custom.css paints red and green: they are a heading.
 class _GitDiffLexer(DiffLexer):
     tokens = {
         "root": [

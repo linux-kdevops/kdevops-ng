@@ -103,6 +103,27 @@ handbook and the [KVM x86] handbook:
 
 Why a change was made goes in its commit body, not in a comment.
 
+A comment in the code holds one reason, in at most three lines, above
+the line it explains. What a task does belongs to its `##` header and
+its page in `docs/`, a design's reasons to `designs/`, and how a tool
+works to the tool's manual: a comment that repeats one of them is cut,
+or points there in a few words. A draft model writes the whole chain of
+consequences; keep the one link a reader cannot see in the code:
+
+```sh
+# The record lies under the Message-ID, since a series is recorded before
+# it applies to any commit, and krecord reads it from a file. From the
+# thread it writes the series' subject, author and date beside the record.
+```
+
+`--message-id-file` already says krecord reads a file, and the page of
+the b4 tasks says what it writes. What is left:
+
+```sh
+# A series has no commit until it applies, so its record lies under the
+# Message-ID.
+```
+
 ## Documentation
 
 From the kernel's [doc guide]: keep the markup simple, update the content
@@ -159,8 +180,9 @@ comments and docstrings of code. By kind:
 
 - Refused: the vocabulary of generated text, the patch or commit as the
   subject of a sentence, en and em dashes, filler openers and summary
-  headings, a list in a commit body, and, in comments, history words and
-  lines that only name an increment or decrement.
+  headings, a list in a commit body, and, in comments, history words,
+  lines that only name an increment or decrement, and a block of more
+  than three lines past the file's header.
 - Warned: inflated words, connective openers, padding such as a long way
   of saying "to", and, in comments, openers that restate the code or
   describe "this function" or a "helper". A warning prints and passes; a

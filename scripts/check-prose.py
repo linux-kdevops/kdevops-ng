@@ -79,6 +79,10 @@ COMMENT_WARN = {
     r"|takes care of)\b",
     "helper opener": r"^(?:A )?[Hh]elper (?:function )?(?:to|for|that)\b",
 }
+# A comment inside the code holds one reason, and the rest has a home of
+# its own (designs/writing.md, "Comments and docstrings"). The file's
+# leading block is its header and is exempt.
+COMMENT_LINES = 3
 LIST_ITEM = re.compile(r"\s*(?:[-*]|\d+[.)])\s")
 TRAILER = re.compile(r"[A-Za-z][A-Za-z-]*: \S")
 # Below this line a verbose commit's template holds the diff, not the message.
@@ -225,10 +229,48 @@ def prose_of(path: str, source: str) -> list[Line]:
     return []
 
 
+def long_comments(path: str, source: str) -> list[range]:
+    """Return the line ranges of the comment blocks past the file's header."""
+    suffix = PurePath(path).suffix
+    leader = "//" if suffix == ".jsonc" else "#"
+    if suffix not in (*HASH, ".py", ".jsonc") and not (
+        not suffix and source.startswith("#!")
+    ):
+        return []
+    blocks: list[range] = []
+    start = 0
+    lines = [*source.splitlines(), ""]
+    for n, text in enumerate(lines, 1):
+        stripped = text.strip()
+        # A ## line is a task's header, and a shellcheck one a directive.
+        comment = stripped.startswith(leader) and not stripped.startswith(
+            ("##", "#!", "# shellcheck ")
+        )
+        if comment and not start:
+            start = n
+        elif not comment and start:
+            header = all(
+                not t.strip() or t.lstrip().startswith(leader)
+                for t in lines[: start - 1]
+            )
+            if n - start > COMMENT_LINES and not header:
+                blocks.append(range(start, n))
+            start = 0
+    return blocks
+
+
 def check_prose(path: str, source: str, added: Collection[int] | None = None) -> bool:
     """Report the findings of a file, or of its added lines; return whether it fails."""
     lines = sorted(prose_of(path, source))
-    return scan(path, [line for line in lines if added is None or line[0] in added])
+    failed = scan(path, [line for line in lines if added is None or line[0] in added])
+    for block in long_comments(path, source):
+        if added is None or any(n in added for n in block):
+            print(
+                f"error: {path}:{block.start}: a comment of {len(block)} lines;"
+                f" keep one reason in at most {COMMENT_LINES}"
+            )
+            failed = True
+    return failed
 
 
 def added_lines(rev: str) -> dict[str, set[int]]:
