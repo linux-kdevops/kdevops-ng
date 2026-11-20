@@ -1,8 +1,6 @@
 # shellcheck shell=bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-# What every task starts from (designs/tasks.md, "Writing a task"): strict
-# mode, the ## header as --help and as the usage error, the options its
-# usage line names, and the transcript.
+# What every task starts from (designs/tasks.md, "Writing a task").
 set -o errexit -o nounset -o pipefail
 
 header() { sed --quiet 's/^## \{0,1\}//p' "$0"; }
@@ -11,8 +9,6 @@ if [ "${1-}" = --help ]; then
 	header
 	exit 0
 fi
-# The usage line is the one form a task takes: each "--option VALUE" of it,
-# in its order, becomes the variable of the option's name.
 read -r -a form <<<"$(sed --quiet 's/^## Usage: [^ ]* //p' "$0")"
 [ $# -eq ${#form[@]} ] || usage
 while [ $# -gt 0 ]; do

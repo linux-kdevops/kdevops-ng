@@ -19,9 +19,8 @@ record=(--project qemu --command "configure --target-list={configuration}"
 . "$(dirname "$0")/../common/unit"
 
 transcript
-mkdir --parents --verbose "$build"
 echo "$target_list" | tee "$build/.target-list"
-# Meson lists the iotests as it configures, and they make their scratch
-# directory where TEST_DIR says: without it, in the sources.
+# Without TEST_DIR, the iotests Meson lists make their scratch
+# directory in the sources.
 "${unit[@]}" env --chdir=build TEST_DIR="$build/tests/qemu-iotests/scratch" \
 	../configure --disable-download --target-list="$target_list"
