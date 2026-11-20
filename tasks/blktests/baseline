@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/blktests/baseline --directory DIR --machine NAME --shape HEX --copy-in TREE --qemu FILE
+##
+## Ask the records whether the group of the machine NAME, on the Linux
+## tree in DIR with the shape HEX, the blktests of TREE and the QEMU
+## program FILE that the machine will run, ran to the end already:
+## krecord prints found=yes with the run, or found=no. The machine need
+## not exist:
+##
+##   tasks/blktests/baseline --directory ~/linux-base \
+##       --machine blktests-nvme-base --shape HEX --copy-in ~/blktests \
+##       --qemu /usr/bin/qemu-system-x86_64
+##
+## Its tool's output goes to build/logs/blktests-baseline/NAME/ of DIR.
+. "$(dirname "$0")/../common/task"
+. "$(dirname "$0")/../common/kbuild"
+: "${machine:?} ${shape:?} ${copy_in:?} ${qemu:?}"
+# shellcheck disable=SC2034 # common/unit names the log after it
+object=$machine
+. "$(dirname "$0")/../common/unit"
+. "$(dirname "$0")/../common/group"
+checkout=$(realpath "$copy_in")
+. "$(dirname "$0")/../common/origin"
+qemu=$(realpath "$qemu")
+
+transcript
+"${unit[@]}" krecord blktests --find "$group" --shape "$shape" \
+	--config build/.config --blktests "$version" --qemu "$qemu"

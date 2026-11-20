@@ -175,7 +175,8 @@ with kresults' :cmd:`krecord` ``blktests``:
    :caption: host
    :class: cmd-host
 
-   $ tasks/blktests/record --directory ~/linux --machine guest
+   $ tasks/blktests/record --directory ~/linux --machine guest \
+       --shape HEX
 
 :src:`record <tasks/blktests/record>` takes the results under the
 release and the ``.config`` of the tree's build, so the guest has to
@@ -206,6 +207,35 @@ unit: a test that was running when the guest crashed or hung left no
 result of its
 own, and is filed as failed, with the console from its start as its
 output.
+
+A group that ran to the end, whose ``.done`` the results hold, is filed
+as one more record, ``blktests/GROUP.json``, with ``HEX``, the machine's
+shape from :src:`shape <tasks/qemu-system/shape>`.
+
+Reusing a run
+=============
+
+A tree's group is the same run as an earlier one when the commit, the
+``.config``, the blktests build, the QEMU and the machine's shape match,
+and it ran to the end. :src:`baseline <tasks/blktests/baseline>` asks
+:cmd:`krecord` before the machine exists, in the tree it would run on,
+and prints ``found=yes`` with the ``record=``, ``run=``, ``started=``,
+``status=`` and ``tests=`` of the latest such run, or ``found=no``:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ tasks/blktests/baseline --directory ~/linux-base \
+       --machine blktests-nvme-base --shape HEX --copy-in ~/blktests \
+       --qemu /usr/bin/qemu-system-x86_64
+   found=no
+
+``--copy-in`` is the blktests tree the disk is made from, whose build
+the run names, and ``--qemu`` is the QEMU program the machine will run,
+which the records name too. A tree with changes not committed never
+matches. One reused run is one sample, so it cannot show a test as
+unstable: run the group again where that matters.
 
 A group that stopped
 ====================
@@ -335,7 +365,8 @@ tree:
    :class: cmd-host
 
    $ systemctl --host guest-base start blktests@loop.service
-   $ tasks/blktests/record --directory ~/linux-base --machine guest-base
+   $ tasks/blktests/record --directory ~/linux-base --machine guest-base \
+       --shape HEX
 
 The series' page then says of each test how it went on both:
 ``passes on both``, or what the series changed.

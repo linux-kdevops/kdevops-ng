@@ -346,6 +346,27 @@ every test that ended, so the rerun starts where the run stopped.
   blktests writes `run blktests TEST at DATE` to `/dev/kmsg` before each
   test, so the host finds where a test began.
 
+## 9e. A run of a base is found before its machine is made
+
+Several series share one base, and its groups would run again for each.
+What decides whether a run repeats an earlier one is kresults' rule,
+since it holds the records (`krecord blktests --find`): the commit, the
+`.config`'s digest, the blktests build, the QEMU and the machine's shape.
+The tasks give it the facts and run nothing of their own:
+
+- The shape is the SHA-256 of the files that make the machine, which
+  exist on the host before it boots, so it is known before the machine
+  is made. `tasks/qemu-system/shape` hashes the names with the files,
+  sorted, so the list's order and the home it lies in do not change it.
+- `tasks/blktests/record --shape` files a group's whole run with it
+  where the unit wrote `GROUP.done`, and an interrupted group is no run.
+- `tasks/blktests/baseline` runs `--find` in the base tree. The `.config`
+  is the one `merge_config` made, so no build is needed to ask. The
+  QEMU is the program the caller names, since none runs yet and the
+  machine's own file may change it in a drop-in.
+- The base's records are filed, with its console, before its series':
+  the series' log is kept only where it regressed against them.
+
 ## 9a. A suite runs in several guests at once
 
 A group of blktests is the unit a guest runs, so the groups are what

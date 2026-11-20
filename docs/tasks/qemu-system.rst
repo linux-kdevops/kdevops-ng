@@ -78,6 +78,13 @@ of yours built, ``tasks/qemu-system/qemu --machine NAME --directory
 ~/qemu``: it writes a file of the machine's own that names the binary
 in the tree's ``build/``.
 
+:src:`shape <tasks/qemu-system/shape>` prints ``shape=HEX``, the SHA-256
+of the files that make a machine, given as a quoted list: the same
+files on two hosts, or on one host twice, give one shape, whatever the
+order of the list and the home they lie in, since the names it hashes
+are the ones given, relative to ``--directory``. A record of a group's
+whole run holds it (:doc:`blktests`).
+
 :src:`drop-in <tasks/qemu-system/drop-in>` gives a machine the lines
 of a file beside its own, a copy in the machine's ``.qemu.d``
 directory: a property of one of its devices, as ``set=`` lines.

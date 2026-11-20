@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/blktests/record --directory DIR --machine NAME
+## Usage: tasks/blktests/record --directory DIR --machine NAME --shape HEX
 ##
 ## File what blktests left of each test in the guest of the machine
-## NAME, on the kernel the Linux tree in DIR built, as records of that
-## build, with kresults' krecord blktests and the guest's console, and
-## print filed=yes, or filed=no where nothing is there to file yet. The
-## machine is running: its QEMU is the one a record names.
+## NAME, on the kernel the Linux tree in DIR built, with krecord blktests
+## and the guest's console, and print filed=yes, or filed=no where
+## nothing is there yet. The machine runs. Its shape HEX
+## (tasks/qemu-system/shape) files each group's whole run:
 ##
-##   tasks/blktests/record --directory ~/linux --machine guest
+##   tasks/blktests/record --directory ~/linux --machine guest --shape HEX
 ##
 ## The console and the tool's output go to build/logs/blktests-record/NAME/.
 . "$(dirname "$0")/../common/task"
 . "$(dirname "$0")/../common/kbuild"
-: "${machine:?}"
+: "${machine:?} ${shape:?}"
 # Two machines on one tree file at once.
 # shellcheck disable=SC2034 # common/unit names the log after it
 object=$machine
@@ -34,7 +34,7 @@ qemu=$(readlink "/proc/$pid/exe")
 journalctl --user --unit "qemu-system@$machine.service" --since "@${began:-0}" \
 	--no-pager >"$log/console"
 "${unit[@]}" krecord blktests --results "$results" "${config[@]}" \
-	--qemu "$qemu" --console "$log/console" "${producer[@]}"
+	--qemu "$qemu" --console "$log/console" --shape "$shape" "${producer[@]}"
 if grep --quiet '^crashed=' "$log/stdout"; then
 	{
 		sed --quiet 's/^crashed=//p' "$log/stdout"
