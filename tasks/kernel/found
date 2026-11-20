@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/kernel/found --directory DIR --object OBJECT --tool TOOL
+##
+## Say whether the records already hold the run that tasks/kernel/TOOL,
+## sparse or smatch, would make on the object file OBJECT of the Linux
+## tree in DIR, with its .config, tool builds and command: krecord
+## prints found=yes with the run, or found=no. It needs no build:
+##
+##   tasks/kernel/found --directory ~/linux-base --object init/main.o --tool sparse
+##
+## Its tool's output goes to stdout and stderr in
+## build/logs/kernel-found/OBJECT/ of DIR.
+. "$(dirname "$0")/../common/task"
+: "${object:?} ${tool:?}"
+. "$(dirname "$0")/../common/kbuild"
+# Where records are read from, as tasks/kernel/sparse and smatch write.
+variables+=(XDG_STATE_HOME)
+# The command each task names in its record, as its record= line has it.
+declare -A commands=(
+	[sparse]="make C=2 CF=-Wsparse-error $object"
+	[smatch]="make --silent C=2 CHECK=\"smatch --project=kernel --fatal-checks\" $object"
+)
+: "${commands[$tool]:?$tool is not sparse or smatch}"
+# The record names make, the tool and the compiler the .config says,
+# as krecord reads it.
+compiler=gcc
+! grep --quiet '^CONFIG_CC_IS_CLANG=y' "$build/.config" || compiler=clang
+env=()
+for variable in ARCH LLVM; do
+	[ -z "${!variable-}" ] || env+=(--env "$variable=${!variable}")
+done
+. "$(dirname "$0")/../common/unit"
+
+transcript
+"${unit[@]}" krecord find --record "$tool/$object.json" --config build/.config \
+	--tool make --tool "$tool" --tool "$compiler" --command "${commands[$tool]}" "${env[@]}"

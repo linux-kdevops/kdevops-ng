@@ -61,6 +61,13 @@ check covers shows. Run it after the build:
    object: kernel/fork.o
    unbuilt: arch/arm64/kernel/setup.c
 
+.. code-block:: console
+   :class: cmd-host
+
+   $ tasks/kernel/found --directory ~/linux --object init/main.o \
+       --tool sparse
+   found=no
+
 .. _kernel-configuration:
 
 The configuration

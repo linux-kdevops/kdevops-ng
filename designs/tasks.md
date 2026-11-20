@@ -324,6 +324,15 @@ format: its `validate` accepts every file a task leaves.
   `.NAME.XXXXXXXX.tmp` files are neither listed nor staged, by pathspec
   and not by a `.gitignore` in a repository that is the owner's.
 
+- R7. A check that records may already hold is asked for before the
+  build it needs: `tasks/kernel/found` and `tasks/blktests/baseline` run
+  `krecord find` from the tree's `build/.config`, which `merge_config`
+  makes, and print `found=yes|no`. What counts as the same run, the
+  commit, the `.config`, the command and the builds of the tools the
+  record names, is kresults' rule, so a task passes the facts and holds
+  none of it. A run that found warnings is found: the record keeps the
+  tool's verdict (U7).
+
 ## 8. Review
 
 Check each changed task against T1 to T6, I1 to I3, O1, U1 to U7 and R1.
