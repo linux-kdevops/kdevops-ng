@@ -349,7 +349,9 @@ every test that ended, so the rerun starts where the run stopped.
   would run again, and prints `reset=yes`. The mark lies inside the
   directory the next start removes, so the host files it first. The
   guest is reset, not waited on, because a wedged device frees itself
-  only when the request does. A 11 hour hang of block/011 on 2026-11-21
+  only when the request does. The scope needs `busctl` in the guest,
+  and no profile installs it: the `systemd` of the Debian 14 and Fedora
+  45 cloud images has it. A 11 hour hang of block/011 on 2026-11-21
   is why a limit exists at all; it stays below what any test needs.
 - A guest that hangs without a panic answers nothing. The host's wait
   is ssh's, since `systemctl --host` is systemctl's own option and no
