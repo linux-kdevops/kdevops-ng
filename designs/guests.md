@@ -332,7 +332,8 @@ every test that ended, so the rerun starts where the run stopped.
   A hang is bounded by a time limit for each test, not by a panic (the
   next item). The words are the blktests family's
   (`families/blktests/cmdline`), not every guest's: a developer's guest
-  that hangs is to be looked at, and one that restarts hides what it printed. QEMU keeps the guest's reboot
+  that hangs is to be looked at, and one
+  that restarts hides what it printed. QEMU keeps the guest's reboot
   in the same unit, so the console of the crash is in the journal
   after it.
 - A test that hangs must end, and no panic ends one: blktests'
@@ -350,6 +351,13 @@ every test that ended, so the rerun starts where the run stopped.
   guest is reset, not waited on, because a wedged device frees itself
   only when the request does. A 11 hour hang of block/011 on 2026-11-21
   is why a limit exists at all; it stays below what any test needs.
+- A guest that hangs without a panic answers nothing. The host's wait
+  is ssh's, since `systemctl --host` is systemctl's own option and no
+  task wraps it (T1): `ConnectTimeout`, `ServerAliveInterval` and
+  `ServerAliveCountMax` of the developer's guests file bound it to
+  6 minutes, and the file is the developer's, so a page says what to add
+  and no task writes it. `tasks/blktests/is-active` turns the failure
+  into `active=unreachable`, a fact the engine resets on.
 - The console is the host's journal of the machine's unit since the
   results file was made: the guest cannot say what it printed as it
   died, and its own journal is lost with the disk's last writes. The

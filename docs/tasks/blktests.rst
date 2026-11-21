@@ -270,7 +270,9 @@ A group the guest is still running is not stopped, and ``resume`` would
 mislead there. :src:`is-active <tasks/blktests/is-active>` prints
 ``active=yes`` while the guest's ``blktests@GROUP.service`` is running,
 and ``active=no`` otherwise; a oneshot unit is ``activating`` while its
-tests run, so ``systemctl is-active`` alone says no.
+tests run, so ``systemctl is-active`` alone says no. A guest that
+answers nothing is ``active=unreachable``, once ssh gave up on it
+(:ref:`guest-ssh`), and needs a reset.
 
 A hang that no panic ends
 -------------------------

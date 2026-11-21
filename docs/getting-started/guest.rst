@@ -34,6 +34,8 @@ test, build, and install the modules and the initrd in ``build/``
 For a guest on Fedora's image, join the ``fedora`` profile as well,
 ``guest+fedora+block-layer``: without it two units of its boot fail.
 
+.. _guest-ssh:
+
 ssh
 ===
 
@@ -60,10 +62,18 @@ name, with that key:
        CheckHostIP no
        StrictHostKeyChecking no
        UserKnownHostsFile /dev/null
+       ConnectTimeout 30
+       ServerAliveInterval 30
+       ServerAliveCountMax 12
 
 :cmd:`systemd-ssh-proxy` asks your service manager for the machine of
 that name and connects to it over vsock, so the host opens no port and
-the file names no address. The host keys are not kept: a guest gets new
+the file names no address. The last three lines end a connection to a
+guest that hangs without a panic, as one waiting on a wedged device
+does: it answers nothing, and ssh gives up after twelve missed
+keepalives, 6 minutes. :cmd:`systemctl` ``--host`` and the tasks that
+reach a guest take their wait from them, and without them it has none.
+The host keys are not kept: a guest gets new
 ones each time its disk is made. Name your guests ``guest`` or
 ``guest-...``, or for the suite they run, ``blktests-...``, or add
 their names to the ``Host`` line. Include the file
