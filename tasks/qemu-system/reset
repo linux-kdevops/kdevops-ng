@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/qemu-system/reset --machine NAME
+##
+## Reset the machine NAME: end its QEMU with SIGKILL where it still runs,
+## and start the machine again, so its guest boots from its disk as it
+## does after any start. The guest gets no say, which is what one that
+## hangs needs, and a run again after a reset is a reset:
+##
+##   tasks/qemu-system/reset --machine blktests-nvme-tcp-series
+. "$(dirname "$0")/../common/task"
+: "${machine:?}"
+unit=qemu-system@$machine.service
+
+transcript
+# stop waits until the unit has ended, and is no failure for one that is
+# inactive. A unit that is not loaded has no kill.
+state=$(systemctl --user show --property=ActiveState --value "$unit")
+case $state in
+active | activating | deactivating | reloading)
+	systemctl --user kill --signal=SIGKILL "$unit"
+	;;
+esac
+systemctl --user stop "$unit"
+systemctl --user start "$unit"

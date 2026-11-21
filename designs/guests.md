@@ -358,6 +358,15 @@ every test that ended, so the rerun starts where the run stopped.
   6 minutes, and the file is the developer's, so a page says what to add
   and no task writes it. `tasks/blktests/is-active` turns the failure
   into `active=unreachable`, a fact the engine resets on.
+- A machine that is wedged, or that answers nothing, is reset, not
+  stopped: `tasks/qemu-system/reset` sends SIGKILL to the QEMU, as
+  `stop` would ask a guest that cannot answer to power off over ssh,
+  then starts it. SIGKILL and not QMP's system_reset: the unit's QMP
+  socket is the generator's, for its own stop, and no task writes to
+  it. The guest's disk keeps what it
+  wrote, and the namespaces start empty as at every start. A reset is
+  safe to run twice: an ended unit has nothing to kill, and a failed one
+  starts as any other.
 - The console is the host's journal of the machine's unit since the
   results file was made: the guest cannot say what it printed as it
   died, and its own journal is lost with the disk's last writes. The

@@ -42,6 +42,13 @@ since the machine last started.
 
 :src:`kill <tasks/qemu-system/kill>` ends a machine whose guest does not
 stop, and clears the failure that leaves its unit in.
+:src:`reset <tasks/qemu-system/reset>` does that and starts the machine
+again: it ends the QEMU with ``SIGKILL`` where one runs, waits until the
+unit has ended, and starts it, so the guest boots from
+its disk, with what it wrote there, as after any start. It gives the guest
+no chance to stop, as one that hangs needs, and runs again after a reset
+as a reset. A machine that answers no ``ssh`` after the keepalives of
+:ref:`guest-ssh` is the one to reset.
 
 :src:`family <tasks/qemu-system/family>` copies the lines the machines
 of a family share to ``~/.config/qemu/systemd``, replacing the copy
