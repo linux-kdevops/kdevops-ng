@@ -329,12 +329,27 @@ every test that ended, so the rerun starts where the run stopped.
   not set: a hung task that recovers, as nvme/044 on rdma in 369
   seconds, would become a panic filed as a failure, and the serial
   console at loglevel 7 can itself trip a soft lockup in a chatty test.
-  A hang is bounded by a time limit for each test, not by a panic. The
-  words are the blktests family's (`families/blktests/cmdline`), not every
-  guest's: a developer's guest that hangs is to be looked at, and one
-  that restarts hides what it printed. QEMU keeps the guest's reboot
+  A hang is bounded by a time limit for each test, not by a panic (the
+  next item). The words are the blktests family's
+  (`families/blktests/cmdline`), not every guest's: a developer's guest
+  that hangs is to be looked at, and one that restarts hides what it printed. QEMU keeps the guest's reboot
   in the same unit, so the console of the crash is in the journal
   after it.
+- A test that hangs must end, and no panic ends one: blktests'
+  `TEST_TIMEOUT` and `TEST_TIMEOUTS` (`tasks/blktests/files/config`) stop
+  it in a systemd scope and fail it, and the group goes on. Processes
+  that SIGKILL does not end, in uninterruptible sleep, wedge the device:
+  every later test would hang on it, so `check` fails the test with the
+  stacks, writes `GROUP.wedged`, stops all runs, and exits 3. That is a
+  group that did not end (U7): the unit fails with 3 and writes no
+  `GROUP.done`, which is how the host tells it from `check` failing to
+  run. `tasks/blktests/resume` reads the mark: it excludes the wedged
+  test and every test that ran, since the wedged one has a result and
+  would run again, and prints `reset=yes`. The mark lies inside the
+  directory the next start removes, so the host files it first. The
+  guest is reset, not waited on, because a wedged device frees itself
+  only when the request does. A 11 hour hang of block/011 on 2026-11-21
+  is why a limit exists at all; it stays below what any test needs.
 - The console is the host's journal of the machine's unit since the
   results file was made: the guest cannot say what it printed as it
   died, and its own journal is lost with the disk's last writes. The

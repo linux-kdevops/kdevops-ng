@@ -28,9 +28,12 @@ ExecStart=-/usr/lib/blktests/check --config=/var/lib/blktests/config \
 # check exits 1 for a failed test and for its own errors alike: the group
 # ran where its main run exited 0 or printed a test, past the fallback
 # run's bytes. The unit then writes %i.done (designs/tasks.md, U7).
-ExecStart=sh -c 'skip=$$(wc --bytes < /run/blktests/%i.stdout); \
+
+ExecStart=sh -c 'ls /run/blktests/%I/*.wedged > /dev/null 2>&1 && exit 3; \
+	skip=$$(wc --bytes < /run/blktests/%i.stdout); \
 	/usr/lib/blktests/check --config=/var/lib/blktests/config \
 	--output=/run/blktests/%I %I; status=$$?; \
+	[ $$status -ne 3 ] || exit 3; \
 	if [ $$status -eq 0 ] || tail --bytes=+$$((skip + 1)) /run/blktests/%i.stdout | \
 	grep --quiet --extended-regexp "^[A-Za-z0-9_]+/[0-9]+ "; \
 	then : > /run/blktests/%i.done; else exit $$status; fi'

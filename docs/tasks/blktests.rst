@@ -257,8 +257,8 @@ test running: ``panic=-1`` is on its kernel command line, which
 :src:`resume <tasks/blktests/resume>` reads what the group printed. A
 group with a ``.stdout`` and no ``.done`` stopped: ``resume`` writes
 ``GROUP.exclude`` beside them, the tests whose lines are before the last
-one, and the test that was running when the guest stopped, and prints
-``resume=yes``. The group's next run skips them. File what the stopped
+one, and the test that crashed the guest, and prints ``resume=yes``.
+The group's next run skips them. File what the stopped
 run left first, with ``record``, since the next run empties its
 directory. The skipped tests keep the records they have, and the one
 that stopped the guest is filed failed. A run that stops again adds its
@@ -271,6 +271,28 @@ mislead there. :src:`is-active <tasks/blktests/is-active>` prints
 ``active=yes`` while the guest's ``blktests@GROUP.service`` is running,
 and ``active=no`` otherwise; a oneshot unit is ``activating`` while its
 tests run, so ``systemctl is-active`` alone says no.
+
+A hang that no panic ends
+-------------------------
+
+A test that runs past its limit fails and the group goes on:
+:src:`files/config <tasks/blktests/files/config>` sets
+``TEST_TIMEOUT=3600``, and ``TEST_TIMEOUTS="block/011:1800"`` for the test
+that waited 11 hours on 2026-11-21 with two ``fio`` workers on requests
+whose timeout never fired. The limit is blktests'
+(Documentation/running-tests.md, "Hard Time Limits"), a systemd scope
+the guest's ``check`` opens through ``busctl``, which the guest's
+``systemd`` has.
+
+Where the processes of the test survive ``SIGKILL``, in uninterruptible
+sleep, the device is wedged and every later test would hang on it.
+``check`` then records the test as failed with the processes and their
+kernel stacks, writes ``GROUP.wedged`` in the group's directory, stops
+every run, and exits 3. The unit fails with 3 and writes no ``.done``.
+``resume`` then prints ``reset=yes`` beside ``resume=yes``, and excludes
+the wedged test and every test that ran: the guest needs a reset
+(:doc:`qemu-system`) before the group goes on. ``reset=no`` otherwise.
+A group started again with the mark still in place fails at once with 3.
 
 To run a stopped group whole instead, remove its ``.stdout`` and
 ``.exclude`` under ``~/.local/state/qemu-system/MACHINE/blktests/``. A
