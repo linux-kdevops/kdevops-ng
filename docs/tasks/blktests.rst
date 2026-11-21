@@ -212,6 +212,12 @@ A group that ran to the end, whose ``.done`` the results hold, is filed
 as one more record, ``blktests/GROUP.json``, with ``HEX``, the machine's
 shape from :src:`shape <tasks/qemu-system/shape>`.
 
+Of a series' run, filed after its base's, it also prints the lines
+:cmd:`krecord` prints for each test whose verdict differs from the
+base's: ``introduced=TEST`` for one that failed where the base's run
+passed, or crashed the machine where it did not fail, and
+``fixed=TEST`` for one that passed where the base's failed.
+
 Reusing a run
 =============
 
