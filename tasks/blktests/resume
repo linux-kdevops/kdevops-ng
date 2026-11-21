@@ -50,11 +50,14 @@ if [ -n "$wedged" ] || { [ -e "$printed" ] && [ ! -e "$finished" ]; }; then
 else
 	: >"$exclude.new"
 fi
+began=$results/$group.began
 if [ -s "$exclude.new" ]; then
 	mv --force --verbose "$exclude.new" "$exclude"
+	[ -e "$began" ] || date +%s >"$began"
 	echo resume=yes
 else
 	rm --force --verbose "$exclude.new" "$exclude" "$crashed"
+	date +%s >"$began"
 	echo resume=no
 fi
 echo "reset=$([ -n "$wedged" ] && echo yes || echo no)"

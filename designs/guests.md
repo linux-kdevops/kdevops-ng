@@ -370,8 +370,11 @@ every test that ended, so the rerun starts where the run stopped.
   safe to run twice: an ended unit has nothing to kill, and a failed one
   starts as any other.
 - The console is the host's journal of the machine's unit since the
-  results file was made: the guest cannot say what it printed as it
-  died, and its own journal is lost with the disk's last writes. The
+  group's first start, which `resume` wrote as `GROUP.began` (a file's
+  birth time is not there in a unit; a resumed group keeps it across a
+  reset or a panic, and a fresh one gets a new one): the guest cannot say
+  what it printed as it died, and its own journal is lost with the
+  disk's last writes. The
   journal is not U1's file: it may drop lines of a unit that prints
   fast, and at loglevel 7 rate-limit a crash's. A crash whose lines are
   lost leaves a test with no verdict, and none is invented; a log file

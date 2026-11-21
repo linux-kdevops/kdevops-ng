@@ -20,9 +20,7 @@ object=$machine
 settings+=(--property=StateDirectory=krecords)
 . "$(dirname "$0")/../common/unit"
 . "$(dirname "$0")/../common/results"
-# The console since the run began, which its results file's birth dates.
-began=$({ find "$results" -maxdepth 1 -name '*.stdout' -printf '%B@\n' 2>/dev/null || true; } |
-	sort --numeric-sort | sed --quiet '1s/\..*//p')
+began=$(cat "$results/$group.began" 2>/dev/null || true)
 
 transcript
 if [ ! -d "$results/machine" ] || [ -z "$(find "$results" -maxdepth 1 -name '*.stdout' -print -quit)" ]; then
