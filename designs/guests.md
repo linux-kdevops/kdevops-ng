@@ -366,6 +366,11 @@ The tasks give it the facts and run nothing of their own:
   machine's own file may change it in a drop-in.
 - The base's records are filed, with its console, before its series':
   the series' log is kept only where it regressed against them.
+- A check of the base is found object by object, for the objects this
+  series changes (`tasks/kernel/objects`), never for the base as a
+  whole. An earlier series on the same base checked the objects it
+  changed, so a base whose commit and `.config` match still lacks the
+  checks of the others: those are run, and the base is built for them.
 
 ## 9a. A suite runs in several guests at once
 
