@@ -39,6 +39,30 @@ kernel or making a disk or a machine, stops what needs it when it does
 not succeed, since nothing after it can run. A run whose every step ran
 ends with status 0.
 
+### W7. A verdict that differs from the base's is run again before it stands
+
+A test that failed on the series and passed on its base, or passed where
+the base failed, may be unstable and have changed by chance: one run of
+each kernel cannot tell. The workflow runs each such test again a number
+of times on both kernels before a developer reads the difference as the
+series'. One pass runs the whole list once on each kernel, at once, and
+is a step: it files the base's records, then the series', and commits
+them, so each pass is a sample the records hold and a run cut off redoes
+only the passes that did not end (W5).
+
+A list longer than a bound is not run again, and the run says so. A
+series that changes that many verdicts broke something wide, which more
+samples do not make plainer, and ten passes of a long list outlast the
+six hours a free GitHub runner gives a job.
+
+The passes are the workflow's loop. blktests' `check` has no option to
+repeat a test. fstests' `check` has `-i`, `-I` and `-L`, but
+blktests' results hold only the last run of a test, and only a run filed
+is a sample, so each pass is filed before the next starts. A pass runs
+every test of the list before the next runs any again, as fstests' `-i`
+repeats the whole list rather than one test several times in a row, so a
+test's samples are spread over the run.
+
 ## 2. Engines
 
 An engine runs the workflows written for it. kdevops-ng is tied to none,
@@ -58,7 +82,7 @@ and any number can be supported at once: the tasks are the same for all.
 
 ## 4. Review
 
-Check each changed workflow against W1 to W6 and E1. A finding names the
+Check each changed workflow against W1 to W7 and E1. A finding names the
 rule, the file and line, what fails, and the smaller design.
 
 [Dagu]: https://github.com/dagucloud/dagu
