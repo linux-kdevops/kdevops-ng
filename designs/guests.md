@@ -337,8 +337,12 @@ every test that ended, so the rerun starts where the run stopped.
   in the same unit, so the console of the crash is in the journal
   after it.
 - A test that hangs must end, and no panic ends one: blktests'
-  `TEST_TIMEOUT` and `TEST_TIMEOUTS` (`tasks/blktests/files/config`) stop
-  it in a systemd scope and fail it, and the group goes on. Processes
+  `TEST_TIMEOUT` (`tasks/blktests/files/config`) stops it in a systemd
+  scope and fails it, and the group goes on. The limit is under twice
+  the slowest pass, once `TIMEOUT` caps fio: block/011 waited 11 hours
+  on requests whose timeout never fired, and a limit of 1800 s, above
+  its 1230 s pass, still cost half an hour a run. Its kernel log, with
+  the stacks of the blocked tasks, is kept whatever the other kernel did. Processes
   that SIGKILL does not end, in uninterruptible sleep, wedge the device:
   every later test would hang on it, so `check` fails the test with the
   stacks, writes `GROUP.wedged`, stops all runs, and exits 3. That is a

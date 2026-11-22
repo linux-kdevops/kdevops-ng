@@ -41,13 +41,13 @@ resume_file=/run/blktests/${resume_group//\//-}.exclude
 EXCLUDE+=("${resumed_tests[@]}")
 unset resume_group resume_file
 
+# A test that runs fio runs it this many seconds at most: block/011 ran it
+# 1200 s and block/010 1060 s by their own defaults, each pass.
+TIMEOUT=60
 # A test that runs past its limit is stopped and fails, and the group goes
-# on (Documentation/running-tests.md of blktests, "Hard Time Limits"). One
-# hour is far above any test's time. block/011 gets half: on 2026-11-21 it
-# waited 11 hours with two fio workers in bio_await on requests whose
-# timeout never fired (~/.local/state/kdevops-ng/hangs/2026-11-21-block-011).
-TEST_TIMEOUT=3600
-TEST_TIMEOUTS="block/011:1800"
+# on (Documentation/running-tests.md of blktests, "Hard Time Limits"). The
+# slowest test that passed, besides those two, took 370 s.
+TEST_TIMEOUT=600
 
 # check ignores EXCLUDE for a test named alone, so it gets no device.
 EXCLUDE+=("${fallback_tests[@]}")

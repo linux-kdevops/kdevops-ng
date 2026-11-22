@@ -286,12 +286,12 @@ A hang that no panic ends
 
 A test that runs past its limit fails and the group goes on:
 :src:`files/config <tasks/blktests/files/config>` sets
-``TEST_TIMEOUT=3600``, and ``TEST_TIMEOUTS="block/011:1800"`` for the test
-that waited 11 hours on 2026-11-21 with two ``fio`` workers on requests
-whose timeout never fired. The limit is blktests'
-(Documentation/running-tests.md, "Hard Time Limits"), a systemd scope
-the guest's ``check`` opens through ``busctl``, which the guest's
-``systemd`` has.
+``TEST_TIMEOUT=600``, and ``TIMEOUT=60``, the most seconds a test runs
+``fio``. The limit is blktests' (Documentation/running-tests.md, "Hard
+Time Limits"), a systemd scope the guest's ``check`` opens through
+``busctl``, which the guest's ``systemd`` has. Before it stops the test,
+``check`` has the kernel log the stacks of its blocked tasks, and the
+record of a run that timed out keeps its kernel log.
 
 Where the processes of the test survive ``SIGKILL``, in uninterruptible
 sleep, the device is wedged and every later test would hang on it.
