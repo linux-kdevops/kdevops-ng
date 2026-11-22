@@ -270,7 +270,8 @@ directory. The skipped tests keep the records they have, and the one
 that stopped the guest is filed failed. A run that stops again adds its
 tests to the file; a run that ends, pass or fail, writes ``.done``, and
 the next one is a whole run again, so ``resume`` prints ``resume=no``
-and removes the file.
+and removes the file. So does a run that stopped before the machine's
+disk was last made, which may have run another blktests.
 
 A group the guest is still running is not stopped, and ``resume`` would
 mislead there. :src:`is-active <tasks/blktests/is-active>` prints
