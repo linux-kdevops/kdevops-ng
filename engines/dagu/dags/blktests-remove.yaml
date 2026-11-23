@@ -1,0 +1,56 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+description: >-
+  Remove what the workflows of blktests made on this host: every machine
+  of the family, the lines they share, and the disk of a distribution
+  where one is named. The images and the records stay
+  (docs/engines/dagu.rst).
+working_dir: ../../..
+type: chain
+params:
+  schema:
+    type: object
+    additionalProperties: false
+    properties:
+      distribution:
+        type: string
+        default: ""
+        description: The distribution whose disk goes too, or none.
+
+steps:
+  - id: qemu_system_machines
+    run: >-
+      engines/dagu/facts 'machine[machines]' -- tasks/qemu-system/machines
+      --family blktests
+    outputs:
+      - {name: machines, type: json}
+
+  - id: each_machine
+    foreach:
+      items: ${steps.qemu_system_machines.outputs.machines}
+      as: machine
+      max_concurrent: 1
+      steps:
+        - id: qemu_system_remove
+          run: tasks/qemu-system/remove --machine "${foreach.machine}"
+
+  - id: qemu_system_remove_family
+    run: tasks/qemu-system/remove-family --family blktests
+
+  # A workflow cut off before the second layer leaves the first alone.
+  - id: libguestfs_remove
+    run: tasks/libguestfs/remove --directory ~/.local/state/machines/blktests-${distribution}
+    preconditions:
+      - condition: "${distribution}"
+        expected: "re:."
+    continue_on:
+      failed: true
+      skipped: true
+
+  - id: libguestfs_remove_packages
+    run: tasks/libguestfs/remove --directory ~/.local/state/machines/blktests-${distribution}-packages
+    preconditions:
+      - condition: "${distribution}"
+        expected: "re:."
+    continue_on:
+      failed: true
+      skipped: true

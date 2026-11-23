@@ -113,6 +113,8 @@ defaults, and Dagu refuses a name it does not declare:
        distribution's image and your blktests tree.
    * - :src:`blktests-machine <engines/dagu/dags/blktests-machine.yaml>`
      - Makes one machine of the blktests or the fio family for a tree.
+   * - :src:`blktests-remove <engines/dagu/dags/blktests-remove.yaml>`
+     - Removes the machines of the family, and a distribution's disk.
    * - :src:`records-commit <engines/dagu/dags/records-commit.yaml>`
      - Commits each record directory with changes.
 
