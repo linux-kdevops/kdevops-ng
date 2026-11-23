@@ -21,13 +21,8 @@ files=$(realpath "$(dirname "$0")")/files/families
 family=${machine%%-*}
 cmdline=$(sed --quiet "/^[^#]/p" "$files/$family/cmdline" 2>/dev/null || true)
 config=${XDG_CONFIG_HOME:-$HOME/.config}/qemu/systemd
-number='s/.*guest-cid=\([0-9]*\).*/\1/p'
-cid=$(sed --quiet "$number" "$config/$machine.qemu" 2>/dev/null || true)
-if [ -z "$cid" ]; then
-	highest=$({ cat "$config"/*.qemu 2>/dev/null || true; } |
-		sed --quiet "$number" | sort --numeric-sort | tail --lines=1)
-	cid=$((${highest:-99} + 1))
-fi
+# From the name, so two tasks at once take no number twice.
+cid=$((16#$(printf '%s' "$machine" | sha256sum | cut --characters=1-7) + 3))
 
 transcript
 mkdir --parents --verbose "$config"

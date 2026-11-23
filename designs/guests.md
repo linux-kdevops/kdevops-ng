@@ -304,8 +304,7 @@ every test that ended, so the rerun starts where the run stopped.
 - The share holds the state, since it outlasts the guest and is on the
   host: `GROUP.stdout` shows how far check got, and the unit writes
   `GROUP.done` when its main run of check ends having run: check
-  exited 0 or printed a test after the fallback run's lines, whatever
-  the tests found (U7). A unit stopped, or a guest that
+  exited 0, or 1 for a test that failed, whatever the tests found (U7). A unit stopped, or a guest that
   crashed, ends with no exit of check's and writes none. No file of the
   engine says where a group was.
 - `tasks/blktests/resume` turns `GROUP.stdout` without `GROUP.done`
