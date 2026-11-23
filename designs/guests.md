@@ -537,6 +537,11 @@ parts that differ are these.
   generated unit, as it was before the split. A family directory made
   before the split has the whole file in `10-machine.conf`: remove it
   with `remove-family` before the next machine of that family.
+- A machine's name is its guest's host name: `template.qemu` puts
+  `systemd.hostname=%i` on the kernel's command line, which systemd
+  takes over the disk's `/etc/hostname`. A machine's disk is thus an
+  overlay of its family's and nothing more, and no task opens it to
+  name it.
 - The drop-ins kept for a namespace, as the MAM one, are in
   `tasks/qemu-system/files/drop-ins`, for the machines of any family.
 

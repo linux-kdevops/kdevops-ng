@@ -24,7 +24,7 @@ wedged=
 [ -z "$mark" ] || wedged=$(sed --quiet '1s/:.*//p' "$mark")
 # A run that stopped before the machine's disk was last made ran another
 # blktests, perhaps, and its tests run again.
-disk=${XDG_STATE_HOME:-$HOME/.local/state}/qemu-system/$machine/layers/customize
+disk=${XDG_STATE_HOME:-$HOME/.local/state}/qemu-system/$machine/layers/overlay
 stale=
 if [ -e "$printed" ] && [ -e "$disk" ] && [ ! "$printed" -nt "$disk" ]; then
 	stale=yes
