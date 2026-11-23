@@ -71,6 +71,10 @@
             (clang pkgs)
             pkgs.lld
             pkgs.llvm
+            # What the checks of tasks/kernel run: clang-tidy and abidiff.
+            # nixpkgs marks coccinelle broken, for its pcre binding.
+            pkgs.clang-tools
+            pkgs.libabigail
           ];
           # kbuild's host programs link against these.
           buildInputs = [

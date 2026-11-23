@@ -385,11 +385,12 @@ needs `Perl`_. The second line of each list is for `Clang`_, under
          $ sudo apt install clang lld llvm
          $ sudo apt install sparse
 
-The checks need more: `Coccinelle`_ for ``coccicheck``,
-:cmd:`clang-tidy` for the two Clang checks, :cmd:`abidiff` of
-`libabigail`_ for ``check-uapi``, and `Sphinx`_ for ``htmldocs``. The
-Rust checks need the toolchain the kernel's `quick-start.rst`_ lists
-for each distribution.
+The checks need more. The first line of each list is for
+``checkpatch``'s ``--codespell``, the second for ``coccicheck``, with
+`Coccinelle`_, the third for the two Clang checks, the fourth for
+``check-uapi``, with :cmd:`abidiff` of `libabigail`_, the fifth for
+``htmldocs``, with `Sphinx`_, and the last for the Rust checks, as the
+kernel's `quick-start.rst`_ lists their toolchain:
 
 .. tab-set::
    :sync-group: distro
@@ -400,8 +401,12 @@ for each distribution.
       .. code-block:: console
          :class: cmd-host
 
-         $ sudo apt install coccinelle libpython3-dev ocaml clang-tidy \
-             abigail-tools python3-sphinx
+         $ sudo apt install codespell
+         $ sudo apt install coccinelle libpython3-dev ocaml
+         $ sudo apt install clang-tidy
+         $ sudo apt install abigail-tools
+         $ sudo apt install python3-sphinx
+         $ sudo apt install rustc rust-src bindgen rustfmt rust-clippy
 
    .. tab-item:: Fedora
       :sync: fedora
@@ -409,23 +414,44 @@ for each distribution.
       .. code-block:: console
          :class: cmd-host
 
-         $ sudo dnf install coccinelle clang-tools-extra libabigail \
-             python3-sphinx
+         $ sudo dnf install codespell
+         $ sudo dnf install coccinelle
+         $ sudo dnf install clang-tools-extra
+         $ sudo dnf install libabigail
+         $ sudo dnf install python3-sphinx
+         $ sudo dnf install rust rust-src bindgen-cli rustfmt clippy
 
    .. tab-item:: Ubuntu
       :sync: ubuntu
 
+      All but ``libpython3-dev``, ``python3-sphinx`` and ``rustc`` are
+      in ``universe``:
+
       .. code-block:: console
          :class: cmd-host
 
-         $ sudo apt install coccinelle libpython3-dev ocaml clang-tidy \
-             abigail-tools python3-sphinx
+         $ sudo add-apt-repository universe
+         $ sudo apt install codespell
+         $ sudo apt install coccinelle libpython3-dev ocaml
+         $ sudo apt install clang-tidy
+         $ sudo apt install abigail-tools
+         $ sudo apt install python3-sphinx
+         $ sudo apt install rustc rust-src bindgen rustfmt rust-clippy
+
+The flake's shell has all of these but two: Coccinelle, which
+`nixpkgs`_ marks broken, and codespell's dictionary. ``coccicheck``
+does not run there.
+
+:cmd:`krecord` names each tool by the package it comes from, and files
+no record of a tool with none: a Rust toolchain that :cmd:`rustup`
+installed leaves the Rust checks without a record.
 
 .. _requirements-coccicheck:
 
 Debian's and Ubuntu's ``coccinelle`` alone does not run the kernel's
-semantic patches. :cmd:`spatch` loads Python's library by the name
-``libpython3.14.so``, which only ``libpython3-dev`` installs, and
+semantic patches, and Fedora's does. :cmd:`spatch` loads Python's
+library by the name ``libpython3.14.so``, which only
+``libpython3-dev`` installs, and
 without it ends with ``Py.find_library: unable to find the Python
 library``. One of the kernel's patches holds OCaml, which
 :cmd:`spatch` compiles as it runs: without ``ocaml`` it ends with ``No
@@ -512,6 +538,7 @@ variables from :src:`tasks/common/kbuild`.
 .. _kbuild: https://docs.kernel.org/kbuild/index.html
 .. _kfragments: https://github.com/linux-kdevops/kfragments
 .. _Linux: https://kernel.org
+.. _nixpkgs: https://github.com/NixOS/nixpkgs
 .. _Perl: https://www.perl.org
 .. _smatch: https://github.com/error27/smatch
 .. _sparse: https://git.kernel.org/pub/scm/devel/sparse/sparse.git
