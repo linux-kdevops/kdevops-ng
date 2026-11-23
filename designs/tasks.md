@@ -278,10 +278,11 @@ inputs and values, then the commands.
     crashed or was stopped by a signal, usage was wrong, a guest did not
     boot, or results could not be filed.
   A check tells the two apart from what the tool leaves where the tool's
-  status mixes them: checkpatch.pl ran where it printed its summary,
-  blktests' `check`, which exits 1 for a failed test and for its own
-  errors, where it exited 0 or printed a test, and `fio` where its
-  document names jobs. The task runs the unit with `|| status=$?` so
+  status mixes them: checkpatch.pl ran where it printed its summary, and
+  `fio` where its document names jobs. A tool that can say it itself
+  does: blktests' `check` exits 1 where a test failed and 2 for an error
+  of its own, so its units take 1 for success and hold no test. The task
+  runs the unit with `|| status=$?` so
   that krecord still gets the tool's real status, then judges, and ends
   with `exit "$status"` only for a run that did not happen. A flag that
   turns a finding into an exit status, smatch's `--fatal-checks` and
@@ -312,8 +313,10 @@ format: its `validate` accepts every file a task leaves.
   What a run took is `krecord`'s to read too, from the unit's own cgroup
   as `ExecStopPost=` runs it: processor time, the memory peak, the time
   stalled on each, and bytes read and written where the service manager
-  has the `io` controller. No task times or measures its tool, and no
-  workflow reads a counter.
+  has the `io` controller. A test in a guest is counted there: blktests
+  keeps the files of each test's cgroup beside its result, and `krecord`
+  reads those. No task times or measures its tool, and no workflow reads
+  a counter.
   A tool that a signal ended, from `systemctl stop` or a timeout, ran to
   no result: `krecord` files a record only where `EXIT_CODE` is
   `exited`, which holds for any status the tool ends itself with.

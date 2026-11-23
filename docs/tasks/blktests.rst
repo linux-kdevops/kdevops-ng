@@ -148,8 +148,8 @@ the checkout is there under the name it has on the host:
 
 :src:`check <tasks/blktests/check>` runs blktests' ``check`` from
 ``/usr/lib/blktests`` and succeeds where the group ran: ``check`` exits
-0 or printed a test. ``check`` exits 1 for a failed test and for its own
-errors alike, so a status of 1 with no test printed fails the task.
+0, or 1 for a test that failed. Its status for an error of its own, 2,
+or for a wedged device, 3, fails the task.
 How the command reaches the guest is yours, or a
 :term:`workflow <Workflow>`'s: the task opens no connection.
 

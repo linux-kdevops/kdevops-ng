@@ -27,10 +27,12 @@ rm --recursive --force "$output"
 # check runs from its own directory.
 # shellcheck disable=SC2164 # errexit ends the task where cd fails
 cd /usr/lib/blktests
+# check exits 1 where a test failed, which is a group that ran.
+status=0
 ./check --config=/var/lib/blktests/config --config=/var/lib/blktests/fallback \
-	--output="$output" "$group" 2>&1 | tee "$printed" || true
+	--output="$output" "$group" 2>&1 | tee "$printed" || status=$?
+[ "$status" -le 1 ] || exit "$status"
 status=0
 ./check --config=/var/lib/blktests/config --output="$output" "$group" 2>&1 |
 	tee --append "$printed" || status=$?
-[ "$status" -eq 0 ] ||
-	grep --quiet --extended-regexp '^[A-Za-z0-9_]+/[0-9]+ ' "$printed" || exit "$status"
+[ "$status" -le 1 ] || exit "$status"

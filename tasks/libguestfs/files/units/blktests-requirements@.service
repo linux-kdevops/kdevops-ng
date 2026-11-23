@@ -22,14 +22,11 @@ StandardError=append:/run/blktests/%i.requirements.stderr
 # and the fallback devices' run comes first.
 ExecStartPre=rm --force /run/blktests/%i.requirements \
 	/run/blktests/%i.requirements.stderr
-ExecStart=-/usr/lib/blktests/check --require-only \
+# check exits 1 for a test whose requirements are not met, and 2 for an
+# error of its own.
+SuccessExitStatus=1
+ExecStart=/usr/lib/blktests/check --require-only \
 	--config=/var/lib/blktests/config --config=/var/lib/blktests/fallback \
 	--output=/tmp/blktests %I
-# check exits 1 for a test whose requirements are not met and for its own
-# errors alike: it ran where its main run exited 0 or printed a test,
-# after the fallback run's bytes (designs/tasks.md, U7).
-ExecStart=sh -c 'skip=$$(wc --bytes < /run/blktests/%i.requirements); \
-	/usr/lib/blktests/check --require-only \
-	--config=/var/lib/blktests/config --output=/tmp/blktests %I; status=$$?; \
-	[ $$status -eq 0 ] || tail --bytes=+$$((skip + 1)) /run/blktests/%i.requirements | \
-	grep --quiet --extended-regexp "^[A-Za-z0-9_]+/[0-9]+ " || exit $$status'
+ExecStart=/usr/lib/blktests/check --require-only \
+	--config=/var/lib/blktests/config --output=/tmp/blktests %I

@@ -439,8 +439,11 @@ lie together.
 - A machine's own file holds what no prefix of its name selects: its
   vsock number, which the generator takes as a number, and its kernel.
   `tasks/qemu-system/machine` writes it from a file with two marks, with
-  a number one above the highest in use, and a second run keeps the
-  number. The kernel is not a link in the state directory: the
+  a number made from the machine's name, the first 28 bits of its
+  SHA-256 and 3: two tasks at once cannot take the same, as they could
+  the one above the highest in use, and a second run makes it again.
+  The generator passes a `[QEMU]` line on as written, so it gives none.
+  The kernel is not a link in the state directory: the
   generator has systemd make a share that lies there, and that would
   reach into the developer's tree.
 - `tasks/qemu-system/family` makes the family's directory equal to
@@ -615,6 +618,14 @@ module there, which `modules-load.d` loads in the guest. Requirements
 are not compared against a base: one machine checks every group. QEMU
 is not patched for a test unless it is broken.
 
+No task relies on a change upstream blktests has not taken, except
+`check --require-only` (section 9), the tests' device names, the path
+of tracefs, how the nbd group reads `nbd-client`'s options, where
+`make install` puts the sg programs, the limit on each test, the files
+of its cgroup and check's status for its own errors, which go upstream
+first. Its
+patches, in the order they are offered:
+
 1. Requirements alone. `check --require-only` stops each test after
    its requirement checks and skips it with "requirements met". A whole
    suite then shows in a minute what a machine lacks. A fix it found
@@ -652,6 +663,16 @@ is not patched for a test unless it is broken.
    for more than". A test during which a task blocked for six minutes
    passed, its trace in no record. With the pattern, the test fails and
    the trace goes to its `.dmesg`, which the record holds.
+8. What each test took. The scope of patch 6 has a cgroup of the test
+   alone, which went with the scope. `check` copies its files to
+   `TEST.cgroup/` beside the result, with the scope's I/O accounting
+   on, and `krecord blktests` files them as the run's `resources`: a
+   group's are its tests' totals and their greatest peaks.
+9. A status for check's own errors. `check` exited 1 for a failed test
+   and for an option it does not know alike. It exits 2 for its own
+   errors, so `blktests@.service` takes 1 for success and holds no
+   test of what check printed. A name that matches no test is still a
+   warning and exit 0, as upstream has it.
 
 These stay with the project:
 
