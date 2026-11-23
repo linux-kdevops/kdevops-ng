@@ -271,7 +271,7 @@ inputs and values, then the commands.
 
 ## 7. Records
 
-kdevops-ng is a producer of [kresults] records, in version 1 of the
+kdevops-ng is a producer of [kresults] records, in version 2 of the
 format: its `validate` accepts every file a task leaves.
 
 - R1. A task that leaves a record names `krecord`'s options in
