@@ -2,6 +2,12 @@
 # SPDX-License-Identifier: copyleft-next-0.3.1
 # What every task starts from (designs/tasks.md, "Writing a task").
 set -o errexit -o nounset -o pipefail
+# A task's inputs are its options (I3). An engine may export its own
+# values under the names of options, as Dagu does a workflow's: none
+# reaches a task, but the proxy variables that tools read in lowercase.
+for name in $(compgen -e); do
+	[[ ! $name =~ ^[a-z][a-z0-9_]*$ || $name == *_proxy ]] || unset "$name"
+done
 
 header() { sed --quiet 's/^## \{0,1\}//p' "$0"; }
 usage() { header >&2 && exit 2; }
