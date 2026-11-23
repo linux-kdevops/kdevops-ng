@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+description: >-
+  Commit each record directory with a file changed since a time, alone,
+  as tasks/krecords/commit words it (docs/engines/dagu.rst).
+working_dir: ../../..
+type: chain
+params:
+  schema:
+    type: object
+    additionalProperties: false
+    properties:
+      since:
+        type: string
+        default: "0"
+        description: >-
+          The time a workflow started to file, in seconds since the epoch
+          or as Dagu writes when a run started. 0 takes every change.
+      ran:
+        type: string
+        default: records filed before they were committed
+        description: What ran, for the body of each commit.
+
+steps:
+  - id: krecords_changed
+    run: >-
+      engines/dagu/facts 'changed[changes]' -- tasks/krecords/changed
+      --directory ~/.local/state/krecords --since "${since}"
+    outputs:
+      - {name: changes, type: json}
+
+  - id: each_change
+    foreach:
+      items: ${steps.krecords_changed.outputs.changes}
+      as: changed
+      max_concurrent: 1
+      steps:
+        - id: krecords_commit
+          run: >-
+            tasks/krecords/commit --directory ~/.local/state/krecords
+            --path "${foreach.changed}" --ran "${ran}"

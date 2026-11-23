@@ -105,6 +105,8 @@ defaults, and Dagu refuses a name it does not declare:
    * - :src:`kernel <engines/dagu/dags/kernel.yaml>`
      - Configures a tree for its profiles, builds the kernel and its
        modules, and makes the initrd that boots them.
+   * - :src:`records-commit <engines/dagu/dags/records-commit.yaml>`
+     - Commits each record directory with changes.
 
 A run again
 ===========
