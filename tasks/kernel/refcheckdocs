@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/kernel/refcheckdocs --directory DIR
+##
+## Check the Linux tree in DIR for a reference to a file under
+## Documentation that does not exist, with make's refcheckdocs, which
+## reports what it finds and exits 0:
+##
+##   tasks/kernel/refcheckdocs --directory ~/linux
+##
+## Its tool's output goes to stdout and stderr in
+## build/logs/kernel-refcheckdocs/ of DIR.
+. "$(dirname "$0")/../common/task"
+check=refcheckdocs
+. "$(dirname "$0")/../common/kbuild"
+. "$(dirname "$0")/../common/checks"
+. "$(dirname "$0")/../common/unit"
+
+transcript
+"${unit[@]}" "${make[@]}" refcheckdocs

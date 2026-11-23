@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/kernel/kernel-doc --directory DIR --file FILE
+##
+## Check the documentation comments of the source file FILE of the Linux
+## tree in DIR with the tree's kernel-doc, every warning on and made an
+## error. They are the result, and the task succeeds where kernel-doc ran:
+##
+##   tasks/kernel/kernel-doc --directory ~/linux --file init/main.c
+##
+## Its tool's output goes to stdout and stderr in
+## build/logs/kernel-kernel-doc/FILE/ of DIR.
+. "$(dirname "$0")/../common/task"
+: "${file:?}"
+check="kernel-doc"
+. "$(dirname "$0")/../common/kbuild"
+. "$(dirname "$0")/../common/checks"
+. "$(dirname "$0")/../common/unit"
+
+transcript
+# kernel-doc exits 3 for the warnings --werror makes errors, and 1 or 2
+# for a failure of its own (U7).
+status=0
+"${unit[@]}" scripts/kernel-doc --none --wall --werror "$file" || status=$?
+[ "$status" -eq 0 ] || [ "$status" -eq 3 ] || exit "$status"

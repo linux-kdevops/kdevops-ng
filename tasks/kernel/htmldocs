@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/kernel/htmldocs --directory DIR --sphinxdirs DIR
+##
+## Build the HTML of the directory SPHINXDIRS of Documentation in the Linux
+## tree in DIR, with make's htmldocs from a fresh Sphinx environment, so
+## that Sphinx reads, and warns of, every page:
+##
+##   tasks/kernel/htmldocs --directory ~/linux --sphinxdirs process
+##
+## Its tool's output goes to stdout and stderr in
+## build/logs/kernel-htmldocs/SPHINXDIRS/ of DIR.
+. "$(dirname "$0")/../common/task"
+: "${sphinxdirs:?}"
+file=$sphinxdirs
+check=htmldocs
+. "$(dirname "$0")/../common/kbuild"
+. "$(dirname "$0")/../common/checks"
+. "$(dirname "$0")/../common/unit"
+
+transcript
+"${unit[@]}" "${make[@]}" SPHINXDIRS="$file" SPHINXOPTS=--fresh-env htmldocs
