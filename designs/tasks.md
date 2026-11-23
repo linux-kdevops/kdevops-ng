@@ -288,7 +288,16 @@ inputs and values, then the commands.
   turns a finding into an exit status, smatch's `--fatal-checks` and
   sparse's `-Wsparse-error`, stays, since the record keeps the tool's
   verdict: the task tells a finding from a compile or kbuild failure by
-  the checker's own diagnostics for the object.
+  the checker's own diagnostics for the object. A tool that exits 0
+  where it did none of its work, as kbuild does of a checker it could
+  not use, would leave a pass for a check that did not happen: the task
+  gives `krecord` the line the tool prints then, as `--unless`, and no
+  record is filed.
+- U8. A check runs make's target where the kernel's Makefile has one,
+  as `make includecheck` or `make clang-tidy`, and the tree's script
+  only where it has none, as `scripts/kernel-doc`. The target is how a
+  developer runs the check, and it keeps up with the tree: no task
+  copies the files a target reads or the flags it gives its tool.
 
 ## 7. Records
 
@@ -360,11 +369,15 @@ format: its `validate` accepts every file a task leaves.
   commit, the `.config`, the command and the builds of the tools the
   record names, is kresults' rule, so a task passes the facts and holds
   none of it. A run that found warnings is found: the record keeps the
-  tool's verdict (U7).
+  tool's verdict (U7). `krecord find` takes the options `krecord run`
+  files the run with, and `tasks/common/checks` holds them once for
+  each check of `tasks/kernel`: the check's task and the three `found`
+  tasks read them there, so neither can ask for a run the other would
+  not file.
 
 ## 8. Review
 
-Check each changed task against T1 to T6, I1 to I3, O1, U1 to U7 and R1.
+Check each changed task against T1 to T6, I1 to I3, O1, U1 to U8 and R1.
 A finding names the rule, the file and line, what fails, and the smaller
 design.
 

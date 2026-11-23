@@ -12,11 +12,14 @@
 ## build/logs/kernel-smatch/OBJECT/ of DIR.
 . "$(dirname "$0")/../common/task"
 : "${object:?}"
+check=smatch
 . "$(dirname "$0")/../common/kbuild"
 . "$(dirname "$0")/../common/checks"
 outputs=(stdout stderr)
-record=(--command "${commands[smatch]}" --file "$object" "${config[@]}"
-	--output "smatch/{file}.json" --tool smatch)
+# kbuild tries the checker first, and where the trial prints an error it
+# warns, checks nothing and exits 0.
+dropped='^[^ ]*: C=2 specified, but .* is not available'
+record+=(--unless "$dropped")
 . "$(dirname "$0")/../common/unit"
 
 transcript
@@ -28,3 +31,4 @@ status=0
 [ "$status" -eq 0 ] ||
 	grep --quiet --extended-regexp "^[^ :]+:[0-9]+ .*(warn|error):" "$log/stdout" "$log/stderr" ||
 	exit "$status"
+! grep --quiet "$dropped" "$log/stderr" || exit 1

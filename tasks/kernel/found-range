@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/kernel/found-range --directory DIR --check NAME --range RANGE
+##
+## Say whether the records already hold the run that the check NAME of
+## tasks/kernel would make on the commits of RANGE in the Linux tree in
+## DIR: krecord prints found=yes with the run, or found=no:
+##
+##   tasks/kernel/found-range --directory ~/linux --check checkpatch --range v7.3..
+##
+## Its tool's output goes to stdout and stderr in
+## build/logs/kernel-found-range/CHECK/ of DIR.
+. "$(dirname "$0")/../common/task"
+: "${check:?} ${range:?}"
+. "$(dirname "$0")/../common/kbuild"
+. "$(dirname "$0")/../common/checks"
+# The unit files no record of the search.
+find=("${record[@]}")
+unset record
+object=$check
+. "$(dirname "$0")/../common/unit"
+
+transcript
+"${unit[@]}" krecord find "${find[@]}"

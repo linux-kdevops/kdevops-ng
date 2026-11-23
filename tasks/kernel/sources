@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/kernel/sources --directory DIR
+##
+## List what the series of the Linux tree in DIR changes that a check of
+## one file or of the whole tree reads, with kresults' krecord files, as
+## docs/tasks/kernel.rst lists the lines. It needs build/.config and no
+## build:
+##
+##   tasks/kernel/sources --directory ~/linux
+##
+## Its tool's output goes to stdout and stderr in
+## build/logs/kernel-sources/ of DIR.
+. "$(dirname "$0")/../common/task"
+. "$(dirname "$0")/../common/kbuild"
+. "$(dirname "$0")/../common/unit"
+
+transcript
+"${unit[@]}" krecord files "${config[@]}"

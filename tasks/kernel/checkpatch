@@ -3,7 +3,7 @@
 ## Usage: tasks/kernel/checkpatch --directory DIR --range RANGE
 ##
 ## Check each commit of RANGE in the Linux tree in DIR with the tree's
-## checkpatch.pl, --strict:
+## checkpatch.pl, --strict and with codespell's dictionary:
 ##
 ##   tasks/kernel/checkpatch --directory ~/linux --range HEAD~3..
 ##
@@ -11,15 +11,13 @@
 ## build/logs/kernel-checkpatch/ of DIR.
 . "$(dirname "$0")/../common/task"
 : "${range:?}"
+check=checkpatch
 . "$(dirname "$0")/../common/kbuild"
-# commands.json lists no argv for checkpatch.pl, so --output names the
-# record.
+. "$(dirname "$0")/../common/checks"
 outputs=(stdout stderr)
-record=(--command "scripts/checkpatch.pl --strict --git {range}"
-	--range "$range" --output=checkpatch.pl.json)
 . "$(dirname "$0")/../common/unit"
 
 transcript
 status=0
-"${unit[@]}" scripts/checkpatch.pl --strict --git "$range" || status=$?
+"${unit[@]}" scripts/checkpatch.pl --strict --codespell --git "$range" || status=$?
 [ "$status" -eq 0 ] || grep --quiet '^total: [0-9]* errors, ' "$log/stdout" || exit "$status"
