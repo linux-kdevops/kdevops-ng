@@ -445,6 +445,8 @@ lie together.
   a number made from the machine's name, the first 28 bits of its
   SHA-256 and 3: two tasks at once cannot take the same, as they could
   the one above the highest in use, and a second run makes it again.
+  systemd-vmspawn derives its own from the machine's name too, and no
+  utility of systemd gives one: machined only keeps what it is told.
   The generator passes a `[QEMU]` line on as written, so it gives none.
   The kernel is not a link in the state directory: the
   generator has systemd make a share that lies there, and that would
