@@ -63,6 +63,7 @@ commit they are of, or by the series, whose commits lie in it:
    │           ├── merge_config.sh.json
    │           ├── checkpatch.pl.json
    │           ├── sparse/, smatch/        one record for each object
+   │           ├── kernel-doc/             and for each file of a check
    │           └── blktests/               one for each test, and each group
    └── v7.4/
        └── v7.4-rc2-470-g7e1392a42ea2/     a base, of every series on it

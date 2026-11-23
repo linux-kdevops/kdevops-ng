@@ -38,8 +38,10 @@ removes what `kbuild`_ made in ``build/``, the ``.config`` with it.
 :src:`series <tasks/kernel/series>` names the commits of a range as the
 series the tree's records are of (:ref:`records-series`).
 :src:`checkpatch <tasks/kernel/checkpatch>` checks each commit of a range
-with the tree's checkpatch.pl, ``--strict``, before a submission, as
-`submitting-patches.rst`_ asks. The task ran where checkpatch.pl printed
+with the tree's checkpatch.pl, ``--strict`` and ``--codespell``, before
+a submission, as `submitting-patches.rst`_ asks. Without `codespell`_'s
+dictionary checkpatch.pl says that it finds no typo, and checks the
+rest. The task ran where checkpatch.pl printed
 its ``total:`` summary: the errors and warnings it found are the result,
 in the record with its exit status of 1, and not the task's failure.
 
@@ -58,6 +60,13 @@ compile error of the object or a build that fails before the checker.
 Each takes one object file at a time, so the file has its result and is
 checked again alone.
 
+kbuild tries a checker on a file of its own before it checks with it.
+Where that trial prints an error, as a sparse too old for the tree
+does, kbuild warns that the checker ``is not available or not up to
+date``, checks nothing and exits 0. ``sparse``, ``smatch`` and
+``coccicheck`` fail then, and :cmd:`krecord` files no record of the
+run: a pass would stand for a check that did not happen.
+
 :src:`objects <tasks/kernel/objects>` lists the object files to check:
 the ones the build compiles from the C files the tree's series changes
 (:ref:`records-series`), each as an ``object=`` fact. A C file the
@@ -75,12 +84,195 @@ check covers shows. The lines are :cmd:`krecord`'s own, and
    unbuilt=arch/arm64/kernel/setup.c
    objects=2
 
+:src:`sources <tasks/kernel/sources>` lists what else of the series a
+check reads, from ``build/.config`` and no build: the C files and
+headers it changes as ``source=`` facts, the headers a build of the
+architecture can compile as ``header=``, and the directories of
+``Documentation`` with an ``index.rst`` as ``sphinxdir=``, each list
+with its length. Then it says, by the paths the series changes, which
+parts of the tree a check of the whole tree reads:
+
 .. code-block:: console
    :class: cmd-host
 
-   $ tasks/kernel/found --directory ~/linux --object init/main.o \
-       --tool sparse
+   $ tasks/kernel/sources --directory ~/linux
+   …
+   source=block/bio.c
+   source=include/linux/bio.h
+   sources=2
+   header=include/linux/bio.h
+   headers=1
+   sphinxdirs=0
+   uapi=no
+   kconfig=no
+   maintainers=no
+   documentation=no
+   doctools=no
+   rust=no
+
+.. _kernel-found:
+
+A run the records already hold
+==============================
+
+:src:`found <tasks/kernel/found>` asks whether the records already hold
+the run a check would make: the same commit, ``.config``, command,
+environment, and builds of the tools and the compiler. It takes the
+check's name and what the check takes, an object, a file or a
+directory, and asks :cmd:`krecord` with the options the check's own
+task files its run with, which both read from
+:src:`tasks/common/checks`. :cmd:`krecord` prints ``found=yes`` with
+the run, its ``status=`` and its ``exit=``, or ``found=no``. A run that
+found warnings is a run: it is found. A tree with changes not
+committed never matches.
+
+.. code-block:: console
+   :class: cmd-host
+
+   $ tasks/kernel/found --directory ~/linux --check sparse \
+       --file init/main.o
    found=no
+
+:src:`found-range <tasks/kernel/found-range>` asks the same of a check
+that takes a range, as ``checkpatch`` or ``check-uapi``, and
+:src:`found-tree <tasks/kernel/found-tree>` of one that takes the whole
+tree or build, as ``checkstack``:
+
+.. code-block:: console
+   :class: cmd-host
+
+   $ tasks/kernel/found-range --directory ~/linux --check checkpatch \
+       --range v7.3..
+   $ tasks/kernel/found-tree --directory ~/linux --check checkstack
+
+A check of a build needs ``build/.config`` to ask, and none needs the
+build itself.
+
+.. _kernel-checks:
+
+The checks
+==========
+
+Each of these runs one tool the kernel's own documentation names for a
+submission, `submit-checklist.rst`_ and `dev-tools`_, and leaves one
+record of it. A check runs make's target where the kernel's Makefile
+has one, and the tree's script where it has none. A check that takes
+an object file takes one of ``objects``' list, and one that takes a
+file or a directory takes one of ``sources``':
+
+.. list-table::
+   :header-rows: 1
+   :widths: 28 22 50
+
+   * - Task
+     - Takes
+     - Runs
+   * - :src:`checkpatch <tasks/kernel/checkpatch>`
+     - ``--range``
+     - ``scripts/checkpatch.pl --strict --codespell --git RANGE``
+   * - :src:`sparse <tasks/kernel/sparse>`
+     - ``--object``
+     - ``make C=2 CF=-Wsparse-error OBJECT``
+   * - :src:`smatch <tasks/kernel/smatch>`
+     - ``--object``
+     - ``make C=2 CHECK="smatch --project=kernel --fatal-checks" OBJECT``
+   * - :src:`get_maintainer <tasks/kernel/get_maintainer>`
+     - ``--range``
+     - ``scripts/get_maintainer.pl`` on the range's patches
+   * - :src:`check-uapi <tasks/kernel/check-uapi>`
+     - ``--past-ref``
+     - ``scripts/check-uapi.sh -b HEAD -p REF``
+   * - :src:`w1 <tasks/kernel/w1>`
+     - ``--object``
+     - ``make W=1e OBJECT``
+   * - :src:`coccicheck <tasks/kernel/coccicheck>`
+     - ``--object``
+     - ``make C=2 CHECK='$(srctree)/scripts/coccicheck' OBJECT``
+   * - :src:`kernel-doc <tasks/kernel/kernel-doc>`
+     - ``--file``
+     - ``scripts/kernel-doc --none --wall --werror FILE``
+   * - :src:`headerdep <tasks/kernel/headerdep>`
+     - ``--file``
+     - ``scripts/headerdep.pl -I include FILE``
+   * - :src:`headercheck <tasks/kernel/headercheck>`
+     - ``--header-check``
+     - ``make HEADER_CHECK=FILE headercheck``
+   * - :src:`htmldocs <tasks/kernel/htmldocs>`
+     - ``--sphinxdirs``
+     - ``make SPHINXDIRS=DIR SPHINXOPTS=--fresh-env htmldocs``
+   * - :src:`includecheck <tasks/kernel/includecheck>`
+     -
+     - ``make includecheck``
+   * - :src:`versioncheck <tasks/kernel/versioncheck>`
+     -
+     - ``make versioncheck``
+   * - :src:`clang-tidy <tasks/kernel/clang-tidy>`
+     -
+     - ``make clang-tidy``
+   * - :src:`clang-analyzer <tasks/kernel/clang-analyzer>`
+     -
+     - ``make clang-analyzer``
+   * - :src:`checkkconfigsymbols <tasks/kernel/checkkconfigsymbols>`
+     -
+     - ``scripts/checkkconfigsymbols.py``
+   * - :src:`kconfig-sym-check <tasks/kernel/kconfig-sym-check>`
+     -
+     - ``make kconfig-sym-check``
+   * - :src:`refcheckdocs <tasks/kernel/refcheckdocs>`
+     -
+     - ``make refcheckdocs``
+   * - :src:`testdocs <tasks/kernel/testdocs>`
+     -
+     - ``make testdocs``
+   * - :src:`get_maintainer-self-test <tasks/kernel/get_maintainer-self-test>`
+     -
+     - ``scripts/get_maintainer.pl --self-test=sections,patterns``
+   * - :src:`checkstack <tasks/kernel/checkstack>`
+     -
+     - ``make checkstack``
+   * - :src:`rustavailable <tasks/kernel/rustavailable>`
+     -
+     - ``make rustavailable``
+   * - :src:`rustfmtcheck <tasks/kernel/rustfmtcheck>`
+     -
+     - ``make rustfmtcheck``
+   * - :src:`clippy <tasks/kernel/clippy>`
+     -
+     - ``make CLIPPY=1``
+   * - :src:`rustdoc <tasks/kernel/rustdoc>`
+     -
+     - ``make rustdoc``
+   * - :src:`rusttest <tasks/kernel/rusttest>`
+     -
+     - ``make rusttest``
+
+``w1``, ``coccicheck``, ``headercheck``, ``checkstack``, ``clippy``,
+``rustdoc``, ``rusttest`` and the two Clang checks read the build, and
+their records lie under its configuration. ``w1`` is filed under the
+compiler's name, ``gcc/`` or ``clang/``. The others read the commit
+alone and need no ``.config``.
+
+``make clang-tidy`` and ``make clang-analyzer`` check every C file the
+build compiled, and ask for a build under ``LLVM=1``: on one that GCC
+compiled make says ``requires CC=clang`` and the task fails.
+``includecheck`` and ``versioncheck`` read every C file, header and
+assembly file of the tree. None of the four takes a file, so what a
+series adds shows as the lines its record's output has and its base's
+lacks.
+
+What a check finds is its result and no failure of the task
+(:ref:`tasks-unit`). Where the tool exits with another status for a
+finding the record keeps that status, as 3 of ``kernel-doc`` for a
+warning and 1 of ``check-uapi.sh`` for a break. A tool that reports
+and exits 0 whatever it found, as ``make includecheck`` or
+``get_maintainer.pl``, leaves a record that passes, with what it
+reported as the record's output.
+
+``get_maintainer`` writes the range's patches to
+``build/logs/kernel-get_maintainer/patches/`` first, and
+``headercheck`` removes kbuild's stamp of the header, which would skip
+a header checked before. ``htmldocs`` builds from a fresh Sphinx
+environment, since Sphinx warns of a page only as it reads it.
 
 .. _kernel-configuration:
 
@@ -193,6 +385,62 @@ needs `Perl`_. The second line of each list is for `Clang`_, under
          $ sudo apt install clang lld llvm
          $ sudo apt install sparse
 
+The checks need more: `Coccinelle`_ for ``coccicheck``,
+:cmd:`clang-tidy` for the two Clang checks, :cmd:`abidiff` of
+`libabigail`_ for ``check-uapi``, and `Sphinx`_ for ``htmldocs``. The
+Rust checks need the toolchain the kernel's `quick-start.rst`_ lists
+for each distribution.
+
+.. tab-set::
+   :sync-group: distro
+
+   .. tab-item:: Debian
+      :sync: debian
+
+      .. code-block:: console
+         :class: cmd-host
+
+         $ sudo apt install coccinelle libpython3-dev ocaml clang-tidy \
+             abigail-tools python3-sphinx
+
+   .. tab-item:: Fedora
+      :sync: fedora
+
+      .. code-block:: console
+         :class: cmd-host
+
+         $ sudo dnf install coccinelle clang-tools-extra libabigail \
+             python3-sphinx
+
+   .. tab-item:: Ubuntu
+      :sync: ubuntu
+
+      .. code-block:: console
+         :class: cmd-host
+
+         $ sudo apt install coccinelle libpython3-dev ocaml clang-tidy \
+             abigail-tools python3-sphinx
+
+.. _requirements-coccicheck:
+
+Debian's and Ubuntu's ``coccinelle`` alone does not run the kernel's
+semantic patches. :cmd:`spatch` loads Python's library by the name
+``libpython3.14.so``, which only ``libpython3-dev`` installs, and
+without it ends with ``Py.find_library: unable to find the Python
+library``. One of the kernel's patches holds OCaml, which
+:cmd:`spatch` compiles as it runs: without ``ocaml`` it ends with ``No
+OCaml compiler found!``, and coccicheck stops at the first patch that
+fails. With the three packages a run prints kbuild's ``CHECK`` line and
+what the patches report:
+
+.. code-block:: console
+   :class: cmd-host
+
+   $ tasks/kernel/coccicheck --directory ~/linux --object block/bio.o
+   …
+     CHECK   block/bio.c
+   ../block/bio.c:2007:26-36: WARNING: opportunity for ARRAY_END
+
 Debian and Ubuntu ship no smatch: :doc:`smatch` builds and installs it
 from its tree, and :doc:`sparse` a sparse newer than the distribution's.
 
@@ -252,6 +500,13 @@ unit may write ``build/`` only. The tasks take make's line and kbuild's
 variables from :src:`tasks/common/kbuild`.
 
 .. _Clang: https://clang.llvm.org
+.. _codespell: https://github.com/codespell-project/codespell
+.. _Coccinelle: https://coccinelle.gitlabpages.inria.fr/website/
+.. _dev-tools: https://docs.kernel.org/dev-tools/index.html
+.. _libabigail: https://sourceware.org/libabigail/
+.. _quick-start.rst: https://docs.kernel.org/rust/quick-start.html
+.. _Sphinx: https://www.sphinx-doc.org
+.. _submit-checklist.rst: https://docs.kernel.org/process/submit-checklist.html
 .. _fstests: https://git.kernel.org/pub/scm/fs/xfs/xfstests-dev.git
 .. _GCC: https://gcc.gnu.org
 .. _kbuild: https://docs.kernel.org/kbuild/index.html
