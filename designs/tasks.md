@@ -154,10 +154,15 @@ arguments and prints as the command.
   `TMPDIR` and XDG's directories.
 - I3. A task takes nothing else: no JSON, no file of settings, no variable
   of an engine's.
-- O1. A task that reports facts prints them as `name=value` lines, to the
-  file `--output` names or to standard output without it. A workflow reads
-  them there, uses one in a condition or hands it to a later task as an
-  option.
+- O1. A task that reports facts prints them as `name=value` lines on
+  standard output. A fact a tool holds is the tool's own line, which the
+  log shows as it comes, as `krecord find` prints `found=yes`: no task
+  rewrites a tool's output into a fact or prints one a second time. A
+  fact only the task holds is an `echo` of its own. A workflow reads them
+  there, uses one in a condition or hands it to a later task as an
+  option. A list comes with its length, as `objects=N` after the
+  `object=PATH` lines, and a workflow that reads no length fails: an
+  empty list and a list it could not read look the same without it.
 
 ### Why not otherwise
 
