@@ -111,6 +111,8 @@ defaults, and Dagu refuses a name it does not declare:
    * - :src:`blktests-disk <engines/dagu/dags/blktests-disk.yaml>`
      - Makes the disk the machines are overlays of, from a
        distribution's image and your blktests tree.
+   * - :src:`blktests-machine <engines/dagu/dags/blktests-machine.yaml>`
+     - Makes one machine of the blktests or the fio family for a tree.
    * - :src:`records-commit <engines/dagu/dags/records-commit.yaml>`
      - Commits each record directory with changes.
 
