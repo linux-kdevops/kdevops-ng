@@ -66,14 +66,13 @@ the base failed, may be unstable and have changed by chance: one run of
 each kernel cannot tell. The workflow runs each such test again a number
 of times on both kernels before a developer reads the difference as the
 series'. One pass runs the whole list once on each kernel, at once, and
-is a step: it files the base's records, then the series', and commits
-them, so each pass is a sample the records hold and a run cut off redoes
-only the passes that did not end (W5).
+is a step: it files both kernels' records and commits them, so each pass
+is a sample the records hold.
 
-A list longer than a bound is not run again, and the run says so. A
-series that changes that many verdicts broke something wide, which more
-samples do not make plainer, and ten passes of a long list outlast the
-six hours a free GitHub runner gives a job.
+The list is the records' answer, `tasks/blktests/turned`, and no line a
+filing printed: a group that a crash cut is filed in more than one
+filing, the test that crashed in the first, and what a filing printed
+is gone when the run that read it is.
 
 The passes are the workflow's loop. blktests' `check` has no option to
 repeat a test. fstests' `check` has `-i`, `-I` and `-L`, but
@@ -151,16 +150,24 @@ starting anew.
 
 ## 3a. Open
 
-- W7 is not met. `series` runs each machine's group once on each
-  kernel, and runs no test again whose verdict differs.
-- A base whose group the records hold runs it again:
-  `tasks/blktests/baseline` asks the records, and no workflow asks it
-  yet, since it takes the QEMU a machine will run, which no task prints
-  before the machine exists.
+- A run started again runs every pass of W7 again, the ones that ended
+  too: nothing says which did.
+- `tasks/blktests/turned` lists a test where any run of it on the
+  series' commit turned, so one that an earlier run's passes showed to
+  be unstable is run again by each later run.
+- The base's machine and kernel are made where the records hold its
+  group's run as well, since `tasks/qemu-system/binary` reads the QEMU
+  the run is matched on from the machine's unit.
 - `blktests-disk` makes both layers of the disk each time it runs, the
   packages too.
 - `series` builds the base's kernel whether or not a check or a group
   will need it.
+- No workflow hands another a list a step printed. Dagu writes a
+  workflow's inputs to the one it runs as a line of `name="value"`
+  words, and puts a step's output into that line as it is, so the
+  quotes of a JSON list end the word. `series-pass` asks
+  `tasks/blktests/turned` itself for what `series-machine` asked
+  already.
 - No workflow runs another under a `parallel` step. In Dagu at
   `v2.19.2-84-gbacb1851ed10`, a step that is tried again in a workflow
   two levels under such a step leaves its run `queued`, and the step

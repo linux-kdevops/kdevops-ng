@@ -126,7 +126,8 @@ defaults, and Dagu refuses a name it does not declare:
      - Runs a fio job a number of times in a machine and files each run.
    * - :src:`series <engines/dagu/dags/series.yaml>`
      - Applies a series posted to a list, builds it and its base, checks
-       both, and runs each machine's group on both kernels at once.
+       both, runs each machine's group on both kernels at once, and
+       each test that turned again.
    * - :src:`records-commit <engines/dagu/dags/records-commit.yaml>`
      - Commits each record directory with changes.
 
@@ -135,8 +136,9 @@ defaults, and Dagu refuses a name it does not declare:
 and of the whole tree. Each asks the records first, with the ``found``
 task of its kind, and runs the check only where they do not hold its
 run. ``series`` runs ``series-machine`` for each machine, which makes
-the two machines of the name and runs both at once, and ``fio`` runs
-``fio-sample`` for each run.
+the two machines of the name and runs both at once, then
+``series-pass`` for each time the tests that turned run again, and
+``fio`` runs ``fio-sample`` for each run.
 
 The checks of a series
 ======================
@@ -177,8 +179,22 @@ the series (:doc:`/tasks/b4`), and ``base``, at the commit the series
 names as its base. It builds both with ``kernel``, checks both with
 ``kernel-check``, the base for what the series was checked for, makes
 the disk, and for each name of ``machines`` makes ``NAME-series`` and
-``NAME-base`` and runs the name's group of blktests in both at once. As
+``NAME-base`` and runs the name's group of blktests in both at once.
+The base's group does not run where the records hold its run already,
+on the same commit and ``.config``, with the same blktests, QEMU and
+machine (:doc:`/tasks/blktests`): many series have one base. As
 it ends, however it ends, it commits the records filed since it started.
+
+A test may take its guest down. The group then stops, what it left is
+filed, and the workflow runs the group again from the next test, up to
+``retries`` times, 2 unless you say otherwise. A group that still has
+not run to its end fails the run.
+
+One run of a test on each kernel is one sample of each. Once both
+groups ended, ``series-machine`` asks the records which tests the
+series turned (:doc:`/tasks/blktests`), and runs them all again on both
+kernels, ``confirm`` times, 10 unless you say otherwise. Each pass
+files and commits its records, and ``confirm=0`` runs none.
 
 A run again
 ===========

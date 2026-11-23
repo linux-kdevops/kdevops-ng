@@ -2,7 +2,8 @@
 description: >-
   Run groups or tests of blktests in a machine and file their records,
   after what a run cut short left is filed and resumed, the machine
-  reset where it hung (docs/engines/dagu.rst).
+  reset where it hung. A group that does not run to its end fails the
+  run, which a run again resumes (docs/engines/dagu.rst).
 working_dir: ../../..
 type: chain
 params:
@@ -24,6 +25,14 @@ params:
         type: array
         items: {type: string}
         description: "Each group or test to run, as nvme or nvme/033."
+
+# What a group cut short left is filed before the run ends, and the
+# next run resumes from it.
+handler_on:
+  failure:
+    run: >-
+      tasks/blktests/record --directory ${directory} --machine "${machine}"
+      --shape "${shape}"
 
 steps:
   - id: qemu_system_start
@@ -82,8 +91,8 @@ steps:
       interval_sec: 2
 
   # Each word is filed before the next starts: the guest's unit removes
-  # what the one before left. start succeeds where the group ran to its
-  # end, whatever its tests found.
+  # what the one before left. start fails where the group did not run
+  # to its end, and succeeds whatever its tests found.
   - id: each_word
     foreach:
       items: ${group}
@@ -92,8 +101,6 @@ steps:
       steps:
         - id: blktests_start
           run: tasks/blktests/start --machine "${machine}" --group "${foreach.word}"
-          continue_on:
-            failed: true
         - id: blktests_record
           depends: [blktests_start]
           run: >-

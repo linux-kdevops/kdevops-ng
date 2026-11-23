@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+description: >-
+  Run each test of blktests that a series turned once more in the two
+  machines of one name, the series' and its base's, at once, and
+  commit the records of both (docs/engines/dagu.rst).
+working_dir: ../../..
+type: graph
+params:
+  schema:
+    type: object
+    required: [machine, series, base, shape]
+    additionalProperties: false
+    properties:
+      machine:
+        type: string
+        description: "The machines' name without the kernel: blktests-GROUP-..."
+      series:
+        type: string
+        description: The Linux tree of the series, built.
+      base:
+        type: string
+        description: The Linux tree of the series' base, built.
+      shape:
+        type: string
+        description: The machines' shape, as tasks/qemu-system/shape prints it.
+      retries:
+        type: integer
+        default: 2
+        description: How many times a test that a guest cut short is run again.
+
+# A pass is a sample the records hold from the moment it ends.
+handler_on:
+  exit:
+    action: dag.run
+    with:
+      dag: records-commit
+      params:
+        since: ${context.attempt.started_at}
+        ran: a pass of the tests that turned on ${machine}-base and ${machine}-series
+
+steps:
+  - id: blktests_turned
+    run: >-
+      engines/dagu/facts 'test[tests]' -- tasks/blktests/turned
+      --directory ${series} --machine "${machine}-series"
+    outputs:
+      - {name: tests, type: json}
+
+  # Every test runs once before any runs again, so a test's samples
+  # are spread over the passes.
+  - id: each_test_base
+    foreach:
+      items: ${steps.blktests_turned.outputs.tests}
+      as: test
+      max_concurrent: 1
+      steps:
+        - id: blktests_base
+          action: dag.run
+          with:
+            dag: blktests
+            params:
+              machine: ${machine}-base
+              directory: ${base}
+              shape: ${shape}
+              group: '["${foreach.test}"]'
+          retry_policy:
+            limit: ${retries}
+            interval_sec: 1
+
+  - id: each_test_series
+    foreach:
+      items: ${steps.blktests_turned.outputs.tests}
+      as: test
+      max_concurrent: 1
+      steps:
+        - id: blktests_series
+          action: dag.run
+          with:
+            dag: blktests
+            params:
+              machine: ${machine}-series
+              directory: ${series}
+              shape: ${shape}
+              group: '["${foreach.test}"]'
+          retry_policy:
+            limit: ${retries}
+            interval_sec: 1

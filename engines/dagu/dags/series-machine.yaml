@@ -1,14 +1,16 @@
 # SPDX-License-Identifier: copyleft-next-0.3.1
 description: >-
   Make the two machines of one name for a series, one for the series'
-  kernel and one for its base's, and run the name's group of blktests
-  in both at once (docs/engines/dagu.rst).
+  kernel and one for its base's, run the name's group of blktests in
+  both at once, the base's unless the records hold its run, then run
+  each test whose verdict the series turned again on both
+  (docs/engines/dagu.rst).
 working_dir: ../../..
 type: graph
 params:
   schema:
     type: object
-    required: [machine, series, base, shape]
+    required: [machine, series, base, shape, copy_in]
     additionalProperties: false
     properties:
       machine:
@@ -23,9 +25,22 @@ params:
       shape:
         type: string
         description: The machines' shape, as tasks/qemu-system/shape prints it.
+      copy_in:
+        type: string
+        description: The blktests tree the machines' disk is made from.
       distribution: {type: string, default: debian-14}
       qemu: {type: string, default: ""}
       drop_in: {type: string, default: /dev/null}
+      retries:
+        type: integer
+        default: 2
+        description: How many times a group that a guest cut short is resumed.
+      confirm:
+        type: integer
+        default: 10
+        description: >-
+          How many times each test that turned runs again on both
+          kernels. 0 runs none again.
 
 steps:
   - id: blktests_group
@@ -66,6 +81,25 @@ steps:
     # again, which the other's units are made from.
     depends: [stop_base, machine_series]
 
+  # The base's commit is in many a series' past, and its run of the
+  # group, with this blktests, QEMU and shape, is the same run again.
+  - id: qemu_system_binary
+    run: >-
+      engines/dagu/facts binary -- tasks/qemu-system/binary
+      --machine "${machine}-base"
+    outputs:
+      - name: binary
+    depends: [machine_base]
+
+  - id: blktests_baseline
+    run: >-
+      engines/dagu/facts found -- tasks/blktests/baseline --directory ${base}
+      --machine "${machine}-base" --shape "${shape}" --copy-in ${copy_in}
+      --qemu "${steps.qemu_system_binary.outputs.binary}"
+    outputs:
+      - name: found
+    depends: [qemu_system_binary]
+
   - id: blktests_series
     action: dag.run
     with:
@@ -75,6 +109,9 @@ steps:
         directory: ${series}
         shape: ${shape}
         group: '["${steps.blktests_group.outputs.group}"]'
+    retry_policy:
+      limit: ${retries}
+      interval_sec: 1
     depends: [machine_series]
 
   - id: blktests_base
@@ -86,4 +123,47 @@ steps:
         directory: ${base}
         shape: ${shape}
         group: '["${steps.blktests_group.outputs.group}"]'
-    depends: [machine_base]
+    retry_policy:
+      limit: ${retries}
+      interval_sec: 1
+    preconditions:
+      - condition: "${steps.blktests_baseline.outputs.found}"
+        expected: "no"
+    continue_on:
+      skipped: true
+    depends: [blktests_baseline]
+
+  # The records say what turned, whichever filing printed it: a group
+  # that a crash cut is filed in more than one.
+  - id: blktests_turned
+    run: >-
+      engines/dagu/facts 'test[tests]' -- tasks/blktests/turned
+      --directory ${series} --machine "${machine}-series"
+    outputs:
+      - {name: tests, type: json}
+    depends: [blktests_series, blktests_base]
+
+  # One pass is one sample of each test on each kernel. A pass asks for
+  # the list again: Dagu does not quote a list it hands a workflow.
+  - id: series_pass
+    action: dag.run
+    with:
+      dag: series-pass
+      params:
+        machine: ${machine}
+        series: ${series}
+        base: ${base}
+        shape: ${shape}
+        retries: ${retries}
+    repeat_policy:
+      repeat: while
+      condition: "true"
+      limit: ${confirm}
+    preconditions:
+      - condition: "${steps.blktests_turned.outputs.tests}"
+        expected: "re:\\[[^\\]]"
+      - condition: "${confirm}"
+        expected: "re:^[1-9]"
+    continue_on:
+      skipped: true
+    depends: [blktests_turned]

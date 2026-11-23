@@ -269,7 +269,7 @@ Reusing a run
 A tree's group is the same run as an earlier one when the commit, the
 ``.config``, the blktests build, the QEMU and the machine's shape match,
 and it ran to the end. :src:`baseline <tasks/blktests/baseline>` asks
-:cmd:`krecord` before the machine exists, in the tree it would run on,
+:cmd:`krecord` before the machine runs, in the tree it would run on,
 and prints ``found=yes`` with the ``record=``, ``run=``, ``started=``,
 ``status=`` and ``tests=`` of the latest such run, or ``found=no``:
 
@@ -284,7 +284,9 @@ and prints ``found=yes`` with the ``record=``, ``run=``, ``started=``,
 
 ``--copy-in`` is the blktests tree the disk is made from, whose build
 the run names, and ``--qemu`` is the QEMU program the machine will run,
-which the records name too. A tree with changes not committed never
+which the records name too, and which
+:src:`binary <tasks/qemu-system/binary>` prints for a machine that is
+made (:doc:`qemu-system`). A tree with changes not committed never
 matches. One reused run is one sample, so it cannot show a test as
 unstable: run the group again where that matters.
 
@@ -504,8 +506,10 @@ not:
 ``shape`` is the shape :src:`shape <tasks/qemu-system/shape>` prints
 of the files that made the machine, which its records name. It returns
 when the group is done, with status 0 where it ran and was filed,
-whatever its tests found. The ``series`` workflow runs the two
-machines of a series side by side (:doc:`/engines/dagu`).
+whatever its tests found. A group that a test cut short, the guest
+down or hung, fails the run once what it left is filed, and the same
+line again resumes it. The ``series`` workflow runs the two machines of
+a series side by side (:doc:`/engines/dagu`).
 
 The workflow's tasks run alone as well:
 :src:`tasks/blktests/start` runs a group in a machine's guest from the
