@@ -105,8 +105,41 @@ defaults, and Dagu refuses a name it does not declare:
    * - :src:`kernel <engines/dagu/dags/kernel.yaml>`
      - Configures a tree for its profiles, builds the kernel and its
        modules, and makes the initrd that boots them.
+   * - :src:`kernel-check <engines/dagu/dags/kernel-check.yaml>`
+     - Runs each check of :doc:`/tasks/kernel` that has something to
+       look at in a series.
    * - :src:`records-commit <engines/dagu/dags/records-commit.yaml>`
      - Commits each record directory with changes.
+
+The checks of a series
+======================
+
+``kernel-check`` takes the tree to check and the tree whose series says
+what to check, which is the same tree, or the series' for a check of
+its base:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ dagu --config engines/dagu/config.yaml start kernel-check -- \
+       directory=~/linux series=~/linux range=v7.3.. past_ref=v7.3
+
+It lists what the series changes with ``sources`` and ``objects``, then
+runs ``w1``, ``sparse``, ``smatch`` and ``coccicheck`` on each object,
+``kernel-doc`` on each source file, ``headerdep`` and ``headercheck``
+on each header, and ``htmldocs`` on each directory of ``Documentation``.
+A check of the whole tree runs where the series changes what it reads:
+``checkkconfigsymbols`` and ``kconfig-sym-check`` for a ``Kconfig``
+file, ``refcheckdocs`` for ``Documentation``, ``testdocs`` for the
+documentation's tools, the self-test of ``MAINTAINERS`` for that file,
+and the Rust checks for Rust code. ``clang-tidy`` and ``clang-analyzer``
+run under ``LLVM=1`` alone. With ``range`` it also runs ``checkpatch``
+and ``get_maintainer``, and ``check-uapi`` where a UAPI header changed.
+
+A check that fails leaves the others to run, and what a check finds is
+in its :term:`record <Record>`: the workflow succeeded where its checks
+ran.
 
 A run again
 ===========

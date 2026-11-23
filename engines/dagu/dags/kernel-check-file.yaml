@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+description: >-
+  Run one check of tasks/kernel on the object, the file or the directory
+  it takes, unless the records hold the run (docs/engines/dagu.rst).
+working_dir: ../../..
+type: chain
+params:
+  schema:
+    type: object
+    required: [directory, check, option, file]
+    additionalProperties: false
+    properties:
+      directory: {type: string, description: The Linux tree.}
+      check: {type: string, description: The check's task under tasks/kernel.}
+      option: {type: string, description: The option the check takes its file with.}
+      file: {type: string, description: "The object, the file or the directory."}
+
+steps:
+  - id: kernel_found
+    run: >-
+      engines/dagu/facts found -- tasks/kernel/found --directory ${directory}
+      --check "${check}" --file "${file}"
+    outputs:
+      - name: found
+    # Where the records cannot be searched the check runs.
+    continue_on:
+      failed: true
+
+  - id: kernel_check
+    run: tasks/kernel/${check} --directory ${directory} --${option} "${file}"
+    preconditions:
+      - condition: "${steps.kernel_found.outputs.found}"
+        expected: "yes"
+        negate: true

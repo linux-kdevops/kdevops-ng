@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+description: >-
+  Run one check of tasks/kernel that takes the whole tree or build,
+  unless the records hold the run (docs/engines/dagu.rst).
+working_dir: ../../..
+type: chain
+params:
+  schema:
+    type: object
+    required: [directory, check]
+    additionalProperties: false
+    properties:
+      directory: {type: string, description: The Linux tree.}
+      check: {type: string, description: The check's task under tasks/kernel.}
+
+steps:
+  - id: kernel_found_tree
+    run: >-
+      engines/dagu/facts found -- tasks/kernel/found-tree
+      --directory ${directory} --check "${check}"
+    outputs:
+      - name: found
+    # Where the records cannot be searched the check runs.
+    continue_on:
+      failed: true
+
+  - id: kernel_check
+    run: tasks/kernel/${check} --directory ${directory}
+    preconditions:
+      - condition: "${steps.kernel_found_tree.outputs.found}"
+        expected: "yes"
+        negate: true

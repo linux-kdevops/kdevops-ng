@@ -1,0 +1,398 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+description: >-
+  Run each check of tasks/kernel that has something to look at in a
+  series, on the tree of the series or on its base's, and none the
+  records hold (docs/engines/dagu.rst).
+working_dir: ../../..
+type: chain
+params:
+  schema:
+    type: object
+    required: [directory, series]
+    additionalProperties: false
+    properties:
+      directory:
+        type: string
+        description: The Linux tree to check, built.
+      series:
+        type: string
+        description: >-
+          The Linux tree whose series says what to check: the same tree,
+          or the series' for a check of its base.
+      range:
+        type: string
+        default: ""
+        description: >-
+          The series' commits, as BASE.., for the checks that read commits.
+          Without it none of them runs.
+      past_ref:
+        type: string
+        default: ""
+        description: The series' base, which check-uapi sets HEAD against.
+
+# A check that fails or has nothing to look at leaves the others to run.
+defaults:
+  continue_on:
+    failed: true
+    skipped: true
+
+steps:
+  - id: kernel_sources
+    run: >-
+      engines/dagu/facts 'source[sources]' 'header[headers]'
+      'sphinxdir[sphinxdirs]' uapi kconfig maintainers documentation doctools
+      rust -- tasks/kernel/sources --directory ${series}
+    outputs:
+      - {name: sources, type: json}
+      - {name: headers, type: json}
+      - {name: sphinxdirs, type: json}
+      - name: uapi
+      - name: kconfig
+      - name: maintainers
+      - name: documentation
+      - name: doctools
+      - name: rust
+    continue_on:
+      failed: false
+
+  - id: kernel_objects
+    run: >-
+      engines/dagu/facts 'object[objects]' -- tasks/kernel/objects
+      --directory ${series}
+    outputs:
+      - {name: objects, type: json}
+    continue_on:
+      failed: false
+
+  - id: checkpatch
+    action: dag.run
+    with:
+      dag: kernel-check-range
+      params:
+        directory: ${directory}
+        check: checkpatch
+        option: range
+        range: ${range}
+        value: ${range}
+    preconditions:
+      - condition: "${range}"
+        expected: "re:."
+
+  - id: get_maintainer
+    action: dag.run
+    with:
+      dag: kernel-check-range
+      params:
+        directory: ${directory}
+        check: get_maintainer
+        option: range
+        range: ${range}
+        value: ${range}
+    preconditions:
+      - condition: "${range}"
+        expected: "re:."
+
+  - id: check_uapi
+    action: dag.run
+    with:
+      dag: kernel-check-range
+      params:
+        directory: ${directory}
+        check: check-uapi
+        option: past-ref
+        range: ${range}
+        value: ${past_ref}
+    preconditions:
+      - condition: "${range}"
+        expected: "re:."
+      - condition: "${steps.kernel_sources.outputs.uapi}"
+        expected: "yes"
+
+  - id: each_object
+    foreach:
+      items: ${steps.kernel_objects.outputs.objects}
+      as: object
+      max_concurrent: 1
+      # The steps of a body run at once unless one names another, and
+      # two makes in one build directory write the same files.
+      steps:
+        - id: w1
+          action: dag.run
+          with:
+            dag: kernel-check-file
+            params:
+              directory: ${directory}
+              check: w1
+              option: object
+              file: ${foreach.object}
+          continue_on:
+            failed: true
+        - id: sparse
+          depends: [w1]
+          action: dag.run
+          with:
+            dag: kernel-check-file
+            params:
+              directory: ${directory}
+              check: sparse
+              option: object
+              file: ${foreach.object}
+          continue_on:
+            failed: true
+        - id: smatch
+          depends: [sparse]
+          action: dag.run
+          with:
+            dag: kernel-check-file
+            params:
+              directory: ${directory}
+              check: smatch
+              option: object
+              file: ${foreach.object}
+          continue_on:
+            failed: true
+        - id: coccicheck
+          depends: [smatch]
+          action: dag.run
+          with:
+            dag: kernel-check-file
+            params:
+              directory: ${directory}
+              check: coccicheck
+              option: object
+              file: ${foreach.object}
+          continue_on:
+            failed: true
+
+  - id: each_source
+    foreach:
+      items: ${steps.kernel_sources.outputs.sources}
+      as: source
+      max_concurrent: 1
+      steps:
+        - id: kernel_doc
+          action: dag.run
+          with:
+            dag: kernel-check-file
+            params:
+              directory: ${directory}
+              check: kernel-doc
+              option: file
+              file: ${foreach.source}
+          continue_on:
+            failed: true
+
+  - id: each_header
+    foreach:
+      items: ${steps.kernel_sources.outputs.headers}
+      as: header
+      max_concurrent: 1
+      steps:
+        - id: headerdep
+          action: dag.run
+          with:
+            dag: kernel-check-file
+            params:
+              directory: ${directory}
+              check: headerdep
+              option: file
+              file: ${foreach.header}
+          continue_on:
+            failed: true
+        - id: headercheck
+          depends: [headerdep]
+          action: dag.run
+          with:
+            dag: kernel-check-file
+            params:
+              directory: ${directory}
+              check: headercheck
+              option: header-check
+              file: ${foreach.header}
+          continue_on:
+            failed: true
+
+  - id: each_sphinxdir
+    foreach:
+      items: ${steps.kernel_sources.outputs.sphinxdirs}
+      as: sphinxdir
+      max_concurrent: 1
+      steps:
+        - id: htmldocs
+          action: dag.run
+          with:
+            dag: kernel-check-file
+            params:
+              directory: ${directory}
+              check: htmldocs
+              option: sphinxdirs
+              file: ${foreach.sphinxdir}
+          continue_on:
+            failed: true
+
+  - id: includecheck
+    action: dag.run
+    with:
+      dag: kernel-check-tree
+      params:
+        directory: ${directory}
+        check: includecheck
+    preconditions:
+      - condition: "${steps.kernel_sources.outputs.sources}"
+        expected: "re:\\[[^\\]]"
+
+  - id: versioncheck
+    action: dag.run
+    with:
+      dag: kernel-check-tree
+      params:
+        directory: ${directory}
+        check: versioncheck
+    preconditions:
+      - condition: "${steps.kernel_sources.outputs.sources}"
+        expected: "re:\\[[^\\]]"
+
+  # make asks for a build under LLVM=1.
+  - id: clang_tidy
+    action: dag.run
+    with:
+      dag: kernel-check-tree
+      params:
+        directory: ${directory}
+        check: clang-tidy
+    preconditions:
+      - condition: "${LLVM}"
+        expected: "1"
+      - condition: "${steps.kernel_objects.outputs.objects}"
+        expected: "re:\\[[^\\]]"
+
+  - id: clang_analyzer
+    action: dag.run
+    with:
+      dag: kernel-check-tree
+      params:
+        directory: ${directory}
+        check: clang-analyzer
+    preconditions:
+      - condition: "${LLVM}"
+        expected: "1"
+      - condition: "${steps.kernel_objects.outputs.objects}"
+        expected: "re:\\[[^\\]]"
+
+  - id: checkkconfigsymbols
+    action: dag.run
+    with:
+      dag: kernel-check-tree
+      params:
+        directory: ${directory}
+        check: checkkconfigsymbols
+    preconditions:
+      - condition: "${steps.kernel_sources.outputs.kconfig}"
+        expected: "yes"
+
+  - id: kconfig_sym_check
+    action: dag.run
+    with:
+      dag: kernel-check-tree
+      params:
+        directory: ${directory}
+        check: kconfig-sym-check
+    preconditions:
+      - condition: "${steps.kernel_sources.outputs.kconfig}"
+        expected: "yes"
+
+  - id: refcheckdocs
+    action: dag.run
+    with:
+      dag: kernel-check-tree
+      params:
+        directory: ${directory}
+        check: refcheckdocs
+    preconditions:
+      - condition: "${steps.kernel_sources.outputs.documentation}"
+        expected: "yes"
+
+  - id: testdocs
+    action: dag.run
+    with:
+      dag: kernel-check-tree
+      params:
+        directory: ${directory}
+        check: testdocs
+    preconditions:
+      - condition: "${steps.kernel_sources.outputs.doctools}"
+        expected: "yes"
+
+  - id: get_maintainer_self_test
+    action: dag.run
+    with:
+      dag: kernel-check-tree
+      params:
+        directory: ${directory}
+        check: get_maintainer-self-test
+    preconditions:
+      - condition: "${steps.kernel_sources.outputs.maintainers}"
+        expected: "yes"
+
+  - id: checkstack
+    action: dag.run
+    with:
+      dag: kernel-check-tree
+      params:
+        directory: ${directory}
+        check: checkstack
+
+  - id: rustavailable
+    action: dag.run
+    with:
+      dag: kernel-check-tree
+      params:
+        directory: ${directory}
+        check: rustavailable
+    preconditions:
+      - condition: "${steps.kernel_sources.outputs.rust}"
+        expected: "yes"
+
+  - id: rustfmtcheck
+    action: dag.run
+    with:
+      dag: kernel-check-tree
+      params:
+        directory: ${directory}
+        check: rustfmtcheck
+    preconditions:
+      - condition: "${steps.kernel_sources.outputs.rust}"
+        expected: "yes"
+
+  - id: clippy
+    action: dag.run
+    with:
+      dag: kernel-check-tree
+      params:
+        directory: ${directory}
+        check: clippy
+    preconditions:
+      - condition: "${steps.kernel_sources.outputs.rust}"
+        expected: "yes"
+
+  - id: rustdoc
+    action: dag.run
+    with:
+      dag: kernel-check-tree
+      params:
+        directory: ${directory}
+        check: rustdoc
+    preconditions:
+      - condition: "${steps.kernel_sources.outputs.rust}"
+        expected: "yes"
+
+  - id: rusttest
+    action: dag.run
+    with:
+      dag: kernel-check-tree
+      params:
+        directory: ${directory}
+        check: rusttest
+    preconditions:
+      - condition: "${steps.kernel_sources.outputs.rust}"
+        expected: "yes"
