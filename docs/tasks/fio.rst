@@ -170,8 +170,13 @@ record names its QEMU:
    $ tasks/fio/record --directory ~/linux --machine fio-atomic-series \
        --job atomic-merge
 
-The task reads ``fio.json`` with :cmd:`jq`, and writes a ``metrics``
-file in ``build/logs/fio-record/`` of the tree: a line for each of these,
+A job that fails is filed too, as failed, with fio's exit status, what
+fio wrote to its standard error and no metric. fio prints such a job's
+error before its document, so the task keeps the document alone, as
+``fio.json`` in ``build/logs/fio-record/`` of the tree.
+
+The task reads that ``fio.json`` with :cmd:`jq`, and writes a ``metrics``
+file beside it: a line for each of these,
 tab-separated, with the unit and which way is better:
 
 .. code-block:: text
