@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/kernel/get_maintainer-self-test --directory DIR
+##
+## Check MAINTAINERS of the Linux tree in DIR with get_maintainer.pl's
+## self-test of sections and patterns: a section repeated or without an
+## address, and a pattern that matches no file. It reports and exits 0:
+##
+##   tasks/kernel/get_maintainer-self-test --directory ~/linux
+##
+## Its tool's output goes to stdout and stderr in
+## build/logs/kernel-get_maintainer-self-test/ of DIR.
+. "$(dirname "$0")/../common/task"
+check="get_maintainer-self-test"
+. "$(dirname "$0")/../common/kbuild"
+. "$(dirname "$0")/../common/checks"
+# The self-test reports on its standard output. Its links and scm
+# tests would fetch each address MAINTAINERS names.
+outputs=(stdout stderr)
+. "$(dirname "$0")/../common/unit"
+
+transcript
+"${unit[@]}" scripts/get_maintainer.pl --self-test=sections,patterns

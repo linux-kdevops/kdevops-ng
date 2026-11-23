@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/kernel/get_maintainer --directory DIR --range RANGE
+##
+## Name who to send the commits of RANGE in the Linux tree in DIR to, with
+## the tree's get_maintainer.pl on the patches of RANGE:
+##
+##   tasks/kernel/get_maintainer --directory ~/linux --range HEAD~3..
+##
+## Its tool's output goes to stdout and stderr in
+## build/logs/kernel-get_maintainer/ of DIR.
+. "$(dirname "$0")/../common/task"
+: "${range:?}"
+check=get_maintainer
+. "$(dirname "$0")/../common/kbuild"
+. "$(dirname "$0")/../common/checks"
+# get_maintainer.pl lists on its standard output.
+outputs=(stdout stderr)
+. "$(dirname "$0")/../common/unit"
+
+transcript
+# A patch of an earlier, longer range would be read with this one's.
+rm --recursive --force --verbose "$log/patches"
+git format-patch --output-directory="$log/patches" "$range"
+"${unit[@]}" scripts/get_maintainer.pl "$log"/patches/*.patch
