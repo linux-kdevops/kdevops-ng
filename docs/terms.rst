@@ -44,7 +44,13 @@ Execution
       A `Bash`_ executable under :src:`tasks`: the commands a developer would
       type to reach one goal (:doc:`/tasks/index`).
 
-      Avoid: *step*, *script*, *action*, *recipe*.
+      Avoid: *script*, *action*, *recipe*.
+
+   Step
+      What a workflow runs between two points a rerun can start from: one
+      task or several. make calls it a goal.
+
+      Avoid: *stage*, *phase*, *job*.
 
    Option
       What a task is told to work on, ``--option VALUE``, under the name
