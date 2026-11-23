@@ -108,6 +108,9 @@ defaults, and Dagu refuses a name it does not declare:
    * - :src:`kernel-check <engines/dagu/dags/kernel-check.yaml>`
      - Runs each check of :doc:`/tasks/kernel` that has something to
        look at in a series.
+   * - :src:`blktests-disk <engines/dagu/dags/blktests-disk.yaml>`
+     - Makes the disk the machines are overlays of, from a
+       distribution's image and your blktests tree.
    * - :src:`records-commit <engines/dagu/dags/records-commit.yaml>`
      - Commits each record directory with changes.
 
