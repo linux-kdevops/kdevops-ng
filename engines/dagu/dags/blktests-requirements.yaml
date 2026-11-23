@@ -1,0 +1,76 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+description: >-
+  Print what a machine lacks for each group of blktests, on the kernel a
+  Linux tree builds and the blktests of your tree, without running a
+  test (docs/engines/dagu.rst).
+working_dir: ../../..
+type: chain
+params:
+  schema:
+    type: object
+    required: [directory, copy_in, groups]
+    additionalProperties: false
+    properties:
+      directory: {type: string, description: The Linux tree.}
+      copy_in: {type: string, description: Your blktests tree.}
+      groups:
+        type: array
+        items: {type: string}
+        description: "Each group to ask about, as nvme."
+      profile:
+        type: string
+        default: guest+blktests+block-layer+nvm-express-driver
+      distribution: {type: string, default: debian-14}
+
+steps:
+  - id: kernel
+    action: dag.run
+    with:
+      dag: kernel
+      params:
+        directory: ${directory}
+        profile: ${profile}
+
+  - id: blktests_disk
+    action: dag.run
+    with:
+      dag: blktests-disk
+      params:
+        copy_in: ${copy_in}
+        distribution: ${distribution}
+
+  - id: qemu_system_stop
+    run: tasks/qemu-system/stop --machine blktests-requirements
+    continue_on:
+      failed: true
+
+  - id: blktests_machine
+    action: dag.run
+    with:
+      dag: blktests-machine
+      params:
+        machine: blktests-requirements
+        directory: ${directory}
+        distribution: ${distribution}
+
+  - id: qemu_system_start
+    run: tasks/qemu-system/start --machine blktests-requirements
+
+  - id: qemu_system_is_active
+    run: tasks/qemu-system/is-active --machine blktests-requirements
+    retry_policy:
+      limit: 60
+      interval_sec: 2
+
+  - id: each_group
+    foreach:
+      items: ${groups}
+      as: group
+      max_concurrent: 1
+      steps:
+        - id: blktests_requirements
+          run: >-
+            tasks/blktests/requirements --directory ${directory}
+            --machine blktests-requirements --group "${foreach.group}"
+          continue_on:
+            failed: true
