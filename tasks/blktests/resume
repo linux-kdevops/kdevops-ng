@@ -30,29 +30,15 @@ if [ -e "$printed" ] && [ -e "$disk" ] && [ ! "$printed" -nt "$disk" ]; then
 	stale=yes
 	wedged=
 fi
-# shellcheck disable=SC2016 # awk's $0 and $1
-ended='
-BEGIN { split(crashed, names, "\n"); for (n in names) cut[names[n]] = 1 }
-/^[A-Za-z0-9_]+\/[0-9]+ / {
-	name = $1
-	if (!(name in seen)) { seen[name] = 1; order[++count] = name }
-	last = name
-	running = ($0 !~ /\[[^]]*\][[:space:]]*$/)
-}
-END {
-	for (i = 1; i <= count; i++)
-		if (wedged != "" || order[i] != last || (running && (last in cut)))
-			print order[i]
-	if (wedged != "")
-		print wedged
-}'
+files=$(realpath "$(dirname "$0")")/files
 
 transcript
 mkdir --parents --verbose "$results"
 if [ -z "$stale" ] && { [ -n "$wedged" ] || { [ -e "$printed" ] && [ ! -e "$finished" ]; }; }; then
 	{
 		awk --assign crashed="$(cat "$crashed" 2>/dev/null || true)" \
-			--assign wedged="$wedged" "$ended" "$([ -e "$printed" ] && echo "$printed" || echo /dev/null)"
+			--assign wedged="$wedged" --file "$files/ended.awk" \
+			"$([ -e "$printed" ] && echo "$printed" || echo /dev/null)"
 		cat "$exclude" 2>/dev/null || true
 	} |
 		sort --unique >"$exclude.new"

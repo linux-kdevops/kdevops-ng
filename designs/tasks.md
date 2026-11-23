@@ -49,7 +49,10 @@ Bash traces them, so a developer can run any of them again. Shell that
 tasks share, under `tasks/common`, gives a task values, such as a place or
 an argument array, and never a function that runs the tool for it. A
 task never checks what its tool decides: where the tool would refuse an
-argument, the task passes it and the tool answers.
+argument, the task passes it and the tool answers. A program a tool
+runs, as jq's or awk's, is a file in the task's `files/`, which the
+tool takes with its own option and a test in `tests/` runs: no task
+holds one in a string.
 
 ### T2. A task is named for what a developer asks for
 
