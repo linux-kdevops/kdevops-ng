@@ -70,6 +70,7 @@ sha256 of its ``.config``:
        ├── machine/            the guest's processors and memory, and fio's commit
        └── atomic-merge/       the job
            ├── fio.json        what fio printed
+           ├── exit            fio's exit status
            └── stderr
 
 :src:`tasks/fio/files/config` is in the form systemd's
@@ -191,9 +192,9 @@ in these two. A job file that starts several jobs sets
 ``group_reporting``, so fio gives them one entry and the task reads the
 first.
 
-The record's exit status is the greatest ``error`` of the jobs in the
-JSON, its start is the job's own, and its length runs to the time fio
-wrote the document. A pass means the job ran to the end, and says
+The record's exit status is fio's own, which the guest's unit writes
+beside the JSON. Its start is the job's own, and its length runs to the
+time fio wrote the document. A pass means the job ran to the end, and says
 nothing of the numbers: they are what a record sets against the same
 job on another build.
 
