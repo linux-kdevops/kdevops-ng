@@ -122,6 +122,8 @@ defaults, and Dagu refuses a name it does not declare:
        test.
    * - :src:`blktests-remove <engines/dagu/dags/blktests-remove.yaml>`
      - Removes the machines of the family, and a distribution's disk.
+   * - :src:`fio <engines/dagu/dags/fio.yaml>`
+     - Runs a fio job a number of times in a machine and files each run.
    * - :src:`records-commit <engines/dagu/dags/records-commit.yaml>`
      - Commits each record directory with changes.
 

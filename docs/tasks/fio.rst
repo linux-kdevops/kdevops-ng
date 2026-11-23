@@ -207,6 +207,40 @@ job on another build.
 Several samples
 ===============
 
+One sample is one run of a job, and a number that varies needs several.
+Three workflows that Dagu runs do the work, and none needs a file
+changed by hand (:doc:`/engines/dagu`). The first
+makes the disk of a distribution with fio from your tree in it beside
+blktests, which no machine starts. The second makes the machine, from
+its name and its family:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ dagu --config engines/dagu/config.yaml start blktests-disk -- \
+       copy_in=~/blktests fio=~/fio
+   $ dagu --config engines/dagu/config.yaml start blktests-machine -- \
+       machine=fio-atomic-series family=fio directory=~/linux
+
+The machines of the family are
+:src:`fio-* <tasks/qemu-system/files/families/fio>`: the lines every
+suite's machines share
+(:doc:`/tasks/qemu-system`), and the share of fio's results. The third
+starts the machine, waits for the guest to boot, and runs the job and
+records it, once for each number of ``samples``, three without it:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ dagu --config engines/dagu/config.yaml start fio -- \
+       machine=fio-atomic-series directory=~/linux job=atomic-merge \
+       'samples=[1,2,3,4,5]'
+
+It returns after the last sample, with status 0 where every run of the
+job ran, whatever it found, and records each run.
+
 A machine and the family's lines go as blktests' do:
 :src:`remove <tasks/qemu-system/remove>` takes the machine away, and
 :src:`remove-family <tasks/qemu-system/remove-family>` with

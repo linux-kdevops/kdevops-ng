@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+description: >-
+  Run a fio job once in a machine and file the run as a sample of the
+  tree (docs/engines/dagu.rst).
+working_dir: ../../..
+type: chain
+params:
+  schema:
+    type: object
+    required: [machine, directory, job]
+    additionalProperties: false
+    properties:
+      machine: {type: string, description: The machine.}
+      directory: {type: string, description: The Linux tree whose kernel it boots.}
+      job: {type: string, description: A job under tasks/fio/files/jobs.}
+
+steps:
+  # A job that fails is filed too.
+  - id: fio_start
+    run: tasks/fio/start --machine "${machine}" --job "${job}"
+    continue_on:
+      failed: true
+
+  - id: fio_record
+    run: >-
+      tasks/fio/record --directory ${directory} --machine "${machine}"
+      --job "${job}"
