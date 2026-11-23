@@ -93,8 +93,21 @@ FENCE = re.compile(r"`{3,}|~{3,}")
 # holds prose.
 RST_LITERAL = re.compile(r"\.\. (?:code-block|code|sourcecode)::|(?!\.\.).*::$")
 DOCUMENTED = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
-# A file with no suffix that starts with a shebang takes # comments too.
-HASH = (".sh", ".mk", ".nix", ".yaml", ".yml", ".toml", ".ini", ".service", ".timer")
+# A file with no suffix takes # comments too, by its first line.
+HASH = (
+    ".sh",
+    ".mk",
+    ".nix",
+    ".yaml",
+    ".yml",
+    ".toml",
+    ".ini",
+    ".service",
+    ".timer",
+    ".mount",
+    ".conf",
+    ".qemu",
+)
 
 
 def hashed(path: str, source: str) -> bool:
@@ -102,7 +115,9 @@ def hashed(path: str, source: str) -> bool:
     name = PurePath(path)
     if name.suffix in HASH or name.name == "Makefile":
         return True
-    return not name.suffix and source.startswith("#!")
+    return not name.suffix and source.startswith(
+        ("#!", "# shellcheck ", "# SPDX-License-Identifier:")
+    )
 
 
 def git(*args: str) -> str:
