@@ -4,8 +4,8 @@
 git
 ===
 
-One :term:`task <Task>` adds the :term:`tree <Tree>` a series is applied
-in, or checked at its base, with :cmd:`git worktree`:
+Two :term:`tasks <Task>` get the :term:`tree <Tree>` a series is applied
+in, or checked at its base. One adds it with :cmd:`git worktree`:
 
 .. code-block:: console
    :caption: host
@@ -21,6 +21,18 @@ at whatever commit it has, so the task runs again after a failure. The
 checkout is made at ``--path`` with ``.new`` after it and moved into
 place last, so a run that was cut leaves no ``--path`` that looks done.
 It starts no unit and leaves no :term:`record <Record>`.
+
+:src:`fetch <tasks/git/fetch>` fetches every remote of a tree first,
+with ``git fetch --all``: a series names the commit it was made on,
+and a tree fetched last week may not have it. A base that is on no
+remote of yours stays missing, and ``worktree`` then fails at it; add
+the remote of the list's tree, as ``git remote add`` does.
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ tasks/git/fetch --directory ~/linux
 
 .. _requirements-git:
 

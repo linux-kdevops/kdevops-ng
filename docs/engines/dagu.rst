@@ -177,7 +177,8 @@ ran.
 A series
 ========
 
-``series`` adds two worktrees of your tree under ``~/.local/state/b4``,
+``series`` fetches every remote of your tree (:doc:`/tasks/git`), and
+adds two worktrees of it under ``~/.local/state/b4``,
 in a directory named for the Message-ID: ``series``, where b4 applies
 the series (:doc:`/tasks/b4`), and ``base``, at the commit the series
 names as its base. It builds both with ``kernel``, checks both with

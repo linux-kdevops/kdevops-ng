@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: copyleft-next-0.3.1
 description: >-
-  Apply a series posted to a list in a worktree of a Linux tree, build it
-  and its base, check both, and run the group of each machine on both
-  kernels at once (docs/engines/dagu.rst).
+  Fetch a Linux tree's remotes, apply a series posted to a list in a
+  worktree of it, build it and its base, check both, run the group of
+  each machine on both kernels at once (docs/engines/dagu.rst).
 working_dir: ../../..
 type: chain
 params:
@@ -57,6 +57,15 @@ handler_on:
         ran: the series ${message_id}
 
 steps:
+  # A series is posted on a base its list's tree got that week. One
+  # remote that does not answer leaves the others fetched, and the
+  # base's worktree says whether the base came.
+  - id: git_fetch
+    run: tasks/git/fetch --directory ${directory}
+    continue_on:
+      failed: true
+      mark_success: true
+
   - id: git_worktree_series
     run: >-
       tasks/git/worktree --directory ${directory}

@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/git/fetch --directory DIR
+##
+## Fetch every remote of the tree in DIR, with git fetch --all, so that
+## the commit a series names as its base is there before a worktree is
+## added at it:
+##
+##   tasks/git/fetch --directory ~/linux
+##
+## It runs no unit and leaves no record: git writes the repository of
+## DIR, which is not the tree's build/ that a unit may write.
+. "$(dirname "$0")/../common/task"
+: "${directory:?}"
+
+transcript
+git -C "$directory" fetch --all
