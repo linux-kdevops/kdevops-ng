@@ -156,12 +156,51 @@ How the command reaches the guest is yours, or a
 What a machine lacks
 ====================
 
+Which tests a machine cannot run shows only from a run of each, unless
+blktests' ``check`` stops at what a test requires, with its
+``--require-only``. That needs a blktests tree that has the option and
+whose nvme tests take the kernel's name of a device from its sysfs
+directory, as the config's links need, which
+:src:`tasks/libguestfs/blktests` copies in as before. The disk must be
+made again, as the ``blktests-requirements`` workflow does
+(:doc:`/engines/dagu`), to have the unit
+:src:`blktests-requirements@.service
+<tasks/libguestfs/files/units/blktests-requirements@.service>`
+and the ``check`` with the option. Then
+:src:`tasks/blktests/requirements` prints the tests of a group that the
+machine cannot run, each with its reasons:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ tasks/blktests/requirements --directory ~/linux --machine guest \
+       --group nvme
+   nvme/047 (tr=loop) (test different queue types for fabric transports) [not run]
+       nvme_trtype=loop is not supported in this test
+   nvme/064 => nvme-QEMU_NVMe_Ctrl_nvme0_1 (exercise the nvme metadata usage with passthrough commands) [not run]
+       /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme0_1 does not have metadata
+
 The workflow takes ``--requirements yes`` for the same after the
 machine has booted, and ``--group "block loop nvme"`` lists several
 groups. A test that could run is skipped with ``requirements met``,
 which the task leaves out. Every group takes under a minute on a
 machine of two vCPUs. Nothing is recorded: that skip would stand over
 the verdict of a full run, and says nothing about the kernel.
+
+The answer is the kernel's, the disk's and the config's, so one machine
+gives it for every machine of the family that shares them. One whose
+name names no transport checks the nvme group on all four.
+The ``blktests-requirements`` workflow builds the kernel, makes the
+disk from your blktests tree and that machine, and asks about each
+group of ``groups`` on ``blktests-requirements``:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ dagu --config engines/dagu/config.yaml start blktests-requirements -- \
+       directory=~/linux copy_in=~/blktests 'groups=["block","nvme"]'
 
 The records
 ===========
@@ -332,6 +371,8 @@ tested at once:
 The nvme group is the long one, and splits by transport: the config
 sets ``NVMET_TRTYPES`` to the transport in the machine's name, so the
 machines share one file, and a machine named for none runs all four.
+:src:`group <tasks/blktests/group>` prints the group a name gives, as
+``group=``, for a workflow to start.
 
 The machines are a family, as qemu-system-generator reads one.
 ``blktests-.qemu.d`` of ``~/.config/qemu/systemd`` holds what every
@@ -374,6 +415,98 @@ listed test on its own device in the second. A test that fails in the
 first run stops neither run, and its record still says it failed. The
 unit ends well where the second run ran, as ``start`` says above.
 
+No machine downloads or installs anything. Three
+:term:`workflows <Workflow>` that Dagu runs (:doc:`/engines/dagu`) do
+the work, and none needs a file changed by hand. The first makes one
+disk of a distribution's image, with the packages and blktests from
+your tree in it, which no machine starts:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ dagu --config engines/dagu/config.yaml start blktests-disk -- \
+       distribution=debian-14 copy_in=~/blktests
+
+It downloads the image to ``~/.local/state/machines`` where none is
+there, and makes two disks beside it: ``blktests-debian-14-packages``
+with ``overlay``, ``customize`` and ``install`` of :doc:`libguestfs`,
+and ``blktests-debian-14``, an overlay of that one with ``blktests``.
+Root takes the key ``ssh_inject`` names, ``~/.ssh/guests.pub``
+without it, and the packages are those of ``profile``, ``blktests``
+without it, with ``+fio`` added where ``fio`` names your fio tree.
+Making the disk again
+leaves the machines' disks without what they are made of.
+The second makes a machine from its name, its tree and its
+distribution, with a disk that is an overlay of that one:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ dagu --config engines/dagu/config.yaml start blktests-machine -- \
+       machine=blktests-nvme-tcp-series directory=~/linux
+   $ dagu --config engines/dagu/config.yaml start blktests-machine -- \
+       machine=blktests-nvme-tcp-base directory=~/linux-base
+
+It runs four tasks. :src:`family <tasks/qemu-system/family>` of
+:doc:`qemu-system` makes the family's directory in
+``~/.config/qemu/systemd`` equal to the repository's.
+:src:`machine <tasks/qemu-system/machine>` writes the machine's file,
+with a vsock number no other machine has and the root of its
+distribution's image. :src:`tasks/blktests/config` puts blktests' config in the
+machine's share. ``overlay`` makes the disk, under the machine's name:
+an overlay of the first. The
+guest takes the machine's name as its host name from the machine's
+file, and root's key is the first disk's.
+
+The family's file runs as it is, and what a series asks of its
+machines is added beside it. With ``qemu`` the workflow has a machine
+run the QEMU a tree of yours built, through
+:src:`qemu <tasks/qemu-system/qemu>` of :doc:`qemu-system`. With
+``drop_in`` the machine takes the lines of a file, through
+:src:`drop-in <tasks/qemu-system/drop-in>`: the options a series tests
+on a namespace, which the file sets by the device's id, ``ns0`` or
+``ns1``. :src:`tasks/qemu-system/files/drop-ins` has
+those kept here:
+
+.. literalinclude:: ../../tasks/qemu-system/files/drop-ins/20-nvme-mam.conf
+   :language: ini
+   :caption: 20-nvme-mam.conf
+   :start-at: [QEMU]
+
+:src:`remove <tasks/qemu-system/remove>` takes a machine away again,
+with its disk and what its guest left. A workflow takes away all that
+these made: every machine of the family, the family's lines, and with
+``distribution`` the disk the machines were overlays of. The images
+and the records stay:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ dagu --config engines/dagu/config.yaml start blktests-remove -- \
+       distribution=debian-14
+
+The third runs groups in a machine and files their records. It
+starts the machine, waits for the guest to boot, runs each group or
+test of ``group``, and records what each left, whether it passed or
+not:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ dagu --config engines/dagu/config.yaml start blktests -- \
+       machine=blktests-nvme-tcp-series directory=~/linux shape=HEX \
+       'group=["nvme"]'
+
+``shape`` is the shape :src:`shape <tasks/qemu-system/shape>` prints
+of the files that made the machine, which its records name. It returns
+when the group is done, with status 0 where it ran and was filed,
+whatever its tests found. The ``series`` workflow runs the two
+machines of a series side by side (:doc:`/engines/dagu`).
+
 The workflow's tasks run alone as well:
 :src:`tasks/blktests/start` runs a group in a machine's guest from the
 host, and :src:`is-active <tasks/qemu-system/is-active>`
@@ -405,11 +538,38 @@ tree:
    $ tasks/blktests/record --directory ~/linux-base --machine guest-base \
        --shape HEX
 
+For a series posted on a list, the ``series`` workflow does all of
+this from its Message-ID, with ``machines`` (:doc:`/engines/dagu`).
+
 The series' page then says of each test how it went on both:
 ``passes on both``, or what the series changed.
 
 A test that differs
 ===================
+
+One run of a test is one sample. A test that failed on the series and
+passed on its base may fail on either the next time: run it again, on
+both kernels, before the difference is believed. The machines are up,
+so each run takes the test's own seconds, and its record joins the
+earlier ones:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ dagu --config engines/dagu/config.yaml start blktests -- \
+       machine=blktests-nvme-tcp-series directory=~/linux shape=HEX \
+       'group=["nvme/033","nvme/034"]'
+   $ dagu --config engines/dagu/config.yaml start blktests -- \
+       machine=blktests-nvme-tcp-base directory=~/linux-base shape=HEX \
+       'group=["nvme/033","nvme/034"]'
+
+``group`` takes tests as it takes groups, in one list. A test
+given twice runs twice, and each run is filed. One that fails does not
+stop the next, and the status is 0 where every run was filed. The page shows
+the last run of each side, and every run under it: a test that passes
+and fails on the same kernel is unstable there, whatever the last run of
+the two says.
 
 .. _blktests: https://github.com/linux-blktests/blktests
 .. _blktests' own page: https://github.com/linux-blktests/blktests/blob/master/Documentation/running-tests.md

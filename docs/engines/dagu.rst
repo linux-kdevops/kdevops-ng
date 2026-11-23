@@ -113,6 +113,9 @@ defaults, and Dagu refuses a name it does not declare:
        distribution's image and your blktests tree.
    * - :src:`blktests-machine <engines/dagu/dags/blktests-machine.yaml>`
      - Makes one machine of the blktests or the fio family for a tree.
+   * - :src:`blktests <engines/dagu/dags/blktests.yaml>`
+     - Starts a machine, files and resumes what a run cut short left,
+       runs groups or tests in it and files their records.
    * - :src:`blktests-requirements
        <engines/dagu/dags/blktests-requirements.yaml>`
      - Prints what a machine lacks for each group, without running a

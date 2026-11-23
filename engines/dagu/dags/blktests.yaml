@@ -1,0 +1,101 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+description: >-
+  Run groups or tests of blktests in a machine and file their records,
+  after what a run cut short left is filed and resumed, the machine
+  reset where it hung (docs/engines/dagu.rst).
+working_dir: ../../..
+type: chain
+params:
+  schema:
+    type: object
+    required: [machine, directory, shape, group]
+    additionalProperties: false
+    properties:
+      machine:
+        type: string
+        description: The machine, which blktests-machine made.
+      directory:
+        type: string
+        description: The Linux tree whose kernel the machine boots.
+      shape:
+        type: string
+        description: The machine's shape, as tasks/qemu-system/shape prints it.
+      group:
+        type: array
+        items: {type: string}
+        description: "Each group or test to run, as nvme or nvme/033."
+
+steps:
+  - id: qemu_system_start
+    run: tasks/qemu-system/start --machine "${machine}"
+
+  # A guest takes no connection until its sshd listens: two minutes of
+  # tries cover a boot.
+  - id: qemu_system_is_active
+    run: tasks/qemu-system/is-active --machine "${machine}"
+    retry_policy:
+      limit: 60
+      interval_sec: 2
+
+  # A group still running from a run cut off is joined: start waits for
+  # it. Else what an earlier run left is filed and resumed.
+  - id: blktests_is_active
+    run: engines/dagu/facts active -- tasks/blktests/is-active --machine "${machine}"
+    outputs:
+      - name: active
+
+  - id: blktests_record_left
+    run: >-
+      tasks/blktests/record --directory ${directory} --machine "${machine}"
+      --shape "${shape}"
+    preconditions:
+      - condition: "${steps.blktests_is_active.outputs.active}"
+        expected: "re:^(no|unreachable)$"
+    continue_on:
+      skipped: true
+
+  - id: blktests_resume
+    run: >-
+      engines/dagu/facts reset -- tasks/blktests/resume
+      --directory ${directory} --machine "${machine}"
+    outputs:
+      - name: reset
+    preconditions:
+      - condition: "${steps.blktests_is_active.outputs.active}"
+        expected: "re:^(no|unreachable)$"
+    continue_on:
+      skipped: true
+
+  # A guest that wedged or answers nothing is reset.
+  - id: qemu_system_reset
+    run: tasks/qemu-system/reset --machine "${machine}"
+    preconditions:
+      - condition: "${steps.blktests_is_active.outputs.active}/${steps.blktests_resume.outputs.reset}"
+        expected: "re:^(unreachable/.*|.*/yes)$"
+    continue_on:
+      skipped: true
+
+  - id: qemu_system_is_active_again
+    run: tasks/qemu-system/is-active --machine "${machine}"
+    retry_policy:
+      limit: 60
+      interval_sec: 2
+
+  # Each word is filed before the next starts: the guest's unit removes
+  # what the one before left. start succeeds where the group ran to its
+  # end, whatever its tests found.
+  - id: each_word
+    foreach:
+      items: ${group}
+      as: word
+      max_concurrent: 1
+      steps:
+        - id: blktests_start
+          run: tasks/blktests/start --machine "${machine}" --group "${foreach.word}"
+          continue_on:
+            failed: true
+        - id: blktests_record
+          depends: [blktests_start]
+          run: >-
+            tasks/blktests/record --directory ${directory}
+            --machine "${machine}" --shape "${shape}"
