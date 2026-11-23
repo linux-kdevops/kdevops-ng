@@ -13,17 +13,18 @@
 . "$(dirname "$0")/../common/task"
 : "${object:?}"
 . "$(dirname "$0")/../common/kbuild"
+. "$(dirname "$0")/../common/checks"
 outputs=(stdout stderr)
-record=(--command 'make --silent C=2 CHECK="smatch --project=kernel --fatal-checks" {file}'
-	--file "$object" "${config[@]}" --output "smatch/{file}.json"
-	--tool smatch)
+record=(--command "${commands[smatch]}" --file "$object" "${config[@]}"
+	--output "smatch/{file}.json" --tool smatch)
 . "$(dirname "$0")/../common/unit"
 
 transcript
 # smatch ran where it exited 0 or printed "FILE:LINE FUNC() warn:" or
 # "error:" for any file, which a compiler does not (U7).
 status=0
-"${unit[@]}" "${make[@]}" --silent C=2 CHECK="smatch --project=kernel --fatal-checks" "$object" || status=$?
+# Not --silent: kbuild then sends smatch's standard output to /dev/null.
+"${unit[@]}" "${make[@]}" C=2 CHECK="smatch --project=kernel --fatal-checks" "$object" || status=$?
 [ "$status" -eq 0 ] ||
 	grep --quiet --extended-regexp "^[^ :]+:[0-9]+ .*(warn|error):" "$log/stdout" "$log/stderr" ||
 	exit "$status"

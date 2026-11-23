@@ -46,6 +46,18 @@ in the record with its exit status of 1, and not the task's failure.
 One object at a time
 ====================
 
+:src:`sparse <tasks/kernel/sparse>` checks one object file with `sparse`_,
+kbuild's ``C=2`` with its warnings made errors. :src:`smatch
+<tasks/kernel/smatch>` checks one with `smatch`_, kbuild's ``C=2`` with
+its fatal checks. smatch reports on its standard output, so its record
+holds that with make's progress: a silent make would send both to
+``/dev/null``. Make exits 2 for what either finds, and the
+record keeps that exit, but neither fails the task for it: the findings
+are the result. The task fails where the checker did not run, as a
+compile error of the object or a build that fails before the checker.
+Each takes one object file at a time, so the file has its result and is
+checked again alone.
+
 :src:`objects <tasks/kernel/objects>` lists the object files to check:
 the ones the build compiles from the C files the tree's series changes
 (:ref:`records-series`), each as an ``object=`` fact. A C file the

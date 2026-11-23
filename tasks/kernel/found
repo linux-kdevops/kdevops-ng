@@ -16,11 +16,7 @@
 . "$(dirname "$0")/../common/kbuild"
 # Where records are read from, as tasks/kernel/sparse and smatch write.
 variables+=(XDG_STATE_HOME)
-# The command each task names in its record, as its record= line has it.
-declare -A commands=(
-	[sparse]="make C=2 CF=-Wsparse-error $object"
-	[smatch]="make --silent C=2 CHECK=\"smatch --project=kernel --fatal-checks\" $object"
-)
+. "$(dirname "$0")/../common/checks"
 : "${commands[$tool]:?$tool is not sparse or smatch}"
 # The record names make, the tool and the compiler the .config says,
 # as krecord reads it.
@@ -34,4 +30,4 @@ done
 
 transcript
 "${unit[@]}" krecord find --record "$tool/$object.json" --config build/.config \
-	--tool make --tool "$tool" --tool "$compiler" --command "${commands[$tool]}" "${env[@]}"
+	--tool make --tool "$tool" --tool "$compiler" --command "${commands[$tool]/\{file\}/$object}" "${env[@]}"

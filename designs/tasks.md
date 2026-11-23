@@ -289,9 +289,10 @@ format: its `validate` accepts every file a task leaves.
 - R2. systemd runs `krecord` as the tool exits, pass or fail, with the
   exit status. `krecord` reads the unit's `stderr` file, the tool's
   warnings and errors, and writes the record. A tool whose standard
-  output is its report and holds no progress of its own, as
-  `checkpatch.pl`'s and smatch's, is recorded whole: its task names both
-  files in `outputs`. What else
+  output is its report, as `checkpatch.pl`'s, or holds its findings, as
+  smatch's under kbuild, is recorded whole: its task names both files in
+  `outputs`. No such tool runs under `make --silent`, which sends the
+  standard output of what kbuild runs to `/dev/null`. What else
   a record holds, when two runs are equal and how a tree with changes
   not committed is filed are kresults' to say, and no task repeats them.
   What a run took is `krecord`'s to read too, from the unit's own cgroup

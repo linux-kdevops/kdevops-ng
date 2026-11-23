@@ -1,0 +1,7 @@
+# shellcheck shell=bash disable=SC2034 # the task that sources this reads it
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# The command each check names in its record, {file} being the object.
+declare -A commands=(
+	[sparse]='make C=2 CF=-Wsparse-error {file}'
+	[smatch]='make C=2 CHECK="smatch --project=kernel --fatal-checks" {file}'
+)

@@ -13,7 +13,8 @@
 . "$(dirname "$0")/../common/task"
 : "${object:?}"
 . "$(dirname "$0")/../common/kbuild"
-record=(--command "make C=2 CF=-Wsparse-error {file}" --file "$object"
+. "$(dirname "$0")/../common/checks"
+record=(--command "${commands[sparse]}" --file "$object"
 	"${config[@]}" --output "sparse/{file}.json" --tool sparse)
 . "$(dirname "$0")/../common/unit"
 
