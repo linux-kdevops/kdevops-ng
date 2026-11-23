@@ -10,7 +10,7 @@
 ##
 ##   tasks/blktests/record --directory ~/linux --machine guest --shape HEX
 ##
-## The console and the tool's output go to build/logs/blktests-record/NAME/.
+## The tool's output goes to build/logs/blktests-record/NAME/.
 . "$(dirname "$0")/../common/task"
 . "$(dirname "$0")/../common/kbuild"
 : "${machine:?} ${shape:?}"
@@ -20,7 +20,7 @@ object=$machine
 settings+=(--property=StateDirectory=krecords)
 . "$(dirname "$0")/../common/unit"
 . "$(dirname "$0")/../common/results"
-began=$(cat "$results/$group.began" 2>/dev/null || true)
+console=${XDG_STATE_HOME:-$HOME/.local/state}/qemu-system/$machine/console.log
 
 transcript
 if [ ! -d "$results/machine" ] || [ -z "$(find "$results" -maxdepth 1 -name '*.stdout' -print -quit)" ]; then
@@ -29,10 +29,8 @@ if [ ! -d "$results/machine" ] || [ -z "$(find "$results" -maxdepth 1 -name '*.s
 fi
 pid=$(systemctl --user show --property=MainPID --value "qemu-system@$machine.service")
 qemu=$(readlink "/proc/$pid/exe")
-journalctl --user --unit "qemu-system@$machine.service" --since "@${began:-0}" \
-	--no-pager >"$log/console"
 "${unit[@]}" krecord blktests --results "$results" "${config[@]}" \
-	--qemu "$qemu" --console "$log/console" --shape "$shape" "${producer[@]}"
+	--qemu "$qemu" --console "$console" --shape "$shape" "${producer[@]}"
 if grep --quiet '^crashed=' "$log/stdout"; then
 	{
 		sed --quiet 's/^crashed=//p' "$log/stdout"

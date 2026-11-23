@@ -375,17 +375,16 @@ every test that ended, so the rerun starts where the run stopped.
   wrote, and the namespaces start empty as at every start. A reset is
   safe to run twice: an ended unit has nothing to kill, and a failed one
   starts as any other.
-- The console is the host's journal of the machine's unit since the
-  group's first start, which `resume` wrote as `GROUP.began` (a file's
-  birth time is not there in a unit; a resumed group keeps it across a
-  reset or a panic, and a fresh one gets a new one): the guest cannot say
-  what it printed as it died, and its own journal is lost with the
-  disk's last writes. The
-  journal is not U1's file: it may drop lines of a unit that prints
-  fast, and at loglevel 7 rate-limit a crash's. A crash whose lines are
-  lost leaves a test with no verdict, and none is invented; a log file
-  of QEMU's serial chardev would keep every line, and is the machine
-  file's to add.
+- The console is `console.log` in the machine's state directory, the
+  log file of QEMU's serial chardev, which `10-machine.conf` names: the
+  guest cannot say what it printed as it died, and its own journal is
+  lost with the disk's last writes. QEMU appends to it, so a resumed
+  group keeps its console across a reset or a panic, and `resume`
+  empties it where a group starts afresh. It is not the host's journal
+  of the machine's unit, which drops lines of a unit that prints fast:
+  of 30,001 lines a guest wrote to its console the journal kept 26,670
+  and the file all. A crash whose lines are lost leaves a test with no
+  verdict, and none is invented.
   blktests writes `run blktests TEST at DATE` to `/dev/kmsg` before each
   test, so the host finds where a test began.
 

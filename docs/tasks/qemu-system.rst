@@ -38,7 +38,8 @@ nvme-cli's connection unit after a test of a fabric.
 :src:`status <tasks/qemu-system/status>` shows the unit, the command it
 runs, and the processor time and memory it has taken.
 :src:`journal <tasks/qemu-system/journal>` shows the guest's console
-since the machine last started.
+since the machine last started. ``console.log`` in the machine's state
+directory holds every line of it, across starts.
 
 :src:`kill <tasks/qemu-system/kill>` ends a machine whose guest does not
 stop, and clears the failure that leaves its unit in.

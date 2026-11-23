@@ -202,11 +202,11 @@ task again after another group: what is filed already is left as it
 is. It prints ``filed=yes``, or ``filed=no`` and succeeds where there is
 nothing to file yet: no results of the build, or no machine facts. A
 failure to file is a failure of the task. The records also hold the
-guest's console since the group first started, the journal of the machine's
-unit: a test that was running when the guest crashed or hung left no
-result of its
-own, and is filed as failed, with the console from its start as its
-output.
+guest's console since the group first started, which QEMU writes to
+``console.log`` in the machine's state directory: a test that was
+running when the guest crashed or hung left no result of its own, and
+is filed as failed, with the console from its start as its output and
+the console's line that shows the crash.
 
 A group that ran to the end, whose ``.done`` the results hold, is filed
 as one more record, ``blktests/GROUP.json``, with ``HEX``, the machine's

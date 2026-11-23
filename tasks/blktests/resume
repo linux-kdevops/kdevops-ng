@@ -14,6 +14,7 @@
 . "$(dirname "$0")/../common/kbuild"
 : "${machine:?}"
 . "$(dirname "$0")/../common/results"
+console=${XDG_STATE_HOME:-$HOME/.local/state}/qemu-system/$machine/console.log
 printed=$results/$group.stdout
 exclude=$results/$group.exclude
 crashed=$results/$group.crashed
@@ -58,14 +59,12 @@ if [ -z "$stale" ] && { [ -n "$wedged" ] || { [ -e "$printed" ] && [ ! -e "$fini
 else
 	: >"$exclude.new"
 fi
-began=$results/$group.began
 if [ -s "$exclude.new" ]; then
 	mv --force --verbose "$exclude.new" "$exclude"
-	[ -e "$began" ] || date +%s >"$began"
 	echo resume=yes
 else
 	rm --force --verbose "$exclude.new" "$exclude" "$crashed"
-	date +%s >"$began"
+	truncate --size=0 "$console"
 	echo resume=no
 fi
 echo "reset=$([ -n "$wedged" ] && echo yes || echo no)"
