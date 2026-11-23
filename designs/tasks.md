@@ -294,6 +294,11 @@ format: its `validate` accepts every file a task leaves.
   files in `outputs`. What else
   a record holds, when two runs are equal and how a tree with changes
   not committed is filed are kresults' to say, and no task repeats them.
+  What a run took is `krecord`'s to read too, from the unit's own cgroup
+  as `ExecStopPost=` runs it: processor time, the memory peak, the time
+  stalled on each, and bytes read and written where the service manager
+  has the `io` controller. No task times or measures its tool, and no
+  workflow reads a counter.
   A tool that a signal ended, from `systemctl stop` or a timeout, ran to
   no result: `krecord` files a record only where `EXIT_CODE` is
   `exited`, which holds for any status the tool ends itself with.
