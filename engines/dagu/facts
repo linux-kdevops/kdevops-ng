@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: engines/dagu/facts NAME... -- TASK [OPTION VALUE]...
+##
+## Run TASK, and hand Dagu each fact NAME of what it prints as the output
+## NAME of the step. NAME[COUNT] is a list: every NAME= line, as the
+## output COUNT, which the task's COUNT=N line must count. A fact the
+## task did not print fails the step, and so does the task:
+##
+##   engines/dagu/facts 'object[objects]' -- tasks/kernel/objects \
+##       --directory ~/linux
+set -o errexit -o nounset -o pipefail
+
+names=()
+while [ $# -gt 0 ] && [ "$1" != -- ]; do
+	names+=("$1")
+	shift
+done
+if [ ${#names[@]} -eq 0 ] || [ $# -lt 2 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+shift
+printed=$(mktemp)
+trap 'rm --force "$printed"' EXIT
+"$@" | tee "$printed"
+for name in "${names[@]}"; do
+	if [[ $name =~ ^(.+)\[(.+)\]$ ]]; then
+		name=${BASH_REMATCH[1]} count=${BASH_REMATCH[2]}
+		list=$(sed --quiet "s/^$name=//p" "$printed" | jq --raw-input . | jq --slurp --compact-output .)
+		if [ "$(jq length <<<"$list")" != "$(sed --quiet "s/^$count=//p" "$printed")" ]; then
+			echo "$0: $count= is missing or is not the length of the list" >&2
+			exit 1
+		fi
+		printf '%s=%s\n' "$count" "$list" >>"$DAGU_OUTPUT_FILE"
+		continue
+	fi
+	if ! value=$(grep --max-count=1 "^$name=" "$printed"); then
+		echo "$0: $1 printed no $name=" >&2
+		exit 1
+	fi
+	printf '%s\n' "$value" >>"$DAGU_OUTPUT_FILE"
+done

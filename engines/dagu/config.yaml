@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# Dagu's configuration. Run dagu at the top of the checkout, which its
+# relative paths start from:
+#   dagu --config engines/dagu/config.yaml start kernel -- directory=~/linux
+skip_examples: true
+# The engine is run from a terminal, and serves no page to log in to.
+auth:
+  mode: none
+# What a step gets of the environment beyond Dagu's own list: the
+# developer's service manager, which runs each task's unit, where the
+# records and the machines lie, and the variables kbuild reads.
+env_passthrough:
+  - XDG_RUNTIME_DIR
+  - DBUS_SESSION_BUS_ADDRESS
+  - XDG_STATE_HOME
+  - XDG_CONFIG_HOME
+  - XDG_CACHE_HOME
+  - XDG_DATA_HOME
+  - ARCH
+  - LLVM
+  - RUST_LIB_SRC
+paths:
+  dags_dir: engines/dagu/dags
+  data_dir: ~/.local/state/dagu/data
+  log_dir: ~/.local/state/dagu/logs
+  # Dagu keeps its events under ~/.local/share/dagu and makes
+  # ~/.config/dagu for a base configuration unless told otherwise.
+  event_store_dir: ~/.local/state/dagu/events
+  base_config: ~/.local/state/dagu/base.yaml

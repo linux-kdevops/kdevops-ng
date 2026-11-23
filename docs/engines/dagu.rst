@@ -1,0 +1,153 @@
+.. SPDX-License-Identifier: copyleft-next-0.3.1
+
+====
+Dagu
+====
+
+`Dagu`_ runs the :term:`workflows <Workflow>` of kdevops-ng. A workflow
+is a YAML file under :src:`engines/dagu/dags`, and each of its steps
+runs one :term:`task <Task>` or another workflow: no step holds a
+command of a :term:`tool <Tool>`.
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ dagu --config engines/dagu/config.yaml start kernel -- \
+       directory=~/linux profile=guest+block-layer
+
+Run :cmd:`dagu` at the top of the :term:`checkout <Checkout>`: the paths
+of :src:`engines/dagu/config.yaml` start there. In a terminal
+``dagu start`` shows the step that runs and the lines it prints, and
+ends with a tree of the steps, each with its verdict, how long it took
+and its last lines. What a step printed whole is a file under
+``~/.local/state/dagu/logs``, which the tree names.
+
+.. _engines-dagu-install:
+
+Installing Dagu
+===============
+
+No :term:`distribution <Distribution>` ships Dagu. kdevops-ng runs a
+branch of it, ``kdevops-ng/main``, which has what Dagu's own tree has
+not taken yet: the running step and its output in ``dagu start``, the
+tree of a run's steps as it ends, and a parameter that keeps its JSON
+type. Three tasks build it in its :term:`tree <Tree>`, install it for
+you alone, without root, and remove it again:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ tasks/dagu/build --directory ~/dagu
+   $ tasks/dagu/install --directory ~/dagu
+   $ tasks/dagu/uninstall
+
+:src:`build <tasks/dagu/build>` runs :cmd:`go build` on Dagu's command,
+without the pages its server serves, and stamps the version
+:cmd:`git describe` gives the tree. Go downloads the modules the tree
+names, about 300 of them, into its own cache on the first build, which
+no other build of a tool here does. The binary is ``build/dagu``,
+and :src:`install <tasks/dagu/install>` puts it under
+``~/.local/lib/dagu``, with ``~/.local/bin/dagu`` linked to it. The
+build needs `Go`_, and the workflows :cmd:`jq`:
+
+.. tab-set::
+   :sync-group: distro
+
+   .. tab-item:: Debian
+      :sync: debian
+
+      .. code-block:: console
+         :class: cmd-host
+
+         $ sudo apt install golang-go jq
+
+   .. tab-item:: Fedora
+      :sync: fedora
+
+      .. code-block:: console
+         :class: cmd-host
+
+         $ sudo dnf install golang jq
+
+   .. tab-item:: Ubuntu
+      :sync: ubuntu
+
+      .. code-block:: console
+         :class: cmd-host
+
+         $ sudo apt install golang-go jq
+
+The workflows
+=============
+
+A workflow takes its inputs as ``name=value`` after ``--``, each named
+for the option of the task it becomes, with ``_`` for ``-``. A list is
+a JSON array. Each workflow's file declares its inputs with their
+defaults, and Dagu refuses a name it does not declare:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ dagu --config engines/dagu/config.yaml start series -- \
+       message_id=20260101-topic-v1-0-0123456789ab@example.org \
+       directory=~/linux copy_in=~/blktests \
+       'machines=["blktests-block","blktests-nvme"]'
+
+.. list-table::
+   :header-rows: 1
+   :widths: 28 72
+
+   * - Workflow
+     - What it does
+   * - :src:`kernel <engines/dagu/dags/kernel.yaml>`
+     - Configures a tree for its profiles, builds the kernel and its
+       modules, and makes the initrd that boots them.
+
+A run again
+===========
+
+A step that fails stops what needs it, and the workflow ends as failed.
+``dagu retry`` runs it again from the step that failed, with what the
+steps before gave it:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ dagu --config engines/dagu/config.yaml retry --run-id ID series
+
+``dagu start`` again runs every step. A task then does only what is
+left to do: :cmd:`make` builds what changed, a worktree that is there
+stays, and a check whose run the records hold is skipped.
+
+Facts
+=====
+
+A task prints a fact as a ``name=value`` line among the lines of its
+log, and Dagu reads a step's outputs from a file of its own.
+:src:`engines/dagu/facts` stands between the two: it runs the task,
+prints what the task prints, and hands Dagu the facts the step names.
+A list is every line of a name, with the line that counts them:
+
+.. code-block:: yaml
+   :caption: engines/dagu/dags/kernel-check.yaml
+
+   - id: kernel_objects
+     run: >-
+       engines/dagu/facts 'object[objects]' -- tasks/kernel/objects
+       --directory ${series}
+     outputs:
+       - {name: objects, type: json}
+
+A list whose count is missing, or is not its length, fails the step: an
+empty list and one that was not read whole look the same without it.
+
+Dagu gives a step each input of its workflow as a variable of the
+environment too. A task clears every such variable as it starts: its
+inputs are its options, and nothing else.
+
+.. _Dagu: https://github.com/dagucloud/dagu
+.. _Go: https://go.dev

@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+description: >-
+  Build the kernel of a Linux tree for a machine: the configuration of
+  the profile, the kernel and its modules, and the initrd that boots
+  them (docs/engines/dagu.rst).
+working_dir: ../../..
+type: chain
+params:
+  schema:
+    type: object
+    required: [directory]
+    additionalProperties: false
+    properties:
+      directory:
+        type: string
+        description: The Linux tree, which the tasks build in its build/.
+      profile:
+        type: string
+        default: guest
+        description: The kernel profiles, joined by +.
+
+steps:
+  - id: kernel_merge_config
+    run: tasks/kernel/merge_config --directory ${directory} --profile "${profile}"
+
+  - id: kernel_build
+    run: tasks/kernel/build --directory ${directory}
+
+  - id: kernel_modules_install
+    run: tasks/kernel/modules_install --directory ${directory}
+
+  - id: dracut_initrd
+    run: tasks/dracut/initrd --directory ${directory}

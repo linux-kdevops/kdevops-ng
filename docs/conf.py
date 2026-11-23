@@ -91,6 +91,7 @@ cmd_links = {
     "cargo": "https://doc.rust-lang.org/cargo/commands/cargo-build.html",
     "cargo build": "https://doc.rust-lang.org/cargo/commands/cargo-build.html",
     "curl": "https://curl.se/docs/manpage.html",
+    "dagu": "https://github.com/dagucloud/dagu",
     "rustup": "https://rust-lang.github.io/rustup/",
     "qemu-img": "https://www.qemu.org/docs/master/tools/qemu-img.html",
     "virt-customize": "https://libguestfs.org/virt-customize.1.html",

@@ -28,6 +28,26 @@ kbuild's.
 
 Each of its inputs but that one has a default that works.
 
+### W4. A workflow leaves no step between two workflows
+
+It goes from what its developer starts with to what they asked for. Steps
+that two workflows run alike are a workflow of their own, which both
+call, as `engines/dagu/dags/kernel.yaml` is for `series`. A step a person runs
+between two workflows is one they forget: a disk not made again after
+the blktests tree changes runs the old suite.
+
+### W5. A rerun redoes only what did not finish
+
+A workflow cut off by a Ctrl+C, a failure, a reboot of the host or a
+crash of a guest is run again, and it does again only what did not end.
+The engine keeps a run's state: retried, a run starts at the step that
+failed, with what the steps before it gave. Started anew, it runs every
+step, and each task then does only what is left (T4, T6): a worktree
+that is there stays, make builds what changed, and a check or a group
+whose run the records hold is asked for and skipped (R7). A series takes
+hours to build and test, and a rerun that spent them again for one step
+cut off near the end would not be run.
+
 ### W6. A finding is a result, and a run that found one ran
 
 A workflow's status, and each step's, says whether its work was done:
@@ -80,10 +100,71 @@ and any number can be supported at once: the tasks are the same for all.
   and branch on one or pass it on, repeat a task for each item of a list,
   and run a task again until it passes.
 
+The engine is [Dagu]. A workflow is a YAML file under
+`engines/dagu/dags`, and each of its steps runs one task or another
+workflow, and nothing else: no step holds a command of a tool, a pipe
+or a line of shell (W1). A step that needs a fact of its task runs the
+task through `engines/dagu/facts`, the engine's reader, which hands
+Dagu the `name=value` lines the step names and counts a list against
+the length its task prints (O1). A condition is on a fact or on an
+input, and a step that waits is a task that fails until its goal is
+reached, under the engine's retry. What a workflow would otherwise work
+out itself, as the time before it files or the group a machine's name
+gives, is a task that prints it.
+
+A workflow's inputs are Dagu's params, declared with a JSON Schema in
+the workflow's file, each with its default (W3), and named for the
+option it becomes with `_` for `-`: Dagu takes no `-` in a name. A path
+is given unquoted to a task, so that the shell opens a `~`. Dagu also
+exports each input to a step's environment, where a task must find
+none (I3): `tasks/common/task` clears the variables an engine exports
+under the names of options.
+
+Dagu is run from a terminal, `dagu start`, and holds a run's state under
+`~/.local/state/dagu`. No distribution ships it, and the
+branch kdevops-ng runs is built by `tasks/dagu` (principle 2).
+
 A run fits a free CI runner: 4 processors, 16G of memory, 6 hours a
 job, and artifacts as the only state between jobs. A series and its
 base may thus run on different hosts, and what compares them is their
 records.
+
+## 3. How a rerun knows what ended
+
+W5 rests on three things, and on no file of the engine's own:
+
+- Dagu's state of a run. `dagu retry` starts a run again at the step
+  that failed, and gives it the outputs of the steps before.
+- The tasks. Each reaches its goal from whatever an earlier run left
+  (T4) and leaves nothing half made (T6), so a step that runs again
+  after it ended does no harm, and little work where its tool sees what
+  is done, as make does.
+- The records and the guest. `tasks/kernel/found` and its two kin say
+  whether the records hold a check's run, and a workflow skips the
+  check where they do. Where a group was is the guest's
+  (designs/guests.md, 9d): a run that starts again files what the last
+  one left and resumes the group.
+
+What a task wrote last and what a guest's share holds say what ended
+under any engine, so a run whose state was lost does no harm by
+starting anew.
+
+## 3a. Open
+
+- W7 is not met. `series` runs each machine's group once on each
+  kernel, and runs no test again whose verdict differs.
+- A base whose group the records hold runs it again:
+  `tasks/blktests/baseline` asks the records, and no workflow asks it
+  yet, since it takes the QEMU a machine will run, which no task prints
+  before the machine exists.
+- `blktests-disk` makes both layers of the disk each time it runs, the
+  packages too.
+- `series` builds the base's kernel whether or not a check or a group
+  will need it.
+- No workflow runs another under a `parallel` step. In Dagu at
+  `v2.19.2-84-gbacb1851ed10`, a step that is tried again in a workflow
+  two levels under such a step leaves its run `queued`, and the step
+  fails. `foreach` over the same list has no such fault.
 
 ## 4. Review
 

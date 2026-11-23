@@ -79,7 +79,7 @@ while IFS= read -r f; do
 		echo "error: $f: missing 'SPDX-License-Identifier:' in the first two lines"
 		status=1
 	fi
-done < <(git ls-files "${scope[@]}" | grep --extended-regexp '\.(nix|sh|py|md|rst|txt|yaml|yml|toml|jsonc|ini|service|timer)$|(^|/)\.gitignore$|^(scripts|tasks)/(.*/)?[^./]*$' || true)
+done < <(git ls-files "${scope[@]}" | grep --extended-regexp '\.(nix|sh|py|md|rst|txt|yaml|yml|toml|jsonc|ini|service|timer)$|(^|/)\.gitignore$|^(scripts|tasks|engines)/(.*/)?[^./]*$' || true)
 
 # 5. A header holds one sentence and the log's place (designs/tasks.md,
 #    section 5); what else a task does is its page's. A file of several
