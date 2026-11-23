@@ -20,8 +20,9 @@ pushes: you do, to wherever you publish them.
    committed=0123456789abcdef0123456789abcdef01234567
 
 :src:`changed <tasks/krecords/changed>` lists the record directories with
-a file changed, and not committed, at ``--since`` seconds after the epoch
-or later, a base or a commit alone before a series. A step takes the time
+a file changed, and not committed, at ``--since`` or later, a base or a
+commit alone before a series. The time is seconds since the epoch, or
+``2026-11-10T09:12:03Z``, as a record writes one. A step takes the time
 before it files and asks after: it commits what it filed, and not what a
 step that filed at the same time did, whose commit says what that one
 ran. ``--since 0`` takes all, as the first run over an existing tree

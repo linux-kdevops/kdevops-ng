@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/qemu-system/machines --family NAME
+##
+## List the machines of the family NAME that ~/.config/qemu/systemd
+## holds a file of, as machine=NAME lines, and machines=N, their number:
+##
+##   tasks/qemu-system/machines --family blktests
+. "$(dirname "$0")/../common/task"
+: "${family:?}"
+config=${XDG_CONFIG_HOME:-$HOME/.config}/qemu/systemd
+
+transcript
+find "$config" -maxdepth 1 -name "$family-*.qemu" -printf 'machine=%f\n' |
+	sed 's/\.qemu$//' | sort | tee /dev/stderr | wc --lines | sed 's/^/machines=/'
