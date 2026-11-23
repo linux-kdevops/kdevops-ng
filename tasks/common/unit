@@ -30,7 +30,8 @@ if [ -n "${record[*]-}" ]; then
 fi
 unit+=(--setenv=PATH)
 # shellcheck disable=SC2154 # a task's tasks/common file sets it, or none
-for variable in "${variables[@]}"; do
+# krecord files and finds its records under XDG_STATE_HOME where it is set.
+for variable in "${variables[@]}" XDG_STATE_HOME; do
 	if [ -n "${!variable-}" ]; then
 		unit+=(--setenv="$variable=${!variable}")
 	fi

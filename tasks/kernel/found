@@ -14,8 +14,6 @@
 . "$(dirname "$0")/../common/task"
 : "${object:?} ${tool:?}"
 . "$(dirname "$0")/../common/kbuild"
-# Where records are read from, as tasks/kernel/sparse and smatch write.
-variables+=(XDG_STATE_HOME)
 . "$(dirname "$0")/../common/checks"
 : "${commands[$tool]:?$tool is not sparse or smatch}"
 # The record names make, the tool and the compiler the .config says,

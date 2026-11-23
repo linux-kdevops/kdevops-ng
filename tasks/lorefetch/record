@@ -12,8 +12,6 @@
 . "$(dirname "$0")/../common/task"
 . "$(dirname "$0")/../common/lore"
 . "$(dirname "$0")/../common/prefix"
-# krecord keeps the records under it where it is set.
-variables=(XDG_STATE_HOME)
 settings=(--property=ReadOnlyPaths="$directory"
 	--property=StateDirectory=krecords)
 . "$(dirname "$0")/../common/unit"

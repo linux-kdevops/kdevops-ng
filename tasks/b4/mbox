@@ -15,8 +15,8 @@
 . "$(dirname "$0")/../common/task"
 : "${directory:?} ${message_id:?} ${project:?}"
 directory=$(realpath "$directory")
-# b4's cache and krecord's records follow these when set.
-variables=(XDG_CACHE_HOME XDG_STATE_HOME)
+# b4's cache follows it when set.
+variables=(XDG_CACHE_HOME)
 settings=(--property=ReadOnlyPaths="$directory" --property=CacheDirectory=b4)
 # A series has no commit until it applies, so its record lies under the
 # Message-ID.
