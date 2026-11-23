@@ -222,8 +222,9 @@ inputs and values, then the commands.
   no unit. Nor does one that leaves no record and runs nothing a tree
   holds, as `tasks/pgpkeys/verify`'s `git verify-commit`, the `go build`
   of `tasks/dagu/build`, which compiles a tree and runs none of it,
-  `tasks/libguestfs/download_image`'s `curl`: a unit would give it nothing to
-  limit, keep or measure.
+  `tasks/libguestfs/download_image`'s `curl` or the `virt-customize` of the
+  tasks beside it, whose commands run in its appliance and not on the
+  host: a unit would give it nothing to limit, keep or measure.
 - U2. The unit is named for the task and the task's process, as
   `kernel-build-12345.service`, so a drop-in for `kernel-build-.service`
   reaches every run of the task. Whether two runs may work on one
