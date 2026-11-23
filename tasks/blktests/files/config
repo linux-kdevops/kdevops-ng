@@ -68,12 +68,9 @@ fi
 # Made in the guest by tasks/libguestfs/blktests.
 NORMAL_USER=blktests
 
-# All four take four times as long as loop, blktests' default, so a
-# machine named for one transport runs that one alone.
-NVMET_TRTYPES="loop tcp rdma fc"
-if [[ $HOSTNAME =~ -nvme-(loop|tcp|rdma|fc)(-|$) ]]; then
-	NVMET_TRTYPES=${BASH_REMATCH[1]}
-fi
+# All four take four times as long as loop, blktests' default, so
+# tasks/blktests/config names one for a machine named for it.
+NVMET_TRTYPES=$(</var/lib/blktests/transports)
 
 # rdma_rxe in place of siw: the rnbd group runs on no other.
 USE_RXE=1

@@ -1,7 +1,10 @@
 # shellcheck shell=bash disable=SC2034 # the task that sources this reads it
 # SPDX-License-Identifier: copyleft-next-0.3.1
-# The blktests group the machine $machine runs: its name is
-# blktests-GROUP-... (docs/tasks/blktests.rst).
+# What the name of the machine $machine says: blktests-GROUP-..., the
+# group it runs, and blktests-nvme-TRANSPORT-..., the one transport of
+# four it runs the nvme group on (docs/tasks/blktests.rst).
 : "${machine:?}"
 group=${machine#blktests-}
 group=${group%%-*}
+transports="loop tcp rdma fc"
+[[ ! $machine =~ ^blktests-nvme-(loop|tcp|rdma|fc)(-|$) ]] || transports=${BASH_REMATCH[1]}

@@ -5,6 +5,7 @@
 tasks/blktests/config
 tasks/blktests/files/config
 tasks/blktests/files/fallback
+tasks/common/group
 tasks/libguestfs/files/images/*
 tasks/libguestfs/files/profiles/*/blktests
 tasks/libguestfs/files/units/*

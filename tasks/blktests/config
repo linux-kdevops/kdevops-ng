@@ -3,16 +3,17 @@
 ## Usage: tasks/blktests/config --machine NAME
 ##
 ## Give the machine NAME blktests' config and fallback files,
-## tasks/blktests/files/config and tasks/blktests/files/fallback, in the
-## share of its state directory that its guest mounts at /var/lib/blktests,
-## in place of the ones there:
+## tasks/blktests/files/config and tasks/blktests/files/fallback, and the
+## nvme transports its name asks for, in the share of its state directory
+## that its guest mounts at /var/lib/blktests, in place of the ones there:
 ##
 ##   tasks/blktests/config --machine blktests-nvme-tcp-series
 . "$(dirname "$0")/../common/task"
-: "${machine:?}"
+. "$(dirname "$0")/../common/group"
 files=$(realpath "$(dirname "$0")")/files
 share=${XDG_STATE_HOME:-$HOME/.local/state}/qemu-system/$machine/blktests
 
 transcript
 mkdir --parents --verbose "$share"
 cp --verbose "$files/config" "$files/fallback" "$share"
+echo "$transports" | tee "$share/transports"
