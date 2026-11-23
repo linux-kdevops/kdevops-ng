@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+description: >-
+  Fetch from lore the mail of the series that change a file of the
+  MAINTAINERS entry a kernel profile names, and file each series as a
+  record (docs/engines/dagu.rst).
+working_dir: ../../..
+type: chain
+params:
+  schema:
+    type: object
+    required: [profile]
+    additionalProperties: false
+    properties:
+      directory:
+        type: string
+        default: ~/linux
+        description: The Linux tree whose MAINTAINERS names the entry's files.
+      profile:
+        type: string
+        description: "The kernel profile of the entry, as nvm-express-driver."
+
+steps:
+  - id: lorefetch_fetch
+    run: tasks/lorefetch/fetch --directory ${directory} --profile "${profile}"
+
+  - id: lorefetch_record
+    run: tasks/lorefetch/record --directory ${directory} --profile "${profile}"

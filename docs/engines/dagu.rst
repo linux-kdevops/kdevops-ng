@@ -128,6 +128,10 @@ defaults, and Dagu refuses a name it does not declare:
      - Applies a series posted to a list, builds it and its base, checks
        both, runs each machine's group on both kernels at once, and
        each test that turned again.
+   * - :src:`lore <engines/dagu/dags/lore.yaml>`
+     - Fetches from lore the series that change the files of a kernel
+       profile's ``MAINTAINERS`` entry, and files each as a record
+       (:doc:`/tasks/lorefetch`).
    * - :src:`records-commit <engines/dagu/dags/records-commit.yaml>`
      - Commits each record directory with changes.
 
