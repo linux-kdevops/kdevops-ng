@@ -188,7 +188,10 @@ inputs and values, then the commands.
 - `tasks/common/task` comes first. It sets Bash's strict mode, gives
   `transcript`, and reads the usage line as the one form the task takes:
   each `--option VALUE` of it, in its order, becomes the variable of the
-  option's name. No task tests its arguments or assigns them again.
+  option's name. A task names the options it reads in one
+  `: "${option:?}"` line, which tells shellcheck they are set, and tests
+  nothing else of them. A path a unit takes is made absolute with
+  `realpath`.
 - Above `transcript` are the values the commands need, such as a place
   or an argument array of `tasks/common`. It stays short, and holds
   nothing a developer would type.
