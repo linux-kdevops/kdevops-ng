@@ -406,8 +406,11 @@ The tasks give it the facts and run nothing of their own:
 
 - The shape is the SHA-256 of the files that make the machine, which
   exist on the host before it boots, so it is known before the machine
-  is made. `tasks/qemu-system/shape` hashes the names with the files,
-  sorted, so the list's order and the home it lies in do not change it.
+  is made. The family lists them, in `families/NAME/shape`, and
+  `tasks/qemu-system/shape` hashes their names with them, from the top
+  of the checkout and in the C locale's order, so the home it lies in
+  does not change it. A workflow reads the same list for what makes a
+  machine again, and names no file of it.
 - `tasks/blktests/record --shape` files a group's whole run with it
   where the unit wrote `GROUP.done`, and an interrupted group is no run.
 - `tasks/blktests/baseline` runs `--find` in the base tree. The `.config`

@@ -87,11 +87,12 @@ of yours built, ``tasks/qemu-system/qemu --machine NAME --directory
 in the tree's ``build/``.
 
 :src:`shape <tasks/qemu-system/shape>` prints ``shape=HEX``, the SHA-256
-of the files that make a machine, given as a quoted list: the same
-files on two hosts, or on one host twice, give one shape, whatever the
-order of the list and the home they lie in, since the names it hashes
-are the ones given, relative to ``--directory``. A record of a group's
-whole run holds it (:doc:`blktests`).
+of the files that make a machine of a family. The family lists them, in
+``shape`` beside its other files, as paths and patterns from the top of
+the checkout, and ``--drop-in`` adds a file of yours, ``/dev/null`` for
+none. The same files on two hosts, or on one host twice, give one
+shape, whatever the home they lie in. A record of a group's whole run
+holds it (:doc:`blktests`).
 
 :src:`drop-in <tasks/qemu-system/drop-in>` gives a machine the lines
 of a file beside its own, a copy in the machine's ``.qemu.d``
