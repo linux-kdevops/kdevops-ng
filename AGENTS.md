@@ -64,3 +64,6 @@ An agent also keeps these:
   say.
 - Run the `writing` skill of `.agents/skills/` on each message and page
   before the commit.
+- Never cut a task's output with `head` in a test: the closed pipe ends
+  the task half way, and what runs after it fails.
+- Write `apt` in a page or a profile, not `apt-get`.

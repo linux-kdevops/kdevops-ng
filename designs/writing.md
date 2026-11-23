@@ -14,6 +14,9 @@ Viro.
 ## Commits
 
 A commit makes one change; a spelling fix does not ride along with code.
+What corrects a commit not yet pushed is folded into it, a rename
+included: no commit fixes up another. No message, page or example names
+an earlier tree, a series or a branch: an example uses a placeholder.
 Its subject is `subsystem: summary` in the imperative, at most 75
 characters, the subsystem naming the area changed (`docs`, `designs`,
 `kdevops-ng` for the project as a whole). Its body is plain paragraphs
@@ -107,7 +110,9 @@ A comment in the code holds one reason, in at most three lines, above
 the line it explains. What a task does belongs to its `##` header and
 its page in `docs/`, a design's reasons to `designs/`, and how a tool
 works to the tool's manual: a comment that repeats one of them is cut,
-or points there in a few words. A draft model writes the whole chain of
+and so is one that only names a page or a rule's number, since the rule
+is already written there. A comment in a task explains one argument, or
+one line whose removal breaks a run. A draft model writes the whole chain of
 consequences; keep the one link a reader cannot see in the code:
 
 ```sh

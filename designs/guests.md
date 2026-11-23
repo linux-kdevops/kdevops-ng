@@ -29,6 +29,15 @@ point is `/usr/lib/modules`, not `/lib/modules`: `/lib` is a link on a
 merged-usr root, and systemd refuses a mount whose path runs through a
 link.
 
+The release names the commit: `tasks/kernel/merge_config` always merges
+`CONFIG_LOCALVERSION_AUTO=y`, so a build is `7.3.0-rc5-00135-gHASH` and
+never `7.3.0-rc5+`, and a tree with changes not committed says so. The
+same commit builds the same files on any host: `tasks/common/kbuild`
+gives make the commit's date as `KBUILD_BUILD_TIMESTAMP`, one user, host
+and version, and maps the tree's path out of the debug information. An
+option a profile lacks is a fragment added to the profile:
+`merge_config` takes no option to enable one.
+
 The directory is replaced in one rename (`mv --exchange` of a
 directory made beside it), and the one it replaced stays as
 `build/mod-install.old` until the next run: the guest that runs holds
@@ -590,11 +599,22 @@ user's `/var/lib`. It is not under `~/.cache`: an overlay does not
 open without its image, and a cache is what may be emptied. The tasks
 take the directory and the image as options and name no default.
 
+The images are Debian 13 and 14, Ubuntu 26.04 and Fedora 44 and 45. An
+interim release, as Ubuntu 26.10 with nine months of support, gets no
+file.
+
 Debian signs neither its cloud images nor their checksums. Ubuntu and
 Fedora sign the checksums, with keys the host's `ubuntu-keyring` and
 `distribution-gpg-keys` packages hold.
 
 ## 13. What blktests lacks
+
+The blktests profile runs with full coverage: KASAN, `DEBUG_VM` and
+`DEBUG_ATOMIC_SLEEP` are in it, and no test is left skipped for a
+kernel option or a guest program the tree can provide. `IKCONFIG` is a
+module there, which `modules-load.d` loads in the guest. Requirements
+are not compared against a base: one machine checks every group. QEMU
+is not patched for a test unless it is broken.
 
 1. Requirements alone. `check --require-only` stops each test after
    its requirement checks and skips it with "requirements met". A whole

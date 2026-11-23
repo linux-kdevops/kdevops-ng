@@ -18,7 +18,9 @@ the run made for itself, tasks act as root over SSH.
 ## 2. The host provides the tools
 
 A task runs each tool by its name, from `PATH`, and never fetches one or
-installs a package. The host's distribution provides the tools, and the
+installs a package. Nor does it clone or fetch a tree: the developer
+gives each clone a task works on. The host's distribution provides the
+tools, and the
 developer installs them from the list the documentation gives for it.
 [Nix] is one of the distributions and the preferred one, for
 reproducibility: it pins every tool, so two hosts given the same inputs

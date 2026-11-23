@@ -80,6 +80,11 @@ and any number can be supported at once: the tasks are the same for all.
   and branch on one or pass it on, repeat a task for each item of a list,
   and run a task again until it passes.
 
+A run fits a free CI runner: 4 processors, 16G of memory, 6 hours a
+job, and artifacts as the only state between jobs. A series and its
+base may thus run on different hosts, and what compares them is their
+records.
+
 ## 4. Review
 
 Check each changed workflow against W1 to W7 and E1. A finding names the

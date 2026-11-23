@@ -47,7 +47,9 @@ A task calls the tool built for the job and copies no logic a tool holds.
 It runs the tool by its own command line, and its log is those lines as
 Bash traces them, so a developer can run any of them again. Shell that
 tasks share, under `tasks/common`, gives a task values, such as a place or
-an argument array, and never a function that runs the tool for it.
+an argument array, and never a function that runs the tool for it. A
+task never checks what its tool decides: where the tool would refuse an
+argument, the task passes it and the tool answers.
 
 ### T2. A task is named for what a developer asks for
 
@@ -55,7 +57,8 @@ A task is `tasks/<subsystem>/<name>`, the subsystem being what its tasks
 work on. The name is a verb where the tool's name does not say what is
 asked, `tasks/kernel/build`, and the tool's own name where its verdict is
 what is asked, `tasks/kernel/sparse`. No directory is made up to sort
-tasks, as `check/` would be.
+tasks, as `check/` would be. A test a developer runs once by hand, to
+see one thing, gets no task: what is run again goes through a suite.
 
 ### T3. A task binds what a developer would have to look up
 
@@ -108,6 +111,9 @@ engine takes for its result:
   disk, the task is done when the file it writes last exists. It
   removes that file, and the files of what depends on it, before it
   starts, and a task that makes the thing anew removes them all.
+- A tool that writes its output in place gets the old one removed
+  first, as `tasks/kernel/kconfig` removes `.config` before `make`, so
+  a target that fails leaves no new name beside an old file.
 - A task notices work already done where redoing it is slow or not
   repeatable, as `tasks/libguestfs/download_image` does for an image in
   place that passed its checks.
@@ -243,7 +249,9 @@ inputs and values, then the commands.
   what it may write. `tasks/common/unit` holds the ones every unit takes
   and a task or its `tasks/common` file adds its own in `settings`.
   Nothing is installed on the host for a task to run, and the line
-  reproduces the run on any host (principle 5).
+  reproduces the run on any host (principle 5). The line is not trimmed:
+  `--unit=`, `PrivateUsers=yes` and the producer's tree stay on it,
+  whatever a shorter one would save.
 - U5. A limit, a timeout or one more writable path is a drop-in under
   the task's name, as `kernel-build-.service.d`, the developer's or a
   workflow's to write under `~/.config/systemd/user/`. No task takes an
