@@ -11,4 +11,5 @@
 docs=$(dirname "$0")/../docs
 
 transcript
-sphinx-build --write-all --fail-on-warning "$docs" "$docs/_build/html"
+# Sphinx warns of a page once, as it reads it, and reads none it kept.
+sphinx-build --fresh-env --write-all --fail-on-warning "$docs" "$docs/_build/html"
