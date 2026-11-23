@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/kernel/includecheck --directory DIR
+##
+## Check every C file, header and assembly file of the Linux tree in DIR
+## for a header it includes more than once, with make's includecheck,
+## which reports what it finds and exits 0:
+##
+##   tasks/kernel/includecheck --directory ~/linux
+##
+## Its tool's output goes to stdout and stderr in
+## build/logs/kernel-includecheck/ of DIR.
+. "$(dirname "$0")/../common/task"
+check=includecheck
+. "$(dirname "$0")/../common/kbuild"
+. "$(dirname "$0")/../common/checks"
+# checkincludes.pl reports on its standard output.
+outputs=(stdout stderr)
+. "$(dirname "$0")/../common/unit"
+
+transcript
+"${unit[@]}" "${make[@]}" includecheck

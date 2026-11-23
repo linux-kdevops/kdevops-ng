@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/kernel/versioncheck --directory DIR
+##
+## Check every C file, header and assembly file of the Linux tree in DIR
+## for a use of linux/version.h it does not include, or an include of it
+## that nothing uses, with make's versioncheck, which reports and exits 0:
+##
+##   tasks/kernel/versioncheck --directory ~/linux
+##
+## Its tool's output goes to stdout and stderr in
+## build/logs/kernel-versioncheck/ of DIR.
+. "$(dirname "$0")/../common/task"
+check=versioncheck
+. "$(dirname "$0")/../common/kbuild"
+. "$(dirname "$0")/../common/checks"
+# checkversion.pl reports on its standard output.
+outputs=(stdout stderr)
+. "$(dirname "$0")/../common/unit"
+
+transcript
+"${unit[@]}" "${make[@]}" versioncheck

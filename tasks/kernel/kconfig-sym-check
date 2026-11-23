@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/kernel/kconfig-sym-check --directory DIR
+##
+## Check the Kconfig files of the Linux tree in DIR for a symbol they name
+## and none defines, with make's kconfig-sym-check. The symbols are the
+## result, and the task succeeds where the check ran:
+##
+##   tasks/kernel/kconfig-sym-check --directory ~/linux
+##
+## Its tool's output goes to stdout and stderr in
+## build/logs/kernel-kconfig-sym-check/ of DIR.
+. "$(dirname "$0")/../common/task"
+check="kconfig-sym-check"
+. "$(dirname "$0")/../common/kbuild"
+. "$(dirname "$0")/../common/checks"
+# kconfig-sym-check.pl reports on its standard output.
+outputs=(stdout stderr)
+. "$(dirname "$0")/../common/unit"
+
+transcript
+# The check ran where make exited 0 or it printed a symbol, alone on
+# its line (U7).
+status=0
+"${unit[@]}" "${make[@]}" kconfig-sym-check || status=$?
+[ "$status" -eq 0 ] ||
+	grep --quiet --extended-regexp '^[A-Za-z0-9_]+( - warning: .*)?$' "$log/stdout" ||
+	exit "$status"
