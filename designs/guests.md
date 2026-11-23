@@ -437,6 +437,14 @@ its base's. Nothing deals tests out and nothing merges results: each
 machine's share is recorded by itself, and the records of one build
 lie together.
 
+The `series` workflow, `engines/dagu/dags/series.yaml`, runs them for
+two trees (section 9c): it builds both kernels, makes the disk from the
+blktests tree again and makes each machine on it. The disk is what a
+machine's overlay stands on, so it stops a machine that exists first.
+The two machines of a name run at once, each in a run of
+`engines/dagu/dags/blktests.yaml`, whose lines Dagu keeps with its
+logs.
+
 - A machine is named for the suite, the group and the kernel,
   `blktests-nvme-tcp-series`, with a name of the series after it where
   two are tested at once. The suite comes first, so the family's
@@ -478,6 +486,24 @@ lie together.
 - `download_image` leaves a link named for the distribution beside
   the image, `debian-14.qcow2`, so a workflow names an image without
   the file name its distribution gave it.
+- The disk the machines are overlays of lies with the images,
+  `~/.local/state/machines/blktests-<distribution>/`, one for each
+  distribution, and the machines of every suite are overlays of it
+  (section 9b). `engines/dagu/dags/blktests-disk.yaml` makes it over a
+  layer of the packages alone, and makes both again each time it runs.
+  The machine's own is a task of
+  `qemu-system`, since a machine is what it works on, and it finds the
+  family's files by the first word of the name, under
+  `tasks/qemu-system/files/families`; `files/machines` there keeps the
+  machines a developer copies and names. What a suite adds to a
+  machine is the suite's task, as `tasks/blktests/config`.
+- `tasks/qemu-system/remove` takes a machine away: its file and its
+  state directory, the disk and the shares with it. It leaves what
+  the machine shares with others, the family's lines and the disk it
+  is an overlay of: removing one machine must not break the next.
+  Each has a task of its own, `remove-family` and
+  `tasks/libguestfs/remove`, and `engines/dagu/dags/blktests-remove.yaml` runs
+  all three for the suite, the machines first.
 - A long group splits by what its config sets, the transports of nvme.
   The config reads the transport from the machine's name, so every
   machine has the same file and the same disk, any of them can run any
@@ -495,14 +521,50 @@ lie together.
   of a namespace, need it back. QEMU has no block driver that keeps
   its data in memory; a file on tmpfs would, at the price of the
   host's memory for every byte written.
+- The fan-out is a workflow's. `engines/dagu/dags/blktests-machine.yaml`
+  makes a machine from its name, and `engines/dagu/dags/blktests.yaml`
+  starts it, waits for the boot, runs the groups it is given and files
+  the records, whether a group passed or not. `series-machine.yaml`
+  runs the two machines of a name at once. How many run at once is the host's
+  processors and memory over what the family's file gives a machine.
+  More guests than processors make tests that measure time fail.
 - A machine has 4G: with 2G the kernel killed a test of the block
   group under KASAN. The unit has `OOMPolicy=continue`, so a test
   that is killed fails and the group goes on.
 
 ## 9c. A series goes from its Message-ID to records
 
+The `series` workflow, `engines/dagu/dags/series.yaml`, is the
+workflow of 9a for a series posted on a list. The Message-ID is the one
+input it needs:
+the trees, the base and the range all follow from it, so one Message-ID
+goes in and records come out, and every other input has a default
+(W3).
+
+- The series and its base are two worktrees of the caller's tree under
+  `~/.local/state/b4/<Message-ID>/`, which is where principle 4 puts
+  what tasks share: in the directory of the tool that owns it, and b4
+  applies the series there. The Message-ID gives the name,
+  so a second run finds them. The workflow takes a Message-ID of
+  letters, digits and `._@+=-` alone, so the name is the ID as posted.
+  `tasks/git/worktree` adds a worktree and leaves one it finds (T4), so
+  `git worktree add` is a task and not a command of the workflow (W1).
+- The base is what the cover letter names, read from `tasks/b4/mbox`'s
+  `base_commit=` line (O1). A series that names none stops the workflow:
+  no range and no base can be named, and a guess from the tree's
+  remotes is what R5 rules out.
 - The profile's default is the one every blktests group runs on. A
   series of another subsystem names its own.
+- A word of `machines` is a machine without the kernel it boots,
+  `blktests-<shard>`, and gives one machine on each kernel, so the
+  caller bounds the load by the length of the list and the workflow
+  counts no processor.
+- `machines` is empty by default, so no machine starts unless asked:
+  every machine at once is more memory than a host has.
+- A check or a group that fails stops nothing that does not need it:
+  the tools say what they found and the records hold it, and the run
+  ends as failed where a step did not run. A build that fails stops
+  what needs its kernel.
 - Machines are named without the series, so one series runs at a time.
 - b4 shazam looks for a later revision of a series and applies that,
   on that revision's base, while the thread, the range and the records
@@ -564,6 +626,10 @@ parts that differ are these.
   name it.
 - The drop-ins kept for a namespace, as the MAM one, are in
   `tasks/qemu-system/files/drop-ins`, for the machines of any family.
+- One disk serves both suites: `engines/dagu/dags/blktests-disk.yaml`
+  takes `fio` to put fio in it beside blktests, and `blktests-machine`
+  takes the suite's config task from `family`.
+  A fio-only disk would repeat the disk's tasks for two more.
 
 ## 10. Where a suite's files go in the guest
 
@@ -685,6 +751,11 @@ patches, in the order they are offered:
 
 These stay with the project:
 
+- Running a test again, or until it fails, is a workflow's (T5).
+  `engines/dagu/dags/blktests.yaml` files each run before the next, and its
+  `--repeat N` and `--until-fail yes` would repeat the list and stop at
+  the first failure. A loop inside `check` would write each run of a
+  test over the one before.
 - A limit on a whole run is the caller's: `--property=RuntimeMaxSec=`
   on the `systemd-run` line.
 - A test device's name is not the namespace's. With native multipath

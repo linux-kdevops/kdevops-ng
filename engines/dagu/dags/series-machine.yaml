@@ -1,0 +1,89 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+description: >-
+  Make the two machines of one name for a series, one for the series'
+  kernel and one for its base's, and run the name's group of blktests
+  in both at once (docs/engines/dagu.rst).
+working_dir: ../../..
+type: graph
+params:
+  schema:
+    type: object
+    required: [machine, series, base, shape]
+    additionalProperties: false
+    properties:
+      machine:
+        type: string
+        description: "The machines' name without the kernel: blktests-GROUP-..."
+      series:
+        type: string
+        description: The Linux tree of the series, built.
+      base:
+        type: string
+        description: The Linux tree of the series' base, built.
+      shape:
+        type: string
+        description: The machines' shape, as tasks/qemu-system/shape prints it.
+      distribution: {type: string, default: debian-14}
+      qemu: {type: string, default: ""}
+      drop_in: {type: string, default: /dev/null}
+
+steps:
+  - id: blktests_group
+    run: engines/dagu/facts group -- tasks/blktests/group --machine "${machine}"
+    outputs:
+      - name: group
+
+  # A machine is made stopped, and one a run before left may still run.
+  - id: stop_series
+    run: tasks/qemu-system/stop --machine "${machine}-series"
+
+  - id: stop_base
+    run: tasks/qemu-system/stop --machine "${machine}-base"
+
+  - id: machine_series
+    action: dag.run
+    with:
+      dag: blktests-machine
+      params:
+        machine: ${machine}-series
+        directory: ${series}
+        distribution: ${distribution}
+        qemu: ${qemu}
+        drop_in: ${drop_in}
+    depends: [stop_series]
+
+  - id: machine_base
+    action: dag.run
+    with:
+      dag: blktests-machine
+      params:
+        machine: ${machine}-base
+        directory: ${base}
+        distribution: ${distribution}
+        qemu: ${qemu}
+        drop_in: ${drop_in}
+    # One machine at a time: making one writes the family's directory
+    # again, which the other's units are made from.
+    depends: [stop_base, machine_series]
+
+  - id: blktests_series
+    action: dag.run
+    with:
+      dag: blktests
+      params:
+        machine: ${machine}-series
+        directory: ${series}
+        shape: ${shape}
+        group: '["${steps.blktests_group.outputs.group}"]'
+    depends: [machine_series]
+
+  - id: blktests_base
+    action: dag.run
+    with:
+      dag: blktests
+      params:
+        machine: ${machine}-base
+        directory: ${base}
+        shape: ${shape}
+        group: '["${steps.blktests_group.outputs.group}"]'
+    depends: [machine_base]

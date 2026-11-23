@@ -1,0 +1,158 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+description: >-
+  Apply a series posted to a list in a worktree of a Linux tree, build it
+  and its base, check both, and run the group of each machine on both
+  kernels at once (docs/engines/dagu.rst).
+working_dir: ../../..
+type: chain
+params:
+  schema:
+    type: object
+    required: [message_id]
+    additionalProperties: false
+    properties:
+      message_id:
+        type: string
+        pattern: "^[A-Za-z0-9._@+=-]+$"
+        description: The Message-ID the series was posted as, without the <>.
+      directory:
+        type: string
+        default: ~/linux
+        description: The Linux tree the series' worktrees are added to.
+      profile:
+        type: string
+        default: guest+blktests+block-layer+nvm-express-driver
+        description: The kernel profiles, joined by +.
+      machines:
+        type: array
+        items: {type: string}
+        default: []
+        description: "Each machine without the kernel it boots, as blktests-nvme."
+      copy_in:
+        type: string
+        default: ~/blktests
+        description: Your blktests tree.
+      distribution: {type: string, default: debian-14}
+      qemu: {type: string, default: ""}
+      drop_in: {type: string, default: /dev/null}
+
+# The records filed are committed however the run ends.
+handler_on:
+  exit:
+    action: dag.run
+    with:
+      dag: records-commit
+      params:
+        since: ${context.attempt.started_at}
+        ran: the series ${message_id}
+
+steps:
+  - id: git_worktree_series
+    run: >-
+      tasks/git/worktree --directory ${directory}
+      --path ~/.local/state/b4/${message_id}/series --commit-ish HEAD
+
+  - id: b4_mbox
+    run: >-
+      engines/dagu/facts base_commit -- tasks/b4/mbox
+      --directory ~/.local/state/b4/${message_id}/series
+      --message-id "${message_id}" --project linux
+    outputs:
+      - name: base_commit
+
+  # The base comes first: b4 applies a series whose base the tree lacks
+  # on one it guesses, and git refuses a worktree at it.
+  - id: git_worktree_base
+    run: >-
+      tasks/git/worktree --directory ${directory}
+      --path ~/.local/state/b4/${message_id}/base
+      --commit-ish "${steps.b4_mbox.outputs.base_commit}"
+
+  - id: b4_shazam
+    run: >-
+      tasks/b4/shazam --directory ~/.local/state/b4/${message_id}/series
+      --message-id "${message_id}" --project linux
+
+  - id: kernel_series
+    run: >-
+      tasks/kernel/series --directory ~/.local/state/b4/${message_id}/series
+      --range "${steps.b4_mbox.outputs.base_commit}.."
+
+  - id: kernel
+    action: dag.run
+    with:
+      dag: kernel
+      params:
+        directory: ~/.local/state/b4/${message_id}/series
+        profile: ${profile}
+
+  - id: kernel_base
+    action: dag.run
+    with:
+      dag: kernel
+      params:
+        directory: ~/.local/state/b4/${message_id}/base
+        profile: ${profile}
+
+  # What a check finds is in the records and blocks nothing.
+  - id: kernel_check
+    action: dag.run
+    with:
+      dag: kernel-check
+      params:
+        directory: ~/.local/state/b4/${message_id}/series
+        series: ~/.local/state/b4/${message_id}/series
+        range: ${steps.b4_mbox.outputs.base_commit}..
+        past_ref: ${steps.b4_mbox.outputs.base_commit}
+    continue_on:
+      failed: true
+
+  - id: kernel_check_base
+    action: dag.run
+    with:
+      dag: kernel-check
+      params:
+        directory: ~/.local/state/b4/${message_id}/base
+        series: ~/.local/state/b4/${message_id}/series
+    continue_on:
+      failed: true
+
+  - id: blktests_disk
+    action: dag.run
+    with:
+      dag: blktests-disk
+      params:
+        copy_in: ${copy_in}
+        distribution: ${distribution}
+    preconditions:
+      - condition: "${machines}"
+        expected: "re:\\[[^\\]]"
+    continue_on:
+      skipped: true
+
+  - id: qemu_system_shape
+    run: >-
+      engines/dagu/facts shape -- tasks/qemu-system/shape --family blktests
+      --drop-in ${drop_in}
+    outputs:
+      - name: shape
+
+  # foreach, and no parallel step: under one, a step of a workflow two
+  # levels down that is tried again fails the run.
+  - id: each_machine
+    foreach:
+      items: ${machines}
+      as: machine
+      steps:
+        - id: series_machine
+          action: dag.run
+          with:
+            dag: series-machine
+            params:
+              machine: ${foreach.machine}
+              series: ~/.local/state/b4/${message_id}/series
+              base: ~/.local/state/b4/${message_id}/base
+              shape: ${steps.qemu_system_shape.outputs.shape}
+              distribution: ${distribution}
+              qemu: ${qemu}
+              drop_in: ${drop_in}

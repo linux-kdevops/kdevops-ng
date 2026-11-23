@@ -124,8 +124,19 @@ defaults, and Dagu refuses a name it does not declare:
      - Removes the machines of the family, and a distribution's disk.
    * - :src:`fio <engines/dagu/dags/fio.yaml>`
      - Runs a fio job a number of times in a machine and files each run.
+   * - :src:`series <engines/dagu/dags/series.yaml>`
+     - Applies a series posted to a list, builds it and its base, checks
+       both, and runs each machine's group on both kernels at once.
    * - :src:`records-commit <engines/dagu/dags/records-commit.yaml>`
      - Commits each record directory with changes.
+
+``kernel-check`` runs ``kernel-check-range``, ``kernel-check-file`` and
+``kernel-check-tree`` for a check of commits, of one object or file,
+and of the whole tree. Each asks the records first, with the ``found``
+task of its kind, and runs the check only where they do not hold its
+run. ``series`` runs ``series-machine`` for each machine, which makes
+the two machines of the name and runs both at once, and ``fio`` runs
+``fio-sample`` for each run.
 
 The checks of a series
 ======================
@@ -156,6 +167,18 @@ and ``get_maintainer``, and ``check-uapi`` where a UAPI header changed.
 A check that fails leaves the others to run, and what a check finds is
 in its :term:`record <Record>`: the workflow succeeded where its checks
 ran.
+
+A series
+========
+
+``series`` adds two worktrees of your tree under ``~/.local/state/b4``,
+in a directory named for the Message-ID: ``series``, where b4 applies
+the series (:doc:`/tasks/b4`), and ``base``, at the commit the series
+names as its base. It builds both with ``kernel``, checks both with
+``kernel-check``, the base for what the series was checked for, makes
+the disk, and for each name of ``machines`` makes ``NAME-series`` and
+``NAME-base`` and runs the name's group of blktests in both at once. As
+it ends, however it ends, it commits the records filed since it started.
 
 A run again
 ===========
