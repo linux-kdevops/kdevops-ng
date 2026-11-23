@@ -214,9 +214,10 @@ shape from :src:`shape <tasks/qemu-system/shape>`.
 
 Of a series' run, filed after its base's, it also prints the lines
 :cmd:`krecord` prints for each test whose verdict differs from the
-base's: ``introduced=TEST`` for one that failed where the base's run
-passed, or crashed the machine where it did not fail, and
-``fixed=TEST`` for one that passed where the base's failed.
+base's: ``introduced=TEST DEVICE`` for one that failed where the base's
+run passed, or crashed the machine where it did not fail, and
+``fixed=TEST DEVICE`` for one that passed where the base's failed.
+``DEVICE`` is the directory of the test's record, as ``nodev_tr_tcp``.
 
 Reusing a run
 =============
