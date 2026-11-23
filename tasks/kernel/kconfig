@@ -16,7 +16,6 @@ record=(--command "make {configuration}" "${config[@]}")
 . "$(dirname "$0")/../common/unit"
 
 transcript
-mkdir --parents --verbose "$build"
 rm --force --verbose "$build/.config"
 echo "$target" | tee "$build/.config.name"
 "${unit[@]}" "${make[@]}" "$target"

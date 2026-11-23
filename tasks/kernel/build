@@ -14,5 +14,4 @@ record=(--command make "${config[@]}")
 . "$(dirname "$0")/../common/unit"
 
 transcript
-mkdir --parents --verbose "$build"
 "${unit[@]}" "${make[@]}"
