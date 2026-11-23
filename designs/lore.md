@@ -71,9 +71,8 @@ start.
 ## 5. The unit and the record
 
 The tool runs as a unit (U1) with the tree read-only and the maildir and
-the task's log the only places it writes. The tool reads no variable, so
-the list of `variables` is empty. The network stays open, as lorefetch
-needs lore.kernel.org.
+the task's log the only places it writes. The tool reads no variable.
+The network stays open, as lorefetch needs lore.kernel.org.
 
 The run leaves no record (R1). kresults' `commands.json` has no line for
 lorefetch, and nothing of what it fetches says anything about a commit, a

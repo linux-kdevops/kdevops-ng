@@ -3,9 +3,6 @@
 # "${unit[@]}" goes before a tool's command (designs/tasks.md, 6, and
 # designs/output.md). $settings is what of $directory the tool may write.
 : "${directory:?} ${settings[*]:?}"
-# A tool that reads no variable still names an empty list.
-# shellcheck disable=SC2154 # the task sets it
-declare -p variables >/dev/null
 task=$(basename "$(dirname "$0")")-$(basename "$0")
 name=$task-$$.service
 log=build/logs/$task${object:+/$object}
@@ -32,6 +29,7 @@ if [ -n "${record[*]-}" ]; then
 	unit+=(--property=StateDirectory=krecords --property=ExecStopPost="$stop")
 fi
 unit+=(--setenv=PATH)
+# shellcheck disable=SC2154 # a task's tasks/common file sets it, or none
 for variable in "${variables[@]}"; do
 	if [ -n "${!variable-}" ]; then
 		unit+=(--setenv="$variable=${!variable}")

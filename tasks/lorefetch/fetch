@@ -12,7 +12,6 @@
 ## build/logs/lorefetch-fetch/ of DIR.
 . "$(dirname "$0")/../common/task"
 . "$(dirname "$0")/../common/lore"
-variables=()
 settings=(--property=ReadOnlyPaths="$directory"
 	--property=ReadWritePaths="$maildir")
 . "$(dirname "$0")/../common/unit"
