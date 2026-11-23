@@ -14,7 +14,9 @@ them.
 it downloads the image, makes the guest's disk as an overlay of it,
 and sets the disk up with `virt-customize`. The directory is named for
 the method, so another way to make a guest gets a directory beside it
-and the two share no task.
+and the two share no task. A machine that is no local QEMU guest, as a
+cloud instance, has no task yet. What makes it exist is a directory
+beside `tasks/qemu-system`, written when one is needed.
 
 ## 2. The kernel comes from the build
 
