@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/kernel/headerdep --directory DIR --file FILE
+##
+## Check the source file FILE of the Linux tree in DIR for a cycle among
+## the headers it includes, with the tree's headerdep.pl, which reports
+## what it finds and exits 0:
+##
+##   tasks/kernel/headerdep --directory ~/linux --file include/linux/init.h
+##
+## Its tool's output goes to stdout and stderr in
+## build/logs/kernel-headerdep/FILE/ of DIR.
+. "$(dirname "$0")/../common/task"
+: "${file:?}"
+check=headerdep
+. "$(dirname "$0")/../common/kbuild"
+. "$(dirname "$0")/../common/checks"
+# headerdep.pl reports on its standard output.
+outputs=(stdout stderr)
+. "$(dirname "$0")/../common/unit"
+
+transcript
+"${unit[@]}" scripts/headerdep.pl -I include "$file"

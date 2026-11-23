@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/kernel/headercheck --directory DIR --header-check FILE
+##
+## Check that the header FILE of the Linux tree in DIR compiles alone and
+## included twice, and its documentation comments, with kbuild's
+## headercheck. What it finds is the result, and the task succeeds where
+## the compiler ran:
+##
+##   tasks/kernel/headercheck --directory ~/linux --header-check include/linux/init.h
+##
+## Its tool's output goes to stdout and stderr in
+## build/logs/kernel-headercheck/FILE/ of DIR.
+. "$(dirname "$0")/../common/task"
+: "${header_check:?}"
+file=$header_check
+check=headercheck
+. "$(dirname "$0")/../common/kbuild"
+. "$(dirname "$0")/../common/checks"
+. "$(dirname "$0")/../common/unit"
+
+transcript
+# kbuild checks no header again that it has a stamp of.
+rm --force --verbose "build/${file%.h}.header-check"
+# The compiler or kernel-doc ran where make exited 0 or one printed a
+# diagnostic (U7).
+status=0
+"${unit[@]}" "${make[@]}" HEADER_CHECK="$file" headercheck || status=$?
+[ "$status" -eq 0 ] ||
+	grep --quiet --extended-regexp '^([^ :]+:[0-9]+:[0-9]+: (warning|error)|Warning: [^ :]+:[0-9]+ )' "$log/stderr" ||
+	exit "$status"

@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/kernel/clang-analyzer --directory DIR
+##
+## Check every C file the build of the Linux tree in DIR compiled with
+## the Clang static analyzer, with make's clang-analyzer, which
+## asks for a build under LLVM=1, reports what it finds and exits 0:
+##
+##   tasks/kernel/clang-analyzer --directory ~/linux
+##
+## Its tool's output goes to stdout and stderr in
+## build/logs/kernel-clang-analyzer/ of DIR.
+. "$(dirname "$0")/../common/task"
+check="clang-analyzer"
+. "$(dirname "$0")/../common/kbuild"
+. "$(dirname "$0")/../common/checks"
+. "$(dirname "$0")/../common/unit"
+
+transcript
+"${unit[@]}" "${make[@]}" clang-analyzer

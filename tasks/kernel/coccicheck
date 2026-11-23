@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/kernel/coccicheck --directory DIR --object OBJECT
+##
+## Check the object file OBJECT of the Linux tree in DIR with Coccinelle,
+## as kbuild's C=2 with the tree's scripts/coccicheck, which reports what
+## its semantic patches find and exits 0:
+##
+##   tasks/kernel/coccicheck --directory ~/linux --object init/main.o
+##
+## Its tool's output goes to stdout and stderr in
+## build/logs/kernel-coccicheck/OBJECT/ of DIR.
+. "$(dirname "$0")/../common/task"
+: "${object:?}"
+check=coccicheck
+. "$(dirname "$0")/../common/kbuild"
+. "$(dirname "$0")/../common/checks"
+# coccicheck reports on its standard output.
+outputs=(stdout stderr)
+# kbuild tries the checker first, and where the trial prints an error it
+# warns, checks nothing and exits 0.
+dropped='^[^ ]*: C=2 specified, but .* is not available'
+record+=(--unless "$dropped")
+. "$(dirname "$0")/../common/unit"
+
+transcript
+# kbuild runs its checker in build/, where scripts/coccicheck names no
+# file: make expands $(srctree).
+# shellcheck disable=SC2016 # make's variable, for make
+"${unit[@]}" "${make[@]}" C=2 CHECK='$(srctree)/scripts/coccicheck' "$object"
+! grep --quiet "$dropped" "$log/stderr" || exit 1

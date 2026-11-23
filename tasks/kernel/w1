@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/kernel/w1 --directory DIR --object OBJECT
+##
+## Compile the object file OBJECT of the Linux tree in DIR again with
+## kbuild's W=1e, its extra warnings made errors. They are the result, and
+## the task succeeds where the compiler ran:
+##
+##   tasks/kernel/w1 --directory ~/linux --object init/main.o
+##
+## Its tool's output goes to stdout and stderr in
+## build/logs/kernel-w1/OBJECT/ of DIR.
+. "$(dirname "$0")/../common/task"
+: "${object:?}"
+check=w1
+. "$(dirname "$0")/../common/kbuild"
+. "$(dirname "$0")/../common/checks"
+. "$(dirname "$0")/../common/unit"
+
+transcript
+# The compiler ran where make exited 0 or it printed a diagnostic (U7).
+status=0
+"${unit[@]}" "${make[@]}" W=1e "$object" || status=$?
+[ "$status" -eq 0 ] ||
+	grep --quiet --extended-regexp '^[^ :]+:[0-9]+:[0-9]+: (warning|error):' "$log/stderr" ||
+	exit "$status"
