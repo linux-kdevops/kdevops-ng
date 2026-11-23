@@ -571,5 +571,24 @@ the last run of each side, and every run under it: a test that passes
 and fails on the same kernel is unstable there, whatever the last run of
 the two says.
 
+:src:`turned <tasks/blktests/turned>` asks the records which tests
+those are, for the group of a machine and the tree of a series:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ tasks/blktests/turned --directory ~/linux \
+       --machine blktests-nvme-tcp-series
+   test=nvme/033
+   test=nvme/045
+   tests=2
+
+A test is listed where a run of it on the series' commit, under the
+tree's ``.config``, failed and the base's passed, or passed and the
+base's failed. One that turned on a transport the machine does not run
+is left out. The ``series`` workflow runs each of them again on both
+kernels, ten times unless ``confirm`` says otherwise.
+
 .. _blktests: https://github.com/linux-blktests/blktests
 .. _blktests' own page: https://github.com/linux-blktests/blktests/blob/master/Documentation/running-tests.md

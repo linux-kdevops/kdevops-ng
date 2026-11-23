@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/blktests/turned --directory DIR --machine NAME
+##
+## Ask the records, with krecord blktests, which tests of the group of
+## the machine NAME the series of the Linux tree in DIR turned against
+## its base: failed where the base passed, or passed where it failed.
+## Print test=TEST for each, once, and tests=N, their number. A test
+## that turned on a transport NAME does not run is not listed:
+##
+##   tasks/blktests/turned --directory ~/linux \
+##       --machine blktests-nvme-tcp-series
+##
+## Its tool's output goes to build/logs/blktests-turned/NAME/ of DIR.
+. "$(dirname "$0")/../common/task"
+. "$(dirname "$0")/../common/kbuild"
+: "${machine:?}"
+# Two machines on one tree ask at once.
+# shellcheck disable=SC2034 # common/unit names the log after it
+object=$machine
+. "$(dirname "$0")/../common/unit"
+. "$(dirname "$0")/../common/group"
+
+transcript
+"${unit[@]}" krecord blktests --turned "$group" --config build/.config
+# krecord names each test with the directory of its record, which ends
+# in _tr_TRANSPORT for a test that ran on one.
+sed --quiet --regexp-extended 's/^(introduced|fixed)=//p' "$log/stdout" |
+	awk --assign transports="$transports" '
+		BEGIN { split(transports, list); for (i in list) mine[list[i]] }
+		{ parts = split($2, part, "_tr_") }
+		parts < 2 || part[parts] in mine { print "test=" $1 }' |
+	sort --unique | tee /dev/stderr | wc --lines | sed 's/^/tests=/'
