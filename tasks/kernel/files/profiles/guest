@@ -3,10 +3,13 @@
 # The fs fragments build the distributions' root file systems and the
 # EFI partition's vfat. The builtin fragments build in what a guest
 # uses before it can load a module (designs/guests.md, 2).
+# core/cgroup-extras.config has the pids controller: systemd reads
+# pids.max of every unit, and logs each one it cannot read.
 core/64bit.config
 core/modules.config
 core/core.config
 core/systemd.config
+core/cgroup-extras.config
 core/initrd.config
 core/acpi-poweroff.config
 arch/${ARCH}.config
