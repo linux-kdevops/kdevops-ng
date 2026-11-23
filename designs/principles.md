@@ -31,6 +31,21 @@ What only one distribution can do, such as adding a build to the Nix
 store, is a task of its own, which a workflow runs only there. No host
 takes a tool from a container or from a language's package manager.
 
+A developer who wants a tool newer than the distribution's gives its
+tree to the tasks that build it and install it for that user alone,
+under `~/.local` as [UAPI.9] sorts a user's files. That needs no root,
+and the tool is then one more on `PATH`. Its compiler and libraries come
+from the distribution too, which pins what it ships where a registry
+does not: no build lets a language's package manager or toolchain
+installer, as cargo, pip or rustup, download a crate, a wheel, a module
+or a compiler. A tool whose sources need one the distribution lacks is
+not built. For now one tool is the exception: Dagu, the engine that
+runs the workflows, which no distribution ships and whose branch has
+what its own tree has not taken. `go build` downloads the modules its
+tree names, and its compiler still comes from the distribution. QEMU's
+build is the other: `tasks/qemu/subprojects` has Meson download the Git
+subprojects the tree's wrap files pin.
+
 ## 3. systemd first
 
 Anything that runs for a while is a [systemd] unit of the developer's

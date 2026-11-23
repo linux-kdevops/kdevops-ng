@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/dagu/install --directory DIR
+##
+## Install the Dagu built in its tree in DIR for you alone, under
+## ~/.local/lib/dagu with a link in ~/.local/bin:
+##
+##   tasks/dagu/install --directory ~/dagu
+. "$(dirname "$0")/../common/task"
+: "${directory:?}"
+directory=$(realpath "$directory")
+. "$(dirname "$0")/../common/prefix"
+
+transcript
+install -D --verbose "$directory/build/dagu" "$prefix/bin/$tool"
+mkdir --parents --verbose "$(dirname "$link")"
+ln --symbolic --force --no-dereference --verbose "$prefix/bin/$tool" "$link"

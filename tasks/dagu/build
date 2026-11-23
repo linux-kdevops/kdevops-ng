@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/dagu/build --directory DIR
+##
+## Build Dagu's command in its tree in DIR, a clone you keep for the
+## build, as build/dagu there, without the pages its server serves:
+##
+##   tasks/dagu/build --directory ~/dagu
+. "$(dirname "$0")/../common/task"
+: "${directory:?}"
+directory=$(realpath "$directory")
+checkout=$directory
+. "$(dirname "$0")/../common/origin"
+
+transcript
+go build -C "$directory" -ldflags "-X main.version=$version" -o build/dagu ./cmd
