@@ -38,7 +38,7 @@ not tell apart:
    └── 7.3.0-c159a85d968d/     the kernel's release and .config
        ├── machine/            the guest's processors and memory, and blktests' commit
        ├── block-003.stdout    what check printed, and block-003.stderr
-       ├── block-003.done      check ended, pass or fail
+       ├── block-003.done      check ended, pass or fail: how the unit ran it
        ├── block-003.exclude   the tests a run that stopped got through
        └── block/003/          the group or test asked for
            └── nvme-QEMU_NVMe_Ctrl_nvme0_1/  the device, or nodev
@@ -210,7 +210,12 @@ the console's line that shows the crash.
 
 A group that ran to the end, whose ``.done`` the results hold, is filed
 as one more record, ``blktests/GROUP.json``, with ``HEX``, the machine's
-shape from :src:`shape <tasks/qemu-system/shape>`.
+shape from :src:`shape <tasks/qemu-system/shape>`. The unit writes into
+``.done`` what the guest's service manager shows of it as it ends, and
+the record has an entry for each of its two runs of ``check`` from
+that: the line that ran, when it started and stopped, and ``check``'s
+own exit status, 1 where a test failed. Nothing in it is worked out
+from the tests but how many were filed.
 
 Of a series' run, filed after its base's, it also prints the lines
 :cmd:`krecord` prints for each test whose verdict differs from the

@@ -39,4 +39,5 @@ jq --raw-output --arg device "$device" --from-file "$files/metrics.jq" \
 	--started "$started" --seconds "$seconds" \
 	--machine "$results/machine" --install "$results/machine" \
 	--qemu "$qemu" --metrics "$log/metrics" --job "$files/jobs/$job.fio" \
+	--line "$results/$job/unit" \
 	--output-file "$results/$job/stderr" "${config[@]}" "${producer[@]}"

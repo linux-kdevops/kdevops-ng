@@ -30,4 +30,7 @@ ExecStart=/usr/lib/blktests/check --config=/var/lib/blktests/config \
 	--config=/var/lib/blktests/fallback --output=/run/blktests/%I %I
 ExecStart=/usr/lib/blktests/check --config=/var/lib/blktests/config \
 	--output=/run/blktests/%I %I
-ExecStart=touch /run/blktests/%i.done
+# What the manager shows of the two runs above, each with its line, its
+# stamps and check's exit status, for the record of the group's run.
+ExecStart=sh -c 'systemctl show --timestamp=unix --property=ExecStart %n \
+	>/run/blktests/%i.done'

@@ -71,6 +71,7 @@ sha256 of its ``.config``:
        └── atomic-merge/       the job
            ├── fio.json        what fio printed
            ├── exit            fio's exit status
+           ├── unit            the line the unit ran, as the guest shows it
            └── stderr
 
 :src:`tasks/fio/files/config` is in the form systemd's
