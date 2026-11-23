@@ -13,7 +13,7 @@ them.
 ```text
 build/logs/<subsystem>-<task>/stdout
 build/logs/<subsystem>-<task>/stderr
-build/logs/<subsystem>-<task>/<object>/stdout    a task that checks one object
+build/logs/<subsystem>-<task>/<object>/stdout    of one object or file
 ```
 
 - They are in `build/` of the tree a task is given, which is the one
@@ -23,8 +23,8 @@ build/logs/<subsystem>-<task>/<object>/stdout    a task that checks one object
   first, so nothing grows and nothing needs removing, and the record
   says which commit a run was on. `build/logs/` sits beside kbuild's own
   directories, so no task could tell which others to delete.
-- A task that checks one object has a directory for each, so two checks
-  of one tree do not share a file.
+- A task that checks one object or file has a directory for each, so
+  two checks of one tree do not share a file.
 - A file a later task reads, as a series' cover mail, goes in the
   directory of the task that wrote it.
 

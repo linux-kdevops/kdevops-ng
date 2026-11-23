@@ -242,7 +242,7 @@ inputs and values, then the commands.
   reaches every run of the task. Whether two runs may work on one
   directory at a time is the workflow's to say. A run starts with its two
   files empty, so the directory holds the last run of a task, and of a
-  task that checks one object, the last run on each.
+  task that checks one object or file, the last run on each.
 - U3. The unit gets none of the caller's environment. `tasks/common/unit`
   names `PATH` and each of the tool's variables that is set with
   `--setenv`, which puts them in the log (I2). Nothing of kdevops-ng's

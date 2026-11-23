@@ -67,7 +67,7 @@ the :term:`tree <Tree>`, in a directory named for the task:
    │   ├── stdout                what make printed
    │   └── stderr                its warnings and errors
    ├── kernel-sparse/
-   │   └── init/main.o/          a task that checks one object
+   │   └── init/main.o/          a task that checks one object or file
    │       ├── stdout
    │       └── stderr
    └── kernel-checkpatch/

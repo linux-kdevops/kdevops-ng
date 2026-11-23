@@ -15,8 +15,8 @@ patterns=$(awk -v entry="$entry" '
 	on && $1 == "F:" { print $2 }' "$directory/MAINTAINERS")
 files=
 for pattern in $patterns; do
-	for file in $(cd "$directory" && compgen -G "$pattern"); do
-		files+="${files:+ OR }dfn:${file%/}"
+	for match in $(cd "$directory" && compgen -G "$pattern"); do
+		files+="${files:+ OR }dfn:${match%/}"
 	done
 done
 : "${files:?}"

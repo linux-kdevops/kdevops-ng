@@ -5,7 +5,7 @@
 : "${directory:?} ${settings[*]:?}"
 task=$(basename "$(dirname "$0")")-$(basename "$0")
 name=$task-$$.service
-log=build/logs/$task${object:+/$object}
+log=build/logs/$task${object:+/$object}${file:+/$file}
 unit=(systemd-run --user --unit="$name" --wait --collect
 	--working-directory="$directory"
 	--property=PrivateUsers=yes --property=ProtectHome=read-only
