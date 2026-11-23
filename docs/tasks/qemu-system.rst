@@ -84,7 +84,9 @@ have qemu-system-generator make the units again.
 :src:`qemu <tasks/qemu-system/qemu>` has a machine run the QEMU a tree
 of yours built, ``tasks/qemu-system/qemu --machine NAME --directory
 ~/qemu``: it writes a file of the machine's own that names the binary
-in the tree's ``build/``.
+in the tree's ``build/``. :src:`binary <tasks/qemu-system/binary>`
+prints ``binary=FILE``, the QEMU program a machine that is made runs
+from its next start, that one or the host's.
 
 :src:`shape <tasks/qemu-system/shape>` prints ``shape=HEX``, the SHA-256
 of the files that make a machine of a family. The family lists them, in

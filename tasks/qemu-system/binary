@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/qemu-system/binary --machine NAME
+##
+## Print binary=FILE, the QEMU program the unit of the machine NAME
+## runs from its next start: the host's, or the one
+## tasks/qemu-system/qemu named. The machine is made, and need not run:
+##
+##   tasks/qemu-system/binary --machine blktests-nvme-tcp-base
+. "$(dirname "$0")/../common/task"
+: "${machine:?}"
+config=${XDG_CONFIG_HOME:-$HOME/.config}/qemu/systemd/$machine.qemu
+
+transcript
+# The unit's template names a program for a machine that no file makes.
+if [ ! -e "$config" ]; then
+	echo "$0: $config does not exist: the machine is not made" >&2
+	exit 1
+fi
+shown=$(systemctl --user show --property=ExecStart --value "qemu-system@$machine.service")
+sed --quiet 's/^{ path=\([^ ]*\) ; .*/binary=\1/p' <<<"$shown" | grep .
