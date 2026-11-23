@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/kernel/rustdoc --directory DIR
+##
+## Build the documentation of the Rust code of the Linux tree in DIR, with
+## make's rustdoc:
+##
+##   tasks/kernel/rustdoc --directory ~/linux
+##
+## Its tool's output goes to stdout and stderr in
+## build/logs/kernel-rustdoc/ of DIR.
+. "$(dirname "$0")/../common/task"
+check=rustdoc
+. "$(dirname "$0")/../common/kbuild"
+. "$(dirname "$0")/../common/checks"
+. "$(dirname "$0")/../common/unit"
+
+transcript
+"${unit[@]}" "${make[@]}" rustdoc

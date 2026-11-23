@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/kernel/rustfmtcheck --directory DIR
+##
+## Check the formatting of the Rust code of the Linux tree in DIR, with
+## make's rustfmtcheck. What rustfmt would change is the result, and the
+## task succeeds where rustfmt ran:
+##
+##   tasks/kernel/rustfmtcheck --directory ~/linux
+##
+## Its tool's output goes to stdout and stderr in
+## build/logs/kernel-rustfmtcheck/ of DIR.
+. "$(dirname "$0")/../common/task"
+check=rustfmtcheck
+. "$(dirname "$0")/../common/kbuild"
+. "$(dirname "$0")/../common/checks"
+# rustfmt prints what it would change on its standard output.
+outputs=(stdout stderr)
+. "$(dirname "$0")/../common/unit"
+
+transcript
+# rustfmt ran where make exited 0 or it printed a difference (U7).
+status=0
+"${unit[@]}" "${make[@]}" rustfmtcheck || status=$?
+[ "$status" -eq 0 ] || grep --quiet '^Diff in ' "$log/stdout" || exit "$status"

@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/kernel/rustavailable --directory DIR
+##
+## Check that the host has the Rust toolchain the Linux tree in DIR asks
+## for, with make's rustavailable. What it lacks is the result, and the
+## task succeeds where the check ran:
+##
+##   tasks/kernel/rustavailable --directory ~/linux
+##
+## Its tool's output goes to stdout and stderr in
+## build/logs/kernel-rustavailable/ of DIR.
+. "$(dirname "$0")/../common/task"
+check=rustavailable
+. "$(dirname "$0")/../common/kbuild"
+. "$(dirname "$0")/../common/checks"
+# rust_is_available.sh says that Rust is available on its standard
+# output.
+outputs=(stdout stderr)
+. "$(dirname "$0")/../common/unit"
+
+transcript
+# rust_is_available.sh ran where make exited 0 or it printed what the
+# host lacks, each line after three stars (U7).
+status=0
+"${unit[@]}" "${make[@]}" rustavailable || status=$?
+[ "$status" -eq 0 ] || grep --quiet '^\*\*\* ' "$log/stderr" || exit "$status"

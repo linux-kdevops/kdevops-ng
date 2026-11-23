@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/kernel/clippy --directory DIR
+##
+## Build the Linux tree in DIR with Clippy as the linter of its Rust code,
+## as kbuild's CLIPPY=1. Its lints warn, and the build goes on:
+##
+##   tasks/kernel/clippy --directory ~/linux
+##
+## Its tool's output goes to stdout and stderr in
+## build/logs/kernel-clippy/ of DIR.
+. "$(dirname "$0")/../common/task"
+check=clippy
+. "$(dirname "$0")/../common/kbuild"
+. "$(dirname "$0")/../common/checks"
+. "$(dirname "$0")/../common/unit"
+
+transcript
+"${unit[@]}" "${make[@]}" CLIPPY=1
