@@ -5,7 +5,8 @@
 : "${directory:?}"
 directory=$(realpath "$directory")
 build=$directory/build
-variables=(ARCH LLVM)
+# RUST_LIB_SRC is where a Nix shell keeps the Rust library's sources.
+variables=(ARCH LLVM RUST_LIB_SRC)
 # What Documentation/kbuild/reproducible-builds.rst asks of a build.
 make=(make O=build --jobs="$(nproc)"
 	KBUILD_BUILD_TIMESTAMP="$(git -C "$directory" log --max-count=1 --format=%cI)"

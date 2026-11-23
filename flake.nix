@@ -67,6 +67,12 @@
             # depmod, for modules_install.
             pkgs.kmod
             pkgs.perl
+            # What a kernel with Rust and its checks take.
+            pkgs.cargo
+            pkgs.rustc
+            pkgs.rust-bindgen
+            pkgs.rustfmt
+            pkgs.clippy
             # What make runs under LLVM=1.
             (clang pkgs)
             pkgs.lld
@@ -83,6 +89,8 @@
           ];
           # The kernel sets the flags it is built with itself.
           hardeningDisable = [ "all" ];
+          # kbuild reads the Rust standard library's sources from here.
+          RUST_LIB_SRC = "${pkgs.rustPlatform.rustLibSrc}";
         };
       });
 
