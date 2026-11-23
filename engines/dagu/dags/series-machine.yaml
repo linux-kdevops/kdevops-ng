@@ -2,9 +2,9 @@
 description: >-
   Make the two machines of one name for a series, one for the series'
   kernel and one for its base's, run the name's group of blktests in
-  both at once, the base's unless the records hold its run, then run
-  each test whose verdict the series turned again on both
-  (docs/engines/dagu.rst).
+  both at once, the base's unless the records hold its run, run each
+  test whose verdict the series turned again on both, and remove the
+  two machines (docs/engines/dagu.rst).
 working_dir: ../../..
 type: graph
 params:
@@ -167,3 +167,13 @@ steps:
     continue_on:
       skipped: true
     depends: [blktests_turned]
+
+  # All a guest left is in the records by now. A run that failed keeps
+  # its machines, for the run again that resumes them.
+  - id: remove_series
+    run: tasks/qemu-system/remove --machine "${machine}-series"
+    depends: [series_pass]
+
+  - id: remove_base
+    run: tasks/qemu-system/remove --machine "${machine}-base"
+    depends: [series_pass]

@@ -2,7 +2,8 @@
 description: >-
   Fetch a Linux tree's remotes, apply a series posted to a list in a
   worktree of it, build it and its base, check both, run the group of
-  each machine on both kernels at once (docs/engines/dagu.rst).
+  each machine on both kernels at once, and remove the machines
+  (docs/engines/dagu.rst).
 working_dir: ../../..
 type: chain
 params:

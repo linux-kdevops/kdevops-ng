@@ -201,6 +201,11 @@ series turned (:doc:`/tasks/blktests`), and runs them all again on both
 kernels, ``confirm`` times, 10 unless you say otherwise. Each pass
 files and commits its records, and ``confirm=0`` runs none.
 
+Then it removes the two machines, with their disks and what the guests
+left in their shares, which the records hold by then. A run that
+failed keeps them: the same line again resumes the group in them, and
+they are there to look at.
+
 A run again
 ===========
 
