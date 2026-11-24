@@ -64,7 +64,14 @@ reset.
 - The machine's file names no kernel. The firmware, SeaBIOS, starts
   the image's GRUB, and the distribution's kernel boots first and
   stays in the menu, the way back from a kernel that does not boot.
-  UEFI is not done.
+  With the drop-in `20-uefi.conf` the firmware is OVMF, and the kernel
+  needs the `uefi` profile: without the EFI stub and x86's handover
+  protocol Fedora's GRUB loads no kernel, and Debian's and Ubuntu's
+  boot it the BIOS way, with no `/sys/firmware/efi`.
+- Fedora's installkernel does not make a release with `rt`, `auto`,
+  `uki` or `64k` in its name the default, and `dirty` has `rt`: a
+  build of a tree with changes not committed installs and the old
+  kernel boots. A worktree's build is never dirty.
 - The install runs in the guest, as root (principle 1), from the tree
   at its path in the home share: `kernel-install@.service`, which a
   task on the host starts with `systemctl --host`, as a suite's unit
@@ -533,8 +540,8 @@ logs.
   the machine shares with others, the family's lines and the disk it
   is an overlay of: removing one machine must not break the next.
   Each has a task of its own, `remove-family` and
-  `tasks/libguestfs/remove`, and `engines/dagu/dags/blktests-remove.yaml` runs
-  all three for the suite, the machines first.
+  `tasks/libguestfs/remove`, and `engines/dagu/dags/family-remove.yaml`
+  runs all three for a family, the machines first.
 - A long group splits by what its config sets, the transports of nvme.
   The config reads the transport from the machine's name, so every
   machine has the same file and the same disk, any of them can run any

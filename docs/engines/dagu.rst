@@ -127,8 +127,9 @@ defaults, and Dagu refuses a name it does not declare:
        <engines/dagu/dags/blktests-requirements.yaml>`
      - Prints what a machine lacks for each group, without running a
        test.
-   * - :src:`blktests-remove <engines/dagu/dags/blktests-remove.yaml>`
-     - Removes the machines of the family, and a distribution's disk.
+   * - :src:`family-remove <engines/dagu/dags/family-remove.yaml>`
+     - Removes the machines of a family, the lines they share, and a
+       distribution's disk.
    * - :src:`disk-machine <engines/dagu/dags/disk-machine.yaml>`
      - Makes a machine of the disk family, which boots its
        distribution's kernel from its disk as a bare-metal host does.
@@ -341,7 +342,30 @@ worktree ``kernel`` built:
    $ ssh disk-fedora uname --kernel-release
 
 Build the tree with the distribution's profile beside ``guest`` where
-it has one: Fedora's auditd fails on a kernel without ``fedora``.
+it has one: Fedora's auditd fails on a kernel without ``fedora``. For
+UEFI in place of SeaBIOS, give ``disk-machine`` the drop-in and build
+with the ``uefi`` profile:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ dagu --config engines/dagu/config.yaml start disk-machine -- \
+       machine=disk-fedora distribution=fedora-45 \
+       drop_in=tasks/qemu-system/files/drop-ins/20-uefi.conf
+   $ dagu --config engines/dagu/config.yaml start kernel -- \
+       directory=~/linux profile=guest+uefi+fedora
+
+``prep-kernel`` installs the branch's build in each machine of the disk
+family among its ``machines``, with ``kernel-install``.
+``family-remove`` takes the machines of a family away again:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ dagu --config engines/dagu/config.yaml start family-remove -- \
+       family=disk
 
 A run again
 ===========

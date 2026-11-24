@@ -491,8 +491,8 @@ and the records stay:
    :caption: host
    :class: cmd-host
 
-   $ dagu --config engines/dagu/config.yaml start blktests-remove -- \
-       distribution=debian-14
+   $ dagu --config engines/dagu/config.yaml start family-remove -- \
+       family=blktests distribution=debian-14
 
 The third runs groups in a machine and files their records. It
 starts the machine, waits for the guest to boot, runs each group or

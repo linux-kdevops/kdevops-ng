@@ -24,6 +24,10 @@ params:
         type: string
         default: 10G
         description: The size of the disk, as qemu-img takes it.
+      drop_in:
+        type: string
+        default: /dev/null
+        description: A file of settings of yours for the machine, /dev/null for none.
       ssh_inject:
         type: string
         default: ~/.ssh/guests.pub
@@ -40,6 +44,15 @@ steps:
 
   - id: qemu_system_machine_disk
     run: tasks/qemu-system/machine-disk --machine "${machine}"
+
+  - id: qemu_system_drop_in
+    run: tasks/qemu-system/drop-in --machine "${machine}" --file ${drop_in}
+    preconditions:
+      - condition: "${drop_in}"
+        expected: "re:^(/dev/null)?$"
+        negate: true
+    continue_on:
+      skipped: true
 
   - id: libguestfs_overlay
     run: >-

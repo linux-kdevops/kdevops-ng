@@ -22,11 +22,14 @@ params:
         type: array
         items: {type: string}
         default: []
-        description: The machines that boot this build from their next start.
+        description: >-
+          The machines that boot this build: one of the disk family has
+          it installed and starts again, any other boots it from its
+          next start.
       distribution:
         type: string
         default: debian-14
-        description: The distribution of the machines' disks.
+        description: The distribution of the disks of the machines QEMU loads a kernel for.
 
 steps:
   - id: b4_prep
@@ -62,6 +65,8 @@ steps:
       tasks/kernel/compile_commands-from --directory ${directory}
       --tree ~/.local/state/b4/${steps.b4_prep.outputs.change_id}/series
 
+  # A machine of the disk family installs the build, and any other
+  # names it for QEMU to load.
   - id: each_machine
     foreach:
       items: ${machines}
@@ -73,3 +78,21 @@ steps:
             tasks/qemu-system/machine --machine "${foreach.machine}"
             --directory ~/.local/state/b4/${steps.b4_prep.outputs.change_id}/series
             --distribution "${distribution}"
+          preconditions:
+            - condition: "${foreach.machine}"
+              expected: "re:^disk-"
+              negate: true
+          continue_on:
+            skipped: true
+        - id: kernel_install
+          action: dag.run
+          with:
+            dag: kernel-install
+            params:
+              machine: ${foreach.machine}
+              directory: ~/.local/state/b4/${steps.b4_prep.outputs.change_id}/series
+          preconditions:
+            - condition: "${foreach.machine}"
+              expected: "re:^disk-"
+          continue_on:
+            skipped: true

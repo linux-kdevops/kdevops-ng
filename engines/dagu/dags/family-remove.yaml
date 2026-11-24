@@ -1,26 +1,33 @@
 # SPDX-License-Identifier: copyleft-next-0.3.1
 description: >-
-  Remove what the workflows of blktests made on this host: every machine
-  of the family, the lines they share, and the disk of a distribution
-  where one is named. The images and the records stay
+  Remove what the workflows of a family made on this host: every
+  machine of the family, the lines they share, and the disk of a
+  distribution where one is named. The images and the records stay
   (docs/engines/dagu.rst).
 working_dir: ../../..
 type: chain
 params:
   schema:
     type: object
+    required: [family]
     additionalProperties: false
     properties:
+      family:
+        type: string
+        pattern: "^[a-z]+$"
+        description: "The first word of the machines' names, as blktests or disk."
       distribution:
         type: string
         default: ""
-        description: The distribution whose disk goes too, or none.
+        description: >-
+          The distribution whose disk goes too, where the family's
+          machines are overlays of one, or none.
 
 steps:
   - id: qemu_system_machines
     run: >-
       engines/dagu/facts 'machine[machines]' -- tasks/qemu-system/machines
-      --family blktests
+      --family "${family}"
     outputs:
       - {name: machines, type: json}
 
@@ -34,11 +41,11 @@ steps:
           run: tasks/qemu-system/remove --machine "${foreach.machine}"
 
   - id: qemu_system_remove_family
-    run: tasks/qemu-system/remove-family --family blktests
+    run: tasks/qemu-system/remove-family --family "${family}"
 
   # A workflow cut off before the second layer leaves the first alone.
   - id: libguestfs_remove
-    run: tasks/libguestfs/remove --directory ~/.local/state/machines/blktests-${distribution}
+    run: tasks/libguestfs/remove --directory ~/.local/state/machines/${family}-${distribution}
     preconditions:
       - condition: "${distribution}"
         expected: "re:."
@@ -47,7 +54,7 @@ steps:
       skipped: true
 
   - id: libguestfs_remove_packages
-    run: tasks/libguestfs/remove --directory ~/.local/state/machines/blktests-${distribution}-packages
+    run: tasks/libguestfs/remove --directory ~/.local/state/machines/${family}-${distribution}-packages
     preconditions:
       - condition: "${distribution}"
         expected: "re:."
