@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/kernel/compile_commands --directory DIR
+##
+## Write build/compile_commands.json of the Linux tree in DIR, the
+## compiler's command for each file the build compiled, which clangd and
+## other tools of an editor read. make builds first what is missing:
+##
+##   tasks/kernel/compile_commands --directory ~/linux
+##
+## Its tool's output goes to stdout and stderr in
+## build/logs/kernel-compile_commands/ of DIR.
+. "$(dirname "$0")/../common/task"
+. "$(dirname "$0")/../common/kbuild"
+. "$(dirname "$0")/../common/unit"
+
+transcript
+"${unit[@]}" "${make[@]}" compile_commands.json

@@ -33,6 +33,21 @@ installed in ``build/mod-install.new/`` and take the place of
 ``build/mod-install/`` in one step, so a guest that runs sees the old
 release or the new and never a half. The old one stays as
 ``build/mod-install.old/`` until the next run.
+:src:`compile_commands <tasks/kernel/compile_commands>` writes
+``build/compile_commands.json``, the compiler's command for each file
+the build compiled, with make's target of that name. `clangd`_ and the
+editors on it look for the file in ``build/`` of the tree a source file
+is in. Its paths are those of the tree that was built, so run it on the
+tree you edit, after a build there:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ dagu --config engines/dagu/config.yaml start kernel -- \
+       directory=~/linux profile=guest+block-layer
+   $ tasks/kernel/compile_commands --directory ~/linux
+
 :src:`mrproper <tasks/kernel/mrproper>`
 removes what `kbuild`_ made in ``build/``, the ``.config`` with it.
 :src:`series <tasks/kernel/series>` names the commits of a range as the
@@ -540,6 +555,7 @@ variables from :src:`tasks/common/kbuild`.
 .. _quick-start.rst: https://docs.kernel.org/rust/quick-start.html
 .. _Sphinx: https://www.sphinx-doc.org
 .. _submit-checklist.rst: https://docs.kernel.org/process/submit-checklist.html
+.. _clangd: https://clangd.llvm.org/installation#project-setup
 .. _fstests: https://git.kernel.org/pub/scm/fs/xfs/xfstests-dev.git
 .. _GCC: https://gcc.gnu.org
 .. _kbuild: https://docs.kernel.org/kbuild/index.html
