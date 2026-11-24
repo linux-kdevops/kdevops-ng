@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# Guest: fstests on NFS
+# With the fstests profile and the NFS server's. core/ikconfig.config
+# builds /proc/config.gz, which names the build in a record, and the
+# server exports XFS file systems: fs/xfs.config.
+core/ikconfig.config
+fs/xfs.config
