@@ -122,6 +122,15 @@ defaults, and Dagu refuses a name it does not declare:
        test.
    * - :src:`blktests-remove <engines/dagu/dags/blktests-remove.yaml>`
      - Removes the machines of the family, and a distribution's disk.
+   * - :src:`fstests-disk <engines/dagu/dags/fstests-disk.yaml>`,
+       :src:`fstests-machine <engines/dagu/dags/fstests-machine.yaml>`,
+       :src:`fstests <engines/dagu/dags/fstests.yaml>`
+     - The same three for fstests: its disk, a machine of a section,
+       and a run of groups or tests that is filed (:doc:`/tasks/fstests`).
+   * - :src:`fstests-requirements
+       <engines/dagu/dags/fstests-requirements.yaml>`
+     - Prints what a machine lacks for each test of a group of fstests,
+       without running a test.
    * - :src:`pynfs-disk <engines/dagu/dags/pynfs-disk.yaml>`
      - Makes the disk the pynfs machines are overlays of, from a
        distribution's image and your pynfs tree (:doc:`/tasks/pynfs`).
@@ -196,6 +205,8 @@ the disk, and for each name of ``machines`` makes ``NAME-series`` and
 ``pynfs_machines`` names machines of the pynfs family the same way, as
 ``pynfs-v41``, whose disk is made from ``pynfs_copy_in``
 (:doc:`/tasks/pynfs`).
+``fstests_machines`` and ``fstests_copy_in`` do the same for fstests,
+as ``fstests-nfs-v42`` (:doc:`/tasks/fstests`).
 The base's group does not run where the records hold its run already,
 on the same commit and ``.config``, with the same blktests, QEMU and
 machine (:doc:`/tasks/blktests`): many series have one base. As

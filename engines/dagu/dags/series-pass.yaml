@@ -16,7 +16,7 @@ params:
         description: "The machines' name without the kernel: blktests-GROUP-..."
       family:
         type: string
-        enum: [blktests, pynfs]
+        enum: [blktests, fstests, pynfs]
         default: blktests
         description: The family the machines are of, whose tasks run.
       series:

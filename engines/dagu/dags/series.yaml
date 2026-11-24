@@ -33,6 +33,15 @@ params:
         type: string
         default: ~/blktests
         description: Your blktests tree.
+      fstests_machines:
+        type: array
+        items: {type: string}
+        default: []
+        description: "Each machine of the fstests family, without the kernel, as fstests-nfs-v42."
+      fstests_copy_in:
+        type: string
+        default: ~/fstests
+        description: Your fstests tree.
       pynfs_machines:
         type: array
         items: {type: string}
@@ -225,6 +234,48 @@ steps:
               base: ~/.local/state/b4/${message_id}/base
               shape: ${steps.qemu_system_shape_pynfs.outputs.shape}
               copy_in: ${pynfs_copy_in}
+              distribution: ${distribution}
+              qemu: ${qemu}
+              drop_in: ${drop_in}
+              retries: ${retries}
+              confirm: ${confirm}
+
+  - id: fstests_disk
+    action: dag.run
+    with:
+      dag: fstests-disk
+      params:
+        copy_in: ${fstests_copy_in}
+        distribution: ${distribution}
+    preconditions:
+      - condition: "${fstests_machines}"
+        expected: "re:\\[[^\\]]"
+    continue_on:
+      skipped: true
+
+  - id: qemu_system_shape_fstests
+    run: >-
+      engines/dagu/facts shape -- tasks/qemu-system/shape --family fstests
+      --drop-in ${drop_in}
+    outputs:
+      - name: shape
+
+  - id: each_fstests_machine
+    foreach:
+      items: ${fstests_machines}
+      as: machine
+      steps:
+        - id: series_machine
+          action: dag.run
+          with:
+            dag: series-machine
+            params:
+              machine: ${foreach.machine}
+              family: fstests
+              series: ~/.local/state/b4/${message_id}/series
+              base: ~/.local/state/b4/${message_id}/base
+              shape: ${steps.qemu_system_shape_fstests.outputs.shape}
+              copy_in: ${fstests_copy_in}
               distribution: ${distribution}
               qemu: ${qemu}
               drop_in: ${drop_in}

@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+description: >-
+  Run groups or tests of fstests in a machine, in the section its name
+  says, and file their records (docs/engines/dagu.rst).
+working_dir: ../../..
+type: chain
+params:
+  schema:
+    type: object
+    required: [machine, directory, shape]
+    additionalProperties: false
+    properties:
+      machine:
+        type: string
+        description: The machine, which fstests-machine made.
+      directory:
+        type: string
+        description: The Linux tree whose kernel the machine boots.
+      shape:
+        type: string
+        description: The machine's shape, as tasks/qemu-system/shape prints it.
+      group:
+        type: array
+        items: {type: string}
+        default: [auto]
+        description: "Each group or test to run, as auto or generic/001."
+
+# What a run cut short left is filed before the run ends.
+handler_on:
+  failure:
+    run: >-
+      tasks/fstests/record --directory ${directory} --machine "${machine}"
+      --shape "${shape}"
+
+steps:
+  - id: qemu_system_start
+    run: tasks/qemu-system/start --machine "${machine}"
+
+  # A guest takes no connection until its sshd listens: two minutes of
+  # tries cover a boot.
+  - id: qemu_system_is_active
+    run: tasks/qemu-system/is-active --machine "${machine}"
+    retry_policy:
+      limit: 60
+      interval_sec: 2
+
+  # start succeeds where check ran to its end, whatever its tests found.
+  - id: each_word
+    foreach:
+      items: ${group}
+      as: word
+      max_concurrent: 1
+      steps:
+        - id: fstests_start
+          run: tasks/fstests/start --machine "${machine}" --group "${foreach.word}"
+        - id: fstests_record
+          depends: [fstests_start]
+          run: >-
+            tasks/fstests/record --directory ${directory}
+            --machine "${machine}" --shape "${shape}"

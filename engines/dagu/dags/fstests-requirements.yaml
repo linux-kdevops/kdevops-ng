@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+description: >-
+  Print what a machine lacks for each test of a group of fstests,
+  without running a test: each stops after what it requires of the
+  system (docs/engines/dagu.rst).
+working_dir: ../../..
+type: chain
+params:
+  schema:
+    type: object
+    required: [machine]
+    additionalProperties: false
+    properties:
+      machine:
+        type: string
+        description: The machine, which fstests-machine made.
+      group:
+        type: string
+        default: auto
+        description: The group of fstests whose tests are asked.
+
+steps:
+  - id: qemu_system_start
+    run: tasks/qemu-system/start --machine "${machine}"
+
+  # A guest takes no connection until its sshd listens: two minutes of
+  # tries cover a boot.
+  - id: qemu_system_is_active
+    run: tasks/qemu-system/is-active --machine "${machine}"
+    retry_policy:
+      limit: 60
+      interval_sec: 2
+
+  - id: fstests_requirements
+    run: tasks/fstests/requirements --machine "${machine}" --group "${group}"
