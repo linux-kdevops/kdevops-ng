@@ -14,6 +14,10 @@ params:
       check: {type: string, description: The check's task under tasks/kernel.}
       option: {type: string, description: The option the check takes its file with.}
       file: {type: string, description: "The object, the file or the directory."}
+      LLVM:
+        type: string
+        default: ""
+        description: "1 builds and checks with LLVM, as kbuild reads it."
 
 steps:
   - id: kernel_found

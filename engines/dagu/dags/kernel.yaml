@@ -18,6 +18,10 @@ params:
         type: string
         default: guest
         description: The kernel profiles, joined by +.
+      LLVM:
+        type: string
+        default: ""
+        description: "1 builds and checks with LLVM, as kbuild reads it."
 
 steps:
   - id: kernel_merge_config

@@ -15,6 +15,10 @@ params:
       option: {type: string, description: The option the check takes its commits with.}
       range: {type: string, description: "The commits, as BASE.."}
       value: {type: string, description: "What the option takes: the range, or its base."}
+      LLVM:
+        type: string
+        default: ""
+        description: "1 builds and checks with LLVM, as kbuild reads it."
 
 steps:
   - id: kernel_found_range

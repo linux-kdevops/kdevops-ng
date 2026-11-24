@@ -12,6 +12,10 @@ params:
     properties:
       directory: {type: string, description: The Linux tree.}
       check: {type: string, description: The check's task under tasks/kernel.}
+      LLVM:
+        type: string
+        default: ""
+        description: "1 builds and checks with LLVM, as kbuild reads it."
 
 steps:
   - id: kernel_found_tree
