@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+description: >-
+  Build a QEMU tree for a machine to run: the subprojects its wrap files
+  pin, the configuration for its targets, and the build
+  (docs/engines/dagu.rst).
+working_dir: ../../..
+type: chain
+params:
+  schema:
+    type: object
+    required: [directory]
+    additionalProperties: false
+    properties:
+      directory:
+        type: string
+        description: The QEMU tree, which the tasks build in its build/.
+      target_list:
+        type: string
+        default: x86_64-softmmu
+        description: The targets to build, joined by commas.
+
+steps:
+  - id: qemu_subprojects
+    run: tasks/qemu/subprojects --directory ${directory}
+
+  - id: qemu_configure
+    run: >-
+      tasks/qemu/configure --directory ${directory}
+      --target-list "${target_list}"
+
+  - id: qemu_build
+    run: tasks/qemu/build --directory ${directory}

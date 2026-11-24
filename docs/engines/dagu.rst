@@ -105,6 +105,9 @@ defaults, and Dagu refuses a name it does not declare:
    * - :src:`kernel <engines/dagu/dags/kernel.yaml>`
      - Configures a tree for its profiles, builds the kernel and its
        modules, and makes the initrd that boots them.
+   * - :src:`qemu <engines/dagu/dags/qemu.yaml>`
+     - Downloads a QEMU tree's subprojects, configures it for its
+       targets and builds it, for a machine to run (:doc:`/tasks/qemu`).
    * - :src:`kernel-check <engines/dagu/dags/kernel-check.yaml>`
      - Runs each check of :doc:`/tasks/kernel` that has something to
        look at in a series.
