@@ -477,6 +477,10 @@ those kept here:
    :caption: 20-nvme-mam.conf
    :start-at: [QEMU]
 
+``30-nvme-mam-multipath.conf`` adds such a namespace that the two
+controllers of one subsystem share, so the guest has a multipath head
+over two paths.
+
 :src:`remove <tasks/qemu-system/remove>` takes a machine away again,
 with its disk and what its guest left. A workflow takes away all that
 these made: every machine of the family, the family's lines, and with
