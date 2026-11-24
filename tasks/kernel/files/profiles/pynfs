@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# Guest: pynfs
+# core/ikconfig.config builds /proc/config.gz, which names the build in
+# a record. The server exports an XFS file system on a namespace of the
+# machine's NVMe controller: storage/nvme.config and fs/xfs.config.
+core/ikconfig.config
+storage/nvme.config
+fs/xfs.config
