@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+description: >-
+  Install the kernel a Linux tree built in a machine of the disk
+  family, and start the machine again on it (docs/engines/dagu.rst).
+working_dir: ../../..
+type: chain
+params:
+  schema:
+    type: object
+    required: [machine, directory]
+    additionalProperties: false
+    properties:
+      machine:
+        type: string
+        pattern: "^disk-[a-z0-9-]+$"
+        description: The machine, which disk-machine made.
+      directory:
+        type: string
+        description: The Linux tree, built, in your home.
+
+steps:
+  - id: qemu_system_start
+    run: tasks/qemu-system/start --machine "${machine}"
+
+  # A guest takes no connection until its sshd listens: two minutes of
+  # tries cover a boot.
+  - id: qemu_system_is_active
+    run: tasks/qemu-system/is-active --machine "${machine}"
+    retry_policy:
+      limit: 60
+      interval_sec: 2
+
+  - id: qemu_system_kernel_install
+    run: >-
+      tasks/qemu-system/kernel-install --machine "${machine}"
+      --directory ${directory}
+
+  - id: qemu_system_restart
+    run: tasks/qemu-system/restart --machine "${machine}"
+
+  - id: qemu_system_is_active_again
+    run: tasks/qemu-system/is-active --machine "${machine}"
+    retry_policy:
+      limit: 60
+      interval_sec: 2

@@ -52,6 +52,37 @@ a module (`tasks/kernel/files/profiles/guest`):
 - vsock, which systemd's ssh generator has sshd listen on early in the
   boot.
 
+## 2a. A machine that stands in for bare metal installs its kernel
+
+A kernel for real hardware is installed, not loaded by QEMU: `make
+install` hands the image to the distribution's `installkernel`, which
+makes the initramfs and the bootloader's entry. What that needs of a
+`.config`, and whether a distribution boots the result, is tested on
+a machine of the `disk` family before it is on a host nobody can
+reset.
+
+- The machine's file names no kernel. The firmware, SeaBIOS, starts
+  the image's GRUB, and the distribution's kernel boots first and
+  stays in the menu, the way back from a kernel that does not boot.
+  UEFI is not done.
+- The install runs in the guest, as root (principle 1), from the tree
+  at its path in the home share: `kernel-install@.service`, which a
+  task on the host starts with `systemctl --host`, as a suite's unit
+  (section 8). `tasks/kernel/install` is the same line for a machine a
+  developer is on.
+- `modules_install` and `install` compile nothing, so the guest has
+  make and strip and no compiler. All three distributions installed a
+  build in 8 s.
+- The disk has no share of the host's modules: `modules_install` would
+  write through it into the host's build.
+- `10-machine.conf` has `nodefaults=`, and Debian's kernel resets the
+  machine after GRUB where it finds no display card, so the family
+  adds one.
+- An image's root has no room for a second kernel: Ubuntu's had 61 MiB
+  free. The disk is resized and the profile grows the root.
+- Fedora's kernel enforces SELinux, and root's home is on a share that
+  holds no label, so sshd refuses the key. The profile sets permissive.
+
 ## 3. The initrd, and why dracut makes it
 
 The kernel builds its root file system's driver as a module, so it

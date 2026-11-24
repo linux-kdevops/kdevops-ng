@@ -129,6 +129,12 @@ defaults, and Dagu refuses a name it does not declare:
        test.
    * - :src:`blktests-remove <engines/dagu/dags/blktests-remove.yaml>`
      - Removes the machines of the family, and a distribution's disk.
+   * - :src:`disk-machine <engines/dagu/dags/disk-machine.yaml>`
+     - Makes a machine of the disk family, which boots its
+       distribution's kernel from its disk as a bare-metal host does.
+   * - :src:`kernel-install <engines/dagu/dags/kernel-install.yaml>`
+     - Installs a tree's kernel in such a machine and starts it again
+       on that kernel.
    * - :src:`fstests-disk <engines/dagu/dags/fstests-disk.yaml>`,
        :src:`fstests-machine <engines/dagu/dags/fstests-machine.yaml>`,
        :src:`fstests <engines/dagu/dags/fstests.yaml>`
@@ -314,6 +320,28 @@ that build from its next start:
    $ dagu --config engines/dagu/config.yaml start prep-qemu -- \
        directory=~/qemu 'machines=["blktests-nvme-series"]'
    $ tasks/qemu-system/restart --machine blktests-nvme-series
+
+A kernel installed as on bare metal
+===================================
+
+``disk-machine`` makes a machine whose disk boots itself, and
+``kernel-install`` installs a built tree's kernel there as its
+distribution does, then starts the machine again
+(:doc:`/tasks/qemu-system`). The tree is one in your home, as the
+worktree ``kernel`` built:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ dagu --config engines/dagu/config.yaml start disk-machine -- \
+       machine=disk-fedora distribution=fedora-45
+   $ dagu --config engines/dagu/config.yaml start kernel-install -- \
+       machine=disk-fedora directory=~/linux
+   $ ssh disk-fedora uname --kernel-release
+
+Build the tree with the distribution's profile beside ``guest`` where
+it has one: Fedora's auditd fails on a kernel without ``fedora``.
 
 A run again
 ===========

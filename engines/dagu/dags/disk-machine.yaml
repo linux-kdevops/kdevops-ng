@@ -1,0 +1,70 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+description: >-
+  Make a machine of the disk family, stopped: a distribution's image
+  that boots its own kernel through its bootloader, as a bare-metal
+  host does, and installs a tree's kernel itself
+  (docs/engines/dagu.rst).
+working_dir: ../../..
+type: chain
+params:
+  schema:
+    type: object
+    required: [machine]
+    additionalProperties: false
+    properties:
+      machine:
+        type: string
+        pattern: "^disk-[a-z0-9-]+$"
+        description: "The machine's name: disk-..."
+      distribution:
+        type: string
+        default: debian-14
+        description: A name under tasks/libguestfs/files/images.
+      size:
+        type: string
+        default: 10G
+        description: The size of the disk, as qemu-img takes it.
+      ssh_inject:
+        type: string
+        default: ~/.ssh/guests.pub
+        description: The public key root takes in the guest.
+
+steps:
+  - id: libguestfs_download_image
+    run: >-
+      tasks/libguestfs/download_image --directory ~/.local/state/machines
+      --distribution "${distribution}"
+
+  - id: qemu_system_family
+    run: tasks/qemu-system/family --family disk
+
+  - id: qemu_system_machine_disk
+    run: tasks/qemu-system/machine-disk --machine "${machine}"
+
+  - id: libguestfs_overlay
+    run: >-
+      tasks/libguestfs/overlay
+      --directory ~/.local/state/qemu-system/${machine}
+      --backing-file ~/.local/state/machines/${distribution}.qcow2
+
+  - id: libguestfs_resize
+    run: >-
+      tasks/libguestfs/resize
+      --directory ~/.local/state/qemu-system/${machine} --size "${size}"
+
+  - id: libguestfs_customize
+    run: >-
+      tasks/libguestfs/customize
+      --directory ~/.local/state/qemu-system/${machine}
+      --hostname "${machine}" --ssh-inject ${ssh_inject}
+
+  - id: libguestfs_install
+    run: >-
+      tasks/libguestfs/install
+      --directory ~/.local/state/qemu-system/${machine}
+      --distribution "${distribution}" --profile disk
+
+  - id: libguestfs_disk
+    run: >-
+      tasks/libguestfs/disk
+      --directory ~/.local/state/qemu-system/${machine}
