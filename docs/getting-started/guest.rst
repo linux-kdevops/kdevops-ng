@@ -75,9 +75,13 @@ keepalives, 6 minutes. :cmd:`systemctl` ``--host`` and the tasks that
 reach a guest take their wait from them, and without them it has none.
 The host keys are not kept: a guest gets new
 ones each time its disk is made. Name your guests ``guest`` or
-``guest-...``, or for the suite they run, ``blktests-...``, or add
-their names to the ``Host`` line. Include the file
-from your own configuration:
+``guest-...``, or add their names to the ``Host`` line. A machine of a
+suite is named for its family, ``blktests-...``, ``fio-...`` or
+``pynfs-...``, and the line holds a pattern for each: a name that no
+pattern matches reaches :cmd:`ssh` as a host of the network, which it
+cannot resolve, and every task that reaches the guest then fails with
+``Could not resolve hostname``. Add a family's pattern when you first
+make a machine of it. Include the file from your own configuration:
 
 .. code-block:: diff
    :caption: ~/.ssh/config
