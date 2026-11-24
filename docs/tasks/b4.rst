@@ -57,6 +57,33 @@ itself is not kept there. A series that does not apply has these
 alone. ``--project`` names the project the worktree is of, ``linux``
 or ``qemu``, which the records lie under.
 
+A series of yours
+=================
+
+A series you prepare with ``b4 prep`` is a branch of your tree, and b4
+knows its commits. :src:`prep <tasks/b4/prep>` prints them for the
+branch the tree has checked out, with ``b4 prep --show-info``:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ tasks/b4/prep --directory ~/linux
+   branch=b4/topic
+   base_commit=BASE
+   start_commit=COVER
+   end_commit=TIP
+   change_id=20260101-topic-0123456789ab
+
+b4 refuses a tree with changes not committed, and the task fails with
+it: commit or stash them first.
+
+``start_commit`` is the commit b4 keeps the cover letter in, on the
+base and before the first patch, so ``COVER..TIP`` is the patches and
+``BASE..`` what :cmd:`krecord` ``series`` reads the letter from. The
+task starts no unit and leaves no record. The ``prep`` workflow builds,
+checks and tests such a series (:doc:`/engines/dagu`).
+
 The keyring
 ===========
 

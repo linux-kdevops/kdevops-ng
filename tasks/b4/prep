@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/b4/prep --directory DIR
+##
+## Print what b4 knows of the series its prep branch holds, the one
+## checked out in the tree in DIR, as branch=, base_commit=,
+## start_commit=, end_commit= and change_id=:
+##
+##   tasks/b4/prep --directory ~/linux
+##
+## It runs no unit and leaves no record: b4 reads the branch and writes
+## nothing.
+. "$(dirname "$0")/../common/task"
+: "${directory:?}"
+files=$(realpath "$(dirname "$0")")/files
+
+transcript
+# shellcheck disable=SC2164 # errexit ends the task where cd fails
+cd "$directory"
+b4 --no-stdin prep --show-info |
+	sed --quiet --regexp-extended --file="$files/prep.sed"
