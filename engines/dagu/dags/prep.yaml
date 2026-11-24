@@ -1,0 +1,106 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+description: >-
+  Take the series of the b4 prep branch a Linux tree has checked out,
+  build it and its base in worktrees of their own, check both, and run
+  the group of each machine on both kernels (docs/engines/dagu.rst).
+working_dir: ../../..
+type: chain
+params:
+  schema:
+    type: object
+    required: [directory]
+    additionalProperties: false
+    properties:
+      directory:
+        type: string
+        description: The Linux tree with the b4 prep branch checked out.
+      profile:
+        type: string
+        default: guest+blktests+block-layer+nvm-express-driver
+        description: The kernel profiles, joined by +.
+      machines:
+        type: array
+        items: {type: string}
+        default: []
+        description: "Each machine without the kernel it boots, as blktests-nvme."
+      copy_in:
+        type: string
+        default: ~/blktests
+        description: Your blktests tree.
+      fstests_machines:
+        type: array
+        items: {type: string}
+        default: []
+        description: "Each machine of the fstests family, without the kernel, as fstests-nfs-v42."
+      fstests_copy_in:
+        type: string
+        default: ~/fstests
+        description: Your fstests tree.
+      pynfs_machines:
+        type: array
+        items: {type: string}
+        default: []
+        description: "Each machine of the pynfs family, without the kernel, as pynfs-v41."
+      pynfs_copy_in:
+        type: string
+        default: ~/pynfs
+        description: Your pynfs tree.
+      distribution: {type: string, default: debian-14}
+      qemu: {type: string, default: ""}
+      drop_in: {type: string, default: /dev/null}
+      retries:
+        type: integer
+        default: 2
+        description: How many times a group that a guest cut short is resumed.
+      confirm:
+        type: integer
+        default: 10
+        description: >-
+          How many times each test whose verdict the series turned runs
+          again on both kernels. 0 runs none again.
+
+# The records filed are committed however the run ends.
+handler_on:
+  exit:
+    action: dag.run
+    with:
+      dag: records-commit
+      params:
+        since: ${context.attempt.started_at}
+        ran: the series of the b4 prep branch in ${directory}
+
+steps:
+  - id: b4_prep
+    run: >-
+      engines/dagu/facts branch base_commit start_commit end_commit
+      change_id -- tasks/b4/prep --directory ${directory}
+    outputs:
+      - name: branch
+      - name: base_commit
+      - name: start_commit
+      - name: end_commit
+      - name: change_id
+
+  - id: series_trees
+    action: dag.run
+    with:
+      dag: series-trees
+      params:
+        directory: ${directory}
+        id: ${steps.b4_prep.outputs.change_id}
+        base_commit: ${steps.b4_prep.outputs.base_commit}
+        start_commit: ${steps.b4_prep.outputs.start_commit}
+        commit: ${steps.b4_prep.outputs.end_commit}
+        series_range: ${steps.b4_prep.outputs.base_commit}..${steps.b4_prep.outputs.branch}
+        profile: ${profile}
+        machines: ${machines}
+        copy_in: ${copy_in}
+        fstests_machines: ${fstests_machines}
+        fstests_copy_in: ${fstests_copy_in}
+        pynfs_machines: ${pynfs_machines}
+        pynfs_copy_in: ${pynfs_copy_in}
+        distribution: ${distribution}
+        qemu: ${qemu}
+        drop_in: ${drop_in}
+        retries: ${retries}
+        confirm: ${confirm}

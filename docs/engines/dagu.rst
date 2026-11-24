@@ -145,6 +145,9 @@ defaults, and Dagu refuses a name it does not declare:
      - Applies a series posted to a list, builds it and its base, checks
        both, runs each machine's group on both kernels at once, and
        each test that turned again.
+   * - :src:`prep <engines/dagu/dags/prep.yaml>`
+     - Does the same for the series of the b4 prep branch a tree of
+       yours has checked out, which no list has yet.
    * - :src:`lore <engines/dagu/dags/lore.yaml>`
      - Fetches from lore the series that change the files of a kernel
        profile's ``MAINTAINERS`` entry, and files each as a record
@@ -156,10 +159,12 @@ defaults, and Dagu refuses a name it does not declare:
 ``kernel-check-tree`` for a check of commits, of one object or file,
 and of the whole tree. Each asks the records first, with the ``found``
 task of its kind, and runs the check only where they do not hold its
-run. ``series`` runs ``series-machine`` for each machine, which makes
-the two machines of the name and runs both at once, then
-``series-pass`` for each time the tests that turned run again, and
-``fio`` runs ``fio-sample`` for each run.
+run. ``series`` and ``prep`` each say what the series is and hand it
+to ``series-trees``, which runs ``series-kernel`` once for each
+compiler, to build and check the series and its base, and
+``series-machine`` for each machine. That one makes the two machines of
+the name and runs both at once, then ``series-pass`` for each time the
+tests that turned run again. ``fio`` runs ``fio-sample`` for each run.
 
 The checks of a series
 ======================
@@ -187,6 +192,11 @@ and the Rust checks for Rust code. ``clang-tidy`` and ``clang-analyzer``
 run under ``LLVM=1`` alone. With ``range`` it also runs ``checkpatch``
 and ``get_maintainer``, and ``check-uapi`` where a UAPI header changed.
 
+``LLVM`` is an input of ``kernel`` and ``kernel-check``, which their
+tasks get as kbuild's variable: ``LLVM=1`` after the ``--`` builds and
+checks with LLVM. Dagu gives a step the input, empty unless you set it,
+whatever the shell that started it has exported.
+
 A check that fails leaves the others to run, and what a check finds is
 in its :term:`record <Record>`: the workflow succeeded where its checks
 ran.
@@ -202,6 +212,15 @@ names as its base. It builds both with ``kernel``, checks both with
 ``kernel-check``, the base for what the series was checked for, makes
 the disk, and for each name of ``machines`` makes ``NAME-series`` and
 ``NAME-base`` and runs the name's group of blktests in both at once.
+
+Before the series' last commit it builds each earlier one, in the same
+worktree: :cmd:`git` ``bisect`` may stop at any of them, and a commit
+that does not build leaves its :term:`record <Record>` under its own
+name. It then builds and checks everything once more with LLVM, in two
+more worktrees, ``series-llvm`` and ``base-llvm``, since a build
+directory holds one compiler's objects. ``clang-tidy`` and
+``clang-analyzer`` run there alone. The machines boot the kernels GCC
+built, and what fails under LLVM stops none of them.
 ``pynfs_machines`` names machines of the pynfs family the same way, as
 ``pynfs-v41``, whose disk is made from ``pynfs_copy_in``
 (:doc:`/tasks/pynfs`).
@@ -227,6 +246,29 @@ Then it removes the two machines, with their disks and what the guests
 left in their shares, which the records hold by then. A run that
 failed keeps them: the same line again resumes the group in them, and
 they are there to look at.
+
+A series of yours
+=================
+
+``prep`` takes a series no list has yet: the `b4`_ prep branch your
+tree has checked out. Its one input is that tree, and it takes the
+others of ``series``:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ dagu --config engines/dagu/config.yaml start prep -- directory=~/linux
+
+b4 says what the series is (:doc:`/tasks/b4`): its base, its first and
+last commits, and the change-id, which names the directory of the
+worktrees under ``~/.local/state/b4``. The run then goes as that of
+``series``, on what the branch has committed, and your tree is free
+while the run lasts. b4 reads no branch of a tree with changes not
+committed, so commit or stash them before the run starts. The series is
+filed with the branch as its ref. Run again after an amend or a rebase,
+the worktrees move to the new commits, :cmd:`make` builds what changed,
+and a check of a commit the records hold already is skipped.
 
 A run again
 ===========
@@ -271,5 +313,6 @@ Dagu gives a step each input of its workflow as a variable of the
 environment too. A task clears every such variable as it starts: its
 inputs are its options, and nothing else.
 
+.. _b4: https://b4.docs.kernel.org
 .. _Dagu: https://github.com/dagucloud/dagu
 .. _Go: https://go.dev

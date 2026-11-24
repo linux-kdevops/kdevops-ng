@@ -160,6 +160,10 @@ starting anew.
   the run is matched on from the machine's unit.
 - `blktests-disk` makes both layers of the disk each time it runs, the
   packages too.
+- A run started again builds each earlier commit of the series again,
+  and then the last: the worktree moves through them, and make builds
+  what each changes.
+- Nothing removes a series' four worktrees and their builds.
 - `series` builds the base's kernel whether or not a check or a group
   will need it.
 - No workflow hands another a list a step printed. Dagu writes a

@@ -573,6 +573,31 @@ goes in and records come out, and every other input has a default
   so mbox runs first. A later revision is another Message-ID and
   another run.
 
+- A series no list has is a b4 prep branch, and the `prep` workflow
+  takes the tree that has it checked out. b4 says what the series is,
+  `tasks/b4/prep`, so nothing guesses a base (R5). Its worktrees are
+  named for the change-id, which a series has before it has a
+  Message-ID. They are not the developer's own tree: only what is
+  committed is built, a record is never of a tree half edited, and the
+  tree is free for the hours a run takes. The series is named as
+  `BASE..BRANCH`, so its record has the branch as its ref though the
+  worktree is detached.
+- What `series` and `prep` do alike is `series-trees` (W4): each only
+  says what the series is.
+- Each commit of a series is built, in the series' worktree and the
+  last one last, since `git bisect` may stop at any. A worktree for the
+  earlier commits would keep the last one's build as it was over a
+  rerun, at the price of one more tree and build for each series.
+- A series and its base are built and checked with GCC and with LLVM:
+  `clang-tidy` and `clang-analyzer` need LLVM's build, and a commit may
+  build with one compiler alone. LLVM's two builds have worktrees of
+  their own, `series-llvm` and `base-llvm`. One build directory holds
+  one compiler's objects, and two compilers in it would build both
+  kernels whole on every run (W5). The machines boot GCC's kernels.
+- `LLVM` is an input of the workflows that build or check, handed down
+  to each: Dagu gives a step an input's value over the environment's,
+  so a workflow cannot leave it to the shell that started the run.
+
 ## 9b. fio is a suite on the same disk
 
 fio is installed and run as a suite is (sections 7 to 10), and the
