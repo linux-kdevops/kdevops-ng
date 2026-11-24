@@ -357,7 +357,9 @@ the profile of what is under test, as ``guest+block-layer``.
 ``guest+blktests+block-layer``. ``fedora`` builds what Fedora's
 userspace asks beyond the others', the audit subsystem its boot starts
 a daemon for, and joins them where the guest's disk is Fedora's:
-``guest+fedora+blktests+block-layer``. The
+``guest+fedora+blktests+block-layer``. ``uefi`` builds the EFI
+support a kernel needs where UEFI firmware starts the bootloader, as in
+a machine of the disk family with OVMF (:doc:`qemu-system`). The
 fragments come from the vendored kfragments copy
 (:doc:`/contributing/vendor`).
 

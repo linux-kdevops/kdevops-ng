@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# Guest: a machine that UEFI firmware boots
+# Fedora's GRUB loads no kernel without the EFI stub and its handover
+# protocol. Debian's and Ubuntu's fall back to the BIOS way, where the
+# kernel sees no firmware.
+core/efi.config
+builtin/core/efi.config
