@@ -25,4 +25,5 @@ status=0
 "${unit[@]}" "${make[@]}" kconfig-sym-check || status=$?
 [ "$status" -eq 0 ] ||
 	grep --quiet --extended-regexp '^[A-Za-z0-9_]+( - warning: .*)?$' "$log/stdout" ||
+	grep --quiet "$absent" "$log/stderr" ||
 	exit "$status"

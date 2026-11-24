@@ -288,11 +288,16 @@ inputs and values, then the commands.
   turns a finding into an exit status, smatch's `--fatal-checks` and
   sparse's `-Wsparse-error`, stays, since the record keeps the tool's
   verdict: the task tells a finding from a compile or kbuild failure by
-  the checker's own diagnostics for the object. A tool that exits 0
-  where it did none of its work, as kbuild does of a checker it could
-  not use, would leave a pass for a check that did not happen: the task
-  gives `krecord` the line the tool prints then, as `--unless`, and no
-  record is filed.
+  the checker's own diagnostics for the object. A check that did not
+  run because the tree or the host has not what it runs is a skip, as a
+  test a suite did not run is: a result, filed with the tool's own line
+  as its reason, and no failure of the task. make says so of a target
+  an older tree lacks, and kbuild of a checker it could not use, where
+  it exits 0 and would leave a pass for a check that did not happen.
+  The task gives `krecord` the line as `--skip`, and ends well where
+  its log holds it. `tasks/common/checks` has make's line once, for
+  every check. The records never take a skip for a run they hold (R7),
+  so the check is tried again.
 - U8. A check runs make's target where the kernel's Makefile has one,
   as `make includecheck` or `make clang-tidy`, and the tree's script
   only where it has none, as `scripts/kernel-doc`. The target is how a

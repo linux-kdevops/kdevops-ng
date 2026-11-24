@@ -28,13 +28,15 @@ DROPPED = (
     "/linux/Makefile:1292: C=2 specified, but sparse is not available or not"
     " up to date\n"
 )
+# make's line for a target the tree lacks.
+ABSENT = "make[2]: *** No rule to make target '{}'.  Stop.\n"
 OBJECT = ("--object", "block/bio.o")
 # The task, its options, the tool's status, standard output and standard
 # error, and the status the task ends with.
 RUNS = (
     ("w1", OBJECT, 0, "", "", 0),
     ("w1", OBJECT, 2, "", "block/bio.c:9:5: error: no previous prototype for 'x'\n", 0),
-    ("w1", OBJECT, 2, "", "make: *** No rule to make target 'block/bio.o'.\n", 2),
+    ("w1", OBJECT, 2, "", ABSENT.format("block/bio.o"), 0),
     (
         "sparse",
         OBJECT,
@@ -45,12 +47,12 @@ RUNS = (
     ),
     # A compile error comes before kbuild's CHECK line.
     ("sparse", OBJECT, 2, "  CC      block/bio.o\n", "block/bio.c:9:5: error: x\n", 2),
-    ("sparse", OBJECT, 0, "", DROPPED, 1),
+    ("sparse", OBJECT, 0, "", DROPPED, 0),
     ("smatch", OBJECT, 2, "block/bio.c:12 bio_put() warn: x\n", "", 0),
     ("smatch", OBJECT, 2, "", "block/bio.c:9:5: error: x\n", 2),
-    ("smatch", OBJECT, 0, "", DROPPED, 1),
+    ("smatch", OBJECT, 0, "", DROPPED, 0),
     ("coccicheck", OBJECT, 0, "../block/bio.c:9:2-8: WARNING: x\n", "", 0),
-    ("coccicheck", OBJECT, 0, "", DROPPED, 1),
+    ("coccicheck", OBJECT, 0, "", DROPPED, 0),
     ("coccicheck", OBJECT, 2, "coccicheck failed\n", "", 2),
     ("kernel-doc", ("--file", "block/bio.c"), 3, "", "Warning: block/bio.c:9 x\n", 0),
     ("kernel-doc", ("--file", "block/bio.c"), 1, "", "", 1),
@@ -110,6 +112,17 @@ RUNS = (
     ("rusttest", (), 2, "", "error[E0425]: cannot find value\n", 2),
     # A tool that reports and exits 0 has no verdict to tell from a failure.
     ("includecheck", (), 2, "", "make: ***\n", 2),
+    # A check the tree has no target for did not run, and that is no failure.
+    ("includecheck", (), 2, "", ABSENT.format("includecheck"), 0),
+    (
+        "headercheck",
+        ("--header-check", "include/linux/bio.h"),
+        2,
+        "",
+        ABSENT.format("headercheck"),
+        0,
+    ),
+    ("coccicheck", OBJECT, 2, "", ABSENT.format("block/bio.o"), 0),
     ("clang-tidy", (), 2, "", "clang-tidy requires CC=clang\n", 2),
 )
 

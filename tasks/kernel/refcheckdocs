@@ -17,4 +17,7 @@ check=refcheckdocs
 . "$(dirname "$0")/../common/unit"
 
 transcript
-"${unit[@]}" "${make[@]}" refcheckdocs
+# A target the tree lacks is a skip, which krecord files (U7).
+status=0
+"${unit[@]}" "${make[@]}" refcheckdocs || status=$?
+[ "$status" -eq 0 ] || grep --quiet "$absent" "$log/stderr" || exit "$status"

@@ -24,4 +24,5 @@ status=0
 "${unit[@]}" "${make[@]}" testdocs || status=$?
 [ "$status" -eq 0 ] ||
 	grep --quiet --extended-regexp '^Ran [0-9]+ tests? in ' "$log/stdout" "$log/stderr" ||
+	grep --quiet "$absent" "$log/stderr" ||
 	exit "$status"

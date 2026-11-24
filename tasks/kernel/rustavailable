@@ -24,4 +24,5 @@ transcript
 # host lacks, each line after three stars (U7).
 status=0
 "${unit[@]}" "${make[@]}" rustavailable || status=$?
-[ "$status" -eq 0 ] || grep --quiet '^\*\*\* ' "$log/stderr" || exit "$status"
+[ "$status" -eq 0 ] || grep --quiet '^\*\*\* ' "$log/stderr" ||
+	grep --quiet "$absent" "$log/stderr" || exit "$status"

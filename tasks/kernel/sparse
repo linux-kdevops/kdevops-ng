@@ -16,9 +16,9 @@ check=sparse
 . "$(dirname "$0")/../common/kbuild"
 . "$(dirname "$0")/../common/checks"
 # kbuild tries the checker first, and where the trial prints an error it
-# warns, checks nothing and exits 0.
+# warns, checks nothing and exits 0: a skip.
 dropped='^[^ ]*: C=2 specified, but .* is not available'
-record+=(--unless "$dropped")
+record+=(--skip "$dropped")
 . "$(dirname "$0")/../common/unit"
 
 transcript
@@ -29,5 +29,5 @@ status=0
 [ "$status" -eq 0 ] ||
 	{ grep --quiet "^  CHECK   ${object%.o}\.c" "$log/stdout" &&
 		grep --quiet --extended-regexp '^[^ :]+:[0-9]+:[0-9]+: (warning|error):' "$log/stderr"; } ||
+	grep --quiet "$absent" "$log/stderr" ||
 	exit "$status"
-! grep --quiet "$dropped" "$log/stderr" || exit 1

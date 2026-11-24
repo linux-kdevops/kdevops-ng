@@ -22,4 +22,5 @@ transcript
 # rustfmt ran where make exited 0 or it printed a difference (U7).
 status=0
 "${unit[@]}" "${make[@]}" rustfmtcheck || status=$?
-[ "$status" -eq 0 ] || grep --quiet '^Diff in ' "$log/stdout" || exit "$status"
+[ "$status" -eq 0 ] || grep --quiet '^Diff in ' "$log/stdout" ||
+	grep --quiet "$absent" "$log/stderr" || exit "$status"

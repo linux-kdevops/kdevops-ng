@@ -18,14 +18,15 @@ check=coccicheck
 # coccicheck reports on its standard output.
 outputs=(stdout stderr)
 # kbuild tries the checker first, and where the trial prints an error it
-# warns, checks nothing and exits 0.
+# warns, checks nothing and exits 0: a skip.
 dropped='^[^ ]*: C=2 specified, but .* is not available'
-record+=(--unless "$dropped")
+record+=(--skip "$dropped")
 . "$(dirname "$0")/../common/unit"
 
 transcript
+status=0
 # kbuild runs its checker in build/, where scripts/coccicheck names no
 # file: make expands $(srctree).
 # shellcheck disable=SC2016 # make's variable, for make
-"${unit[@]}" "${make[@]}" C=2 CHECK='$(srctree)/scripts/coccicheck' "$object"
-! grep --quiet "$dropped" "$log/stderr" || exit 1
+"${unit[@]}" "${make[@]}" C=2 CHECK='$(srctree)/scripts/coccicheck' "$object" || status=$?
+[ "$status" -eq 0 ] || grep --quiet "$absent" "$log/stderr" || exit "$status"

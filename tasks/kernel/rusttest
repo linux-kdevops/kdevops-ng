@@ -22,4 +22,5 @@ transcript
 # The tests ran where make exited 0 or one printed its result (U7).
 status=0
 "${unit[@]}" "${make[@]}" rusttest || status=$?
-[ "$status" -eq 0 ] || grep --quiet '^test result: ' "$log/stdout" || exit "$status"
+[ "$status" -eq 0 ] || grep --quiet '^test result: ' "$log/stdout" ||
+	grep --quiet "$absent" "$log/stderr" || exit "$status"

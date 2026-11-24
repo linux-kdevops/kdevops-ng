@@ -16,4 +16,7 @@ check=rustdoc
 . "$(dirname "$0")/../common/unit"
 
 transcript
-"${unit[@]}" "${make[@]}" rustdoc
+# A target the tree lacks is a skip, which krecord files (U7).
+status=0
+"${unit[@]}" "${make[@]}" rustdoc || status=$?
+[ "$status" -eq 0 ] || grep --quiet "$absent" "$log/stderr" || exit "$status"

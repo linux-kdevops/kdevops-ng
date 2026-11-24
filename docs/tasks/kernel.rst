@@ -63,9 +63,16 @@ checked again alone.
 kbuild tries a checker on a file of its own before it checks with it.
 Where that trial prints an error, as a sparse too old for the tree
 does, kbuild warns that the checker ``is not available or not up to
-date``, checks nothing and exits 0. ``sparse``, ``smatch`` and
-``coccicheck`` fail then, and :cmd:`krecord` files no record of the
-run: a pass would stand for a check that did not happen.
+date``, checks nothing and exits 0. :cmd:`krecord` files that run of
+``sparse``, ``smatch`` or ``coccicheck`` as a skip, with kbuild's line
+as its reason: a pass would stand for a check that did not happen.
+
+A check also did not run where the tree has no target for it, as an
+older tree has none for ``headercheck``. :cmd:`make` then says ``No rule
+to make target``, and the run is filed as a skip with that line. A skip
+is a result, as a test that a suite did not run is, and fails no task.
+The records never hold a skip for a run, so the check is tried again
+the next time.
 
 :src:`objects <tasks/kernel/objects>` lists the object files to check:
 the ones the build compiles from the C files the tree's series changes

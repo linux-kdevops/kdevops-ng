@@ -1,4 +1,4 @@
-# shellcheck shell=bash disable=SC2034,SC2154 # the task that sources this reads $record, and tasks/common/kbuild sets $config
+# shellcheck shell=bash disable=SC2034,SC2154 # the task that sources this reads $record and $absent, and tasks/common/kbuild sets $config
 # SPDX-License-Identifier: copyleft-next-0.3.1
 # krecord's options for the record of the check $check: its task files
 # the run with them, and tasks/kernel/found asks for it with the same.
@@ -114,6 +114,10 @@ clippy)
 	exit 2
 	;;
 esac
+# make's line for a target the tree lacks: the check did not run, and
+# krecord files it as a skip with that line.
+absent="No rule to make target '[^']*'[.]  Stop[.]$"
+record+=(--skip "$absent")
 item=${object-${file-}}
 [ -z "$item" ] || record+=(--file "$item")
 [ -z "${range-}" ] || record+=(--range "$range")

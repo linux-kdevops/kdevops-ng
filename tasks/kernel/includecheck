@@ -19,4 +19,7 @@ outputs=(stdout stderr)
 . "$(dirname "$0")/../common/unit"
 
 transcript
-"${unit[@]}" "${make[@]}" includecheck
+# A target the tree lacks is a skip, which krecord files (U7).
+status=0
+"${unit[@]}" "${make[@]}" includecheck || status=$?
+[ "$status" -eq 0 ] || grep --quiet "$absent" "$log/stderr" || exit "$status"

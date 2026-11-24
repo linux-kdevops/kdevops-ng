@@ -19,4 +19,7 @@ check=htmldocs
 . "$(dirname "$0")/../common/unit"
 
 transcript
-"${unit[@]}" "${make[@]}" SPHINXDIRS="$file" SPHINXOPTS=--fresh-env htmldocs
+# A target the tree lacks is a skip, which krecord files (U7).
+status=0
+"${unit[@]}" "${make[@]}" SPHINXDIRS="$file" SPHINXOPTS=--fresh-env htmldocs || status=$?
+[ "$status" -eq 0 ] || grep --quiet "$absent" "$log/stderr" || exit "$status"

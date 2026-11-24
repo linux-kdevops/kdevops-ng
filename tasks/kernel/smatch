@@ -17,9 +17,9 @@ check=smatch
 . "$(dirname "$0")/../common/checks"
 outputs=(stdout stderr)
 # kbuild tries the checker first, and where the trial prints an error it
-# warns, checks nothing and exits 0.
+# warns, checks nothing and exits 0: a skip.
 dropped='^[^ ]*: C=2 specified, but .* is not available'
-record+=(--unless "$dropped")
+record+=(--skip "$dropped")
 . "$(dirname "$0")/../common/unit"
 
 transcript
@@ -30,5 +30,5 @@ status=0
 "${unit[@]}" "${make[@]}" C=2 CHECK="smatch --project=kernel --fatal-checks" "$object" || status=$?
 [ "$status" -eq 0 ] ||
 	grep --quiet --extended-regexp "^[^ :]+:[0-9]+ .*(warn|error):" "$log/stdout" "$log/stderr" ||
+	grep --quiet "$absent" "$log/stderr" ||
 	exit "$status"
-! grep --quiet "$dropped" "$log/stderr" || exit 1

@@ -17,4 +17,7 @@ check="clang-tidy"
 . "$(dirname "$0")/../common/unit"
 
 transcript
-"${unit[@]}" "${make[@]}" clang-tidy
+# A target the tree lacks is a skip, which krecord files (U7).
+status=0
+"${unit[@]}" "${make[@]}" clang-tidy || status=$?
+[ "$status" -eq 0 ] || grep --quiet "$absent" "$log/stderr" || exit "$status"
