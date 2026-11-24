@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+
+[Unit]
+Description=The file system pynfs' server exports
+Requires=pynfs-mkfs.service
+After=pynfs-mkfs.service
+
+[Mount]
+What=/dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme0_1
+Where=/export/pynfs
+Type=xfs

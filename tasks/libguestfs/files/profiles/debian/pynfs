@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# What pynfs' README lists to build it, and the NFS server it tests.
+install gcc,make,swig,libkrb5-dev,python3-dev,python3-setuptools
+install python3-gssapi,python3-ply,python3-standard-xdrlib
+install nfs-kernel-server,xfsprogs
+# The machine's facts name the build by /proc/config.gz, a module.
+write /etc/modules-load.d/pynfs.conf:configs
