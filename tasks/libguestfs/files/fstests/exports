@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# The two file systems fstests' NFS sections mount: its tests run as
+# root, and some from a port above 1023.
+/export/test *(rw,insecure,no_root_squash,mountpoint)
+/export/scratch *(rw,insecure,no_root_squash,mountpoint)

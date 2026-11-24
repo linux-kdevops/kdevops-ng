@@ -6,7 +6,7 @@
 # The overlay makes the directory, and its task works from inside it.
 directory=$(realpath --canonicalize-missing "$directory")
 layers=$directory/layers
-order=(overlay customize install blktests fio pynfs)
+order=(overlay customize install blktests fio pynfs fstests)
 layer=$(basename "$0")
 stale=()
 found=

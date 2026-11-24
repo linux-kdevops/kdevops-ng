@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# The NFS server a guest exports from, and the client that mounts it.
+install nfs-kernel-server,nfs-common
+# nfs4_setfacl, which fstests' nfs/001 asks for.
+install nfs4-acl-tools

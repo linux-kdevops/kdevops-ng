@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# fstests-group@auto.service runs the tests of the group auto.
+# The machine's one section is in /var/lib/fstests/local.config, which
+# tasks/fstests/config writes, so check takes no -s and its line here is
+# the whole of what ran.
+
+[Unit]
+Description=fstests %I
+Documentation=https://git.kernel.org/pub/scm/fs/xfs/xfstests-dev.git/tree/README
+Requires=suite-machine@fstests.service
+After=suite-machine@fstests.service
+Wants=export-test.mount export-scratch.mount nfs-server.service
+After=export-test.mount export-scratch.mount nfs-server.service
+
+[Service]
+Type=oneshot
+# A test ends its helpers with SIGPIPE, as generic/310 does, and a
+# service ignores it unless told not to.
+IgnoreSIGPIPE=no
+Environment=HOST_OPTIONS=/var/lib/fstests/local.config RESULT_BASE=/run/fstests/%i
+WorkingDirectory=/usr/lib/xfstests
+StandardOutput=append:/run/fstests/%i.stdout
+StandardError=append:/run/fstests/%i.stderr
+ExecStartPre=rm --recursive --force /run/fstests/%i.stdout \
+	/run/fstests/%i.stderr /run/fstests/%i.done /run/fstests/%i
+# The server started before the file systems were mounted.
+ExecStartPre=-exportfs -ra
+# check exits 1 where a test failed, which is a group that ran.
+SuccessExitStatus=1
+ExecStart=/usr/lib/xfstests/check -R xunit -g %I
+# What the manager shows of the run above, with its line, its stamps
+# and check's exit status, for the record of the run.
+ExecStart=sh -c 'systemctl show --timestamp=unix --property=ExecStart %n \
+	>/run/fstests/%i.done'

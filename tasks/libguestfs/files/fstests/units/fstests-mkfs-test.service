@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# The namespace is a new file at each start of the machine, so each boot
+# exports an empty file system.
+
+[Unit]
+Description=The test file system fstests' NFS server exports
+Requires=dev-disk-by\x2did-nvme\x2dQEMU_NVMe_Ctrl_test_1.device
+After=dev-disk-by\x2did-nvme\x2dQEMU_NVMe_Ctrl_test_1.device
+Before=export-test.mount
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=mkfs.xfs -f /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_test_1

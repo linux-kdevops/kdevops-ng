@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# The machine shares fstests/ of its state directory under this tag.
+# Nothing mounts it at boot, so a machine without the share still boots.
+
+[Unit]
+Description=fstests config and results, in the machine's state directory
+
+[Mount]
+What=fstests
+Where=/var/lib/fstests
+Type=virtiofs

@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+
+[Unit]
+Description=The test file system fstests' NFS server exports
+Requires=fstests-mkfs-test.service
+After=fstests-mkfs-test.service
+
+[Mount]
+What=/dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_test_1
+Where=/export/test
+Type=xfs

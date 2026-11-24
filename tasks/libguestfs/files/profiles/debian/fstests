@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# What fstests' README lists to build and run it on Debian, less the
+# kernel's headers: the guest boots a kernel of yours.
+install acl,attr,automake,bc,dbench,dump,e2fsprogs,fio,gawk,gcc,git,indent
+install libacl1-dev,libaio-dev,libcap-dev,libgdbm-dev,libtool,libtool-bin
+install liburing-dev,libuuid1,lvm2,make,psmisc,python3,quota,sed,uuid-dev
+install uuid-runtime,xfsprogs,sqlite3,libgdbm-compat-dev
+# configure stops without the XFS headers and pkg-config, which the
+# README leaves out.
+install xfslibs-dev,pkgconf
+# The machine's facts name the build by /proc/config.gz, a module.
+write /etc/modules-load.d/fstests.conf:configs
+# Tools a test asks for by name and skips without: fsverity (12 tests of
+# the auto group), duperemove (3) and accton (1).
+install fsverity,duperemove,acct
