@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# What make's modules_install and install run: make, and strip.
+install make,binutils
+# Grow the root into what tasks/libguestfs/resize added. The disk is
+# sda while it is set up.
+run-command growpart /dev/sda 3 && btrfs filesystem resize max /
+# Fedora's kernel enforces SELinux, and root's home is your own, on a
+# share that holds no label: sshd refuses the key there.
+edit /etc/selinux/config:s/^SELINUX=.*/SELINUX=permissive/

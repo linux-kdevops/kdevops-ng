@@ -67,13 +67,14 @@ here, a user's ``/var/lib/machines``: a disk does not start without its
 image, so a cache that may be emptied is no place for it. Making the
 disk again starts the guest over. Stop the guest first.
 
-A disk is made in layers, each of these tasks changing ``work.qcow2``
-in place. A layer is done when its file is in ``layers/`` of the
-directory, ``overlay``, ``customize``, ``install``, ``blktests`` or
-``fio``. A task removes its own file and those of the layers after it
-when it starts and writes its own when it ends, so a task that was
-killed leaves its layer not done, and ``overlay``, the first, removes
-them all. Make the disk again from ``overlay`` where a layer is not done.
+A disk is made in layers, each of these tasks changing ``work.qcow2`` in
+place. A layer is done when its file is in ``layers/`` of the directory,
+``overlay``, ``resize``, ``customize``, ``install``, ``disk``,
+``blktests`` or ``fio``. A task removes its own file and those of the
+layers after it when it starts and writes its own when it ends, so a
+task that was killed leaves its layer not done, and ``overlay``, the
+first, removes them all. Make the disk again from ``overlay`` where a
+layer is not done.
 
 :src:`customize <tasks/libguestfs/customize>` changes the disk with
 :cmd:`virt-customize`, which takes seconds and needs the guest stopped:
@@ -121,6 +122,17 @@ distributions, under :src:`tasks/libguestfs/files/profiles`:
 ``debian``, ``fedora`` and ``ubuntu``. ``--distribution`` takes the name
 ``download_image`` took and picks the family. Names joined by ``+`` run
 each profile in turn. The guest must be stopped.
+
+:src:`resize <tasks/libguestfs/resize>` gives the disk a size with
+:cmd:`qemu-img`, and :src:`disk <tasks/libguestfs/disk>` has it keep
+its kernels itself, for a machine of the disk family
+(:doc:`/tasks/qemu-system`): it takes the share of the host's modules
+out of the disk's ``fstab`` and installs ``kernel-install@.service``.
+The ``disk`` profile of ``install`` comes between the two. It installs
+:cmd:`make` and ``strip``, and grows the root into the room ``resize``
+added, since an image's root holds no second kernel. On Fedora it sets
+SELinux to permissive too: root's home is yours, on a share without
+labels, and sshd refuses the key there.
 
 :src:`blktests <tasks/libguestfs/blktests>` installs `blktests`_ from a
 tree of yours, so the guest runs the tests you have checked out. The

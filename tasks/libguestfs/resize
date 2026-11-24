@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/libguestfs/resize --directory DIR --size SIZE
+##
+## Give work.qcow2, the disk of the stopped guest whose state directory
+## is DIR, the size SIZE, as qemu-img takes it. The image's partitions
+## stay as they are: a profile of tasks/libguestfs/install grows the
+## root into the room.
+##
+##   tasks/libguestfs/resize --directory ~/.local/state/qemu-system/disk-debian \
+##       --size 10G
+. "$(dirname "$0")/../common/task"
+: "${directory:?} ${size:?}"
+. "$(dirname "$0")/../common/layer"
+
+transcript
+rm --force --verbose "${stale[@]}"
+qemu-img resize -f qcow2 "$directory/work.qcow2" "$size"
+cp --verbose /dev/null "$layers/$layer"

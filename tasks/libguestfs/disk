@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/libguestfs/disk --directory DIR
+##
+## Have work.qcow2, the disk of the stopped guest whose state directory
+## is DIR, keep its kernels itself, as a bare-metal host does: the
+## modules are the disk's own and not the host's share, and
+## kernel-install@.service installs a tree's kernel there:
+##
+##   tasks/libguestfs/disk --directory ~/.local/state/qemu-system/disk-debian
+. "$(dirname "$0")/../common/task"
+: "${directory:?}"
+. "$(dirname "$0")/../common/layer"
+unit=/usr/lib/systemd/system/kernel-install@.service
+
+transcript
+rm --force --verbose "${stale[@]}"
+mkdir --parents --verbose "$layers"
+virt-customize --format qcow2 --add "$directory/work.qcow2" \
+	--edit "/etc/fstab:\$_ = '' if m{^modules /usr/lib/modules }" \
+	--upload "$(realpath "$(dirname "$0")")/files/disk/kernel-install@.service:$unit" \
+	--chown "0:0:$unit" --chmod "0644:$unit"
+cp --verbose /dev/null "$layers/$layer"

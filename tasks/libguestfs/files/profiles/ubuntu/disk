@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# What make's modules_install and install run: make, and strip.
+install make,binutils
+# The image's root has no room for a second kernel: grow it into what
+# tasks/libguestfs/resize added. The disk is sda while it is set up.
+run-command growpart /dev/sda 1 && resize2fs /dev/sda1
