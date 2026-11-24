@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: copyleft-next-0.3.1
 description: >-
   Build the kernel of the b4 prep branch a Linux tree has checked out,
-  in the series' worktree, for a machine to boot: no check and no test
-  (docs/engines/dagu.rst).
+  in the series' worktree, and have machines boot it: no check and no
+  test (docs/engines/dagu.rst).
 working_dir: ../../..
 type: chain
 params:
@@ -18,6 +18,15 @@ params:
         type: string
         default: guest+blktests+block-layer+nvm-express-driver
         description: The kernel profiles, joined by +.
+      machines:
+        type: array
+        items: {type: string}
+        default: []
+        description: The machines that boot this build from their next start.
+      distribution:
+        type: string
+        default: debian-14
+        description: The distribution of the machines' disks.
 
 steps:
   - id: b4_prep
@@ -47,3 +56,20 @@ steps:
       params:
         directory: ~/.local/state/b4/${steps.b4_prep.outputs.change_id}/series
         profile: ${profile}
+
+  - id: kernel_compile_commands_from
+    run: >-
+      tasks/kernel/compile_commands-from --directory ${directory}
+      --tree ~/.local/state/b4/${steps.b4_prep.outputs.change_id}/series
+
+  - id: each_machine
+    foreach:
+      items: ${machines}
+      as: machine
+      max_concurrent: 1
+      steps:
+        - id: qemu_system_machine
+          run: >-
+            tasks/qemu-system/machine --machine "${foreach.machine}"
+            --directory ~/.local/state/b4/${steps.b4_prep.outputs.change_id}/series
+            --distribution "${distribution}"

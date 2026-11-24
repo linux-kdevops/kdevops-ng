@@ -104,7 +104,8 @@ defaults, and Dagu refuses a name it does not declare:
      - What it does
    * - :src:`kernel <engines/dagu/dags/kernel.yaml>`
      - Configures a tree for its profiles, builds the kernel and its
-       modules, and makes the initrd that boots them.
+       modules, makes the initrd that boots them, and writes the
+       build's ``compile_commands.json``.
    * - :src:`qemu <engines/dagu/dags/qemu.yaml>`
      - Downloads a QEMU tree's subprojects, configures it for its
        targets and builds it, for a machine to run (:doc:`/tasks/qemu`).
@@ -155,8 +156,8 @@ defaults, and Dagu refuses a name it does not declare:
      - Does the same for the series of the b4 prep branch a tree of
        yours has checked out, which no list has yet.
    * - :src:`prep-kernel <engines/dagu/dags/prep-kernel.yaml>`
-     - Builds the kernel of that branch and nothing else, for a machine
-       to boot.
+     - Builds the kernel of that branch and nothing else, and has
+       machines boot it.
    * - :src:`lore <engines/dagu/dags/lore.yaml>`
      - Fetches from lore the series that change the files of a kernel
        profile's ``MAINTAINERS`` entry, and files each as a record
@@ -280,8 +281,8 @@ the worktrees move to the new commits, :cmd:`make` builds what changed,
 and a check of a commit the records hold already is skipped.
 
 Between two runs, ``prep-kernel`` builds the branch's last commit in
-the series' worktree and runs no check and no test. A machine that a
-run made boots that build at its next start
+the series' worktree and runs no check and no test. Each machine of
+``machines`` boots that build from its next start
 (:doc:`/tasks/qemu-system`):
 
 .. code-block:: console
@@ -289,11 +290,17 @@ run made boots that build at its next start
    :class: cmd-host
 
    $ dagu --config engines/dagu/config.yaml start prep-kernel -- \
-       directory=~/linux
+       directory=~/linux 'machines=["blktests-nvme-series"]'
    $ tasks/qemu-system/restart --machine blktests-nvme-series
 
 It takes ``profile`` as ``prep`` does, with the same default: give
-both the same profiles, or the build is configured anew.
+both the same profiles, or the build is configured anew. It writes the
+machine's file again, so it takes the ``distribution`` of the machine's
+disk too. Both workflows leave ``build/compile_commands.json`` in your
+tree, for your editor, from the build of the worktree
+(:doc:`/tasks/kernel`): ``prep`` from LLVM's, ``prep-kernel`` from the
+one it built. ``prep`` leaves ``build/rust-project.json`` there too,
+where LLVM's build has Rust.
 
 ``prep-qemu`` does the same for a b4 prep branch of a QEMU tree: it
 builds the branch's last commit in a worktree of its own, under the

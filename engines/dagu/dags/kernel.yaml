@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: copyleft-next-0.3.1
 description: >-
   Build the kernel of a Linux tree for a machine: the configuration of
-  the profile, the kernel and its modules, and the initrd that boots
-  them (docs/engines/dagu.rst).
+  the profile, the kernel and its modules, the initrd that boots them,
+  and the build's compile_commands.json (docs/engines/dagu.rst).
 working_dir: ../../..
 type: chain
 params:
@@ -35,3 +35,7 @@ steps:
 
   - id: dracut_initrd
     run: tasks/dracut/initrd --directory ${directory}
+
+  # For the editor of whoever works on the tree.
+  - id: kernel_compile_commands
+    run: tasks/kernel/compile_commands --directory ${directory}
