@@ -1,0 +1,264 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+description: >-
+  Name a series of a Linux tree, add the worktrees it and its base are
+  built in, build and check both with GCC and with LLVM, each commit of
+  the series too, and run the group of each machine on both kernels
+  (docs/engines/dagu.rst).
+working_dir: ../../..
+type: chain
+params:
+  schema:
+    type: object
+    required: [directory, id, base_commit, start_commit, commit, series_range]
+    additionalProperties: false
+    properties:
+      directory:
+        type: string
+        description: The Linux tree the worktrees are added to.
+      id:
+        type: string
+        pattern: "^[A-Za-z0-9._@+=-]+$"
+        description: The directory of the worktrees under ~/.local/state/b4.
+      base_commit:
+        type: string
+        description: The commit the series is made on.
+      start_commit:
+        type: string
+        description: >-
+          The commit before the series' first patch: its base, or the
+          cover letter b4 prep keeps as a commit on it.
+      commit:
+        type: string
+        description: The series' last commit.
+      series_range:
+        type: string
+        description: >-
+          The range tasks/kernel/series names the series by: BASE.. for
+          the branch of the series' worktree, or BASE..REF.
+      profile:
+        type: string
+        default: guest+blktests+block-layer+nvm-express-driver
+        description: The kernel profiles, joined by +.
+      machines:
+        type: array
+        items: {type: string}
+        default: []
+        description: "Each machine without the kernel it boots, as blktests-nvme."
+      copy_in:
+        type: string
+        default: ~/blktests
+        description: Your blktests tree.
+      fstests_machines:
+        type: array
+        items: {type: string}
+        default: []
+        description: "Each machine of the fstests family, without the kernel, as fstests-nfs-v42."
+      fstests_copy_in:
+        type: string
+        default: ~/fstests
+        description: Your fstests tree.
+      pynfs_machines:
+        type: array
+        items: {type: string}
+        default: []
+        description: "Each machine of the pynfs family, without the kernel, as pynfs-v41."
+      pynfs_copy_in:
+        type: string
+        default: ~/pynfs
+        description: Your pynfs tree.
+      distribution: {type: string, default: debian-14}
+      qemu: {type: string, default: ""}
+      drop_in: {type: string, default: /dev/null}
+      retries:
+        type: integer
+        default: 2
+        description: How many times a group that a guest cut short is resumed.
+      confirm:
+        type: integer
+        default: 10
+        description: >-
+          How many times each test whose verdict the series turned runs
+          again on both kernels. 0 runs none again.
+
+steps:
+  - id: git_worktree_series
+    run: >-
+      tasks/git/worktree --directory ${directory}
+      --path ~/.local/state/b4/${id}/series --commit-ish "${commit}"
+
+  - id: git_worktree_base
+    run: >-
+      tasks/git/worktree --directory ${directory}
+      --path ~/.local/state/b4/${id}/base --commit-ish "${base_commit}"
+
+  # Before a step moves the worktree: krecord series reads its branch.
+  - id: kernel_series
+    run: >-
+      tasks/kernel/series --directory ~/.local/state/b4/${id}/series
+      --range "${series_range}"
+
+  - id: series_kernel
+    action: dag.run
+    with:
+      dag: series-kernel
+      params:
+        series: ~/.local/state/b4/${id}/series
+        base: ~/.local/state/b4/${id}/base
+        base_commit: ${base_commit}
+        start_commit: ${start_commit}
+        commit: ${commit}
+        profile: ${profile}
+
+  # A build directory holds one compiler's objects, so LLVM's builds
+  # have worktrees of their own. What fails there stops no machine.
+  - id: git_worktree_series_llvm
+    run: >-
+      tasks/git/worktree --directory ${directory}
+      --path ~/.local/state/b4/${id}/series-llvm --commit-ish "${commit}"
+
+  - id: git_worktree_base_llvm
+    run: >-
+      tasks/git/worktree --directory ${directory}
+      --path ~/.local/state/b4/${id}/base-llvm --commit-ish "${base_commit}"
+
+  - id: series_kernel_llvm
+    action: dag.run
+    with:
+      dag: series-kernel
+      params:
+        series: ~/.local/state/b4/${id}/series-llvm
+        base: ~/.local/state/b4/${id}/base-llvm
+        base_commit: ${base_commit}
+        start_commit: ${start_commit}
+        commit: ${commit}
+        profile: ${profile}
+        LLVM: "1"
+    continue_on:
+      failed: true
+
+  - id: blktests_disk
+    action: dag.run
+    with:
+      dag: blktests-disk
+      params:
+        copy_in: ${copy_in}
+        distribution: ${distribution}
+    preconditions:
+      - condition: "${machines}"
+        expected: "re:\\[[^\\]]"
+    continue_on:
+      skipped: true
+
+  - id: qemu_system_shape
+    run: >-
+      engines/dagu/facts shape -- tasks/qemu-system/shape --family blktests
+      --drop-in ${drop_in}
+    outputs:
+      - name: shape
+
+  # foreach, and no parallel step: under one, a step of a workflow two
+  # levels down that is tried again fails the run.
+  - id: each_machine
+    foreach:
+      items: ${machines}
+      as: machine
+      steps:
+        - id: series_machine
+          action: dag.run
+          with:
+            dag: series-machine
+            params:
+              machine: ${foreach.machine}
+              series: ~/.local/state/b4/${id}/series
+              base: ~/.local/state/b4/${id}/base
+              shape: ${steps.qemu_system_shape.outputs.shape}
+              copy_in: ${copy_in}
+              distribution: ${distribution}
+              qemu: ${qemu}
+              drop_in: ${drop_in}
+              retries: ${retries}
+              confirm: ${confirm}
+
+  - id: pynfs_disk
+    action: dag.run
+    with:
+      dag: pynfs-disk
+      params:
+        copy_in: ${pynfs_copy_in}
+        distribution: ${distribution}
+    preconditions:
+      - condition: "${pynfs_machines}"
+        expected: "re:\\[[^\\]]"
+    continue_on:
+      skipped: true
+
+  - id: qemu_system_shape_pynfs
+    run: >-
+      engines/dagu/facts shape -- tasks/qemu-system/shape --family pynfs
+      --drop-in ${drop_in}
+    outputs:
+      - name: shape
+
+  - id: each_pynfs_machine
+    foreach:
+      items: ${pynfs_machines}
+      as: machine
+      steps:
+        - id: series_machine
+          action: dag.run
+          with:
+            dag: series-machine
+            params:
+              machine: ${foreach.machine}
+              family: pynfs
+              series: ~/.local/state/b4/${id}/series
+              base: ~/.local/state/b4/${id}/base
+              shape: ${steps.qemu_system_shape_pynfs.outputs.shape}
+              copy_in: ${pynfs_copy_in}
+              distribution: ${distribution}
+              qemu: ${qemu}
+              drop_in: ${drop_in}
+              retries: ${retries}
+              confirm: ${confirm}
+
+  - id: fstests_disk
+    action: dag.run
+    with:
+      dag: fstests-disk
+      params:
+        copy_in: ${fstests_copy_in}
+        distribution: ${distribution}
+    preconditions:
+      - condition: "${fstests_machines}"
+        expected: "re:\\[[^\\]]"
+    continue_on:
+      skipped: true
+
+  - id: qemu_system_shape_fstests
+    run: >-
+      engines/dagu/facts shape -- tasks/qemu-system/shape --family fstests
+      --drop-in ${drop_in}
+    outputs:
+      - name: shape
+
+  - id: each_fstests_machine
+    foreach:
+      items: ${fstests_machines}
+      as: machine
+      steps:
+        - id: series_machine
+          action: dag.run
+          with:
+            dag: series-machine
+            params:
+              machine: ${foreach.machine}
+              family: fstests
+              series: ~/.local/state/b4/${id}/series
+              base: ~/.local/state/b4/${id}/base
+              shape: ${steps.qemu_system_shape_fstests.outputs.shape}
+              copy_in: ${fstests_copy_in}
+              distribution: ${distribution}
+              qemu: ${qemu}
+              drop_in: ${drop_in}
+              retries: ${retries}
+              confirm: ${confirm}

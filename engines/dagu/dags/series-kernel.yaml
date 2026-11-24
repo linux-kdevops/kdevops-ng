@@ -1,0 +1,104 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+description: >-
+  Build each commit of a series in its worktree, then its base in the
+  base's, with one compiler, and check both (docs/engines/dagu.rst).
+working_dir: ../../..
+type: chain
+params:
+  schema:
+    type: object
+    required: [series, base, base_commit, start_commit, commit]
+    additionalProperties: false
+    properties:
+      series: {type: string, description: The worktree the series is built in.}
+      base: {type: string, description: The worktree its base is built in.}
+      base_commit: {type: string, description: The commit the series is made on.}
+      start_commit:
+        type: string
+        description: >-
+          The commit before the series' first patch: its base, or the
+          cover letter b4 prep keeps as a commit on it.
+      commit: {type: string, description: The series' last commit.}
+      profile:
+        type: string
+        default: guest
+        description: The kernel profiles, joined by +.
+      LLVM:
+        type: string
+        default: ""
+        description: "1 builds and checks with LLVM, as kbuild reads it."
+
+steps:
+  - id: git_commits
+    run: >-
+      engines/dagu/facts 'commit[commits]' -- tasks/git/commits
+      --directory ${series} --range "${start_commit}..${commit}"
+    outputs:
+      - {name: commits, type: json}
+
+  # git bisect may stop at any commit of a series, so each one builds.
+  # The last is the series itself, which the worktree is left at.
+  - id: each_commit
+    foreach:
+      items: ${steps.git_commits.outputs.commits}
+      as: commit
+      max_concurrent: 1
+      steps:
+        - id: git_switch
+          run: >-
+            tasks/git/switch --directory ${series}
+            --commit-ish "${foreach.commit}"
+        - id: kernel_merge_config
+          depends: [git_switch]
+          run: >-
+            tasks/kernel/merge_config --directory ${series}
+            --profile "${profile}"
+        - id: kernel_build
+          depends: [kernel_merge_config]
+          run: tasks/kernel/build --directory ${series}
+
+  - id: kernel
+    action: dag.run
+    with:
+      dag: kernel
+      params:
+        directory: ${series}
+        profile: ${profile}
+        LLVM: ${LLVM}
+
+  - id: git_switch_base
+    run: tasks/git/switch --directory ${base} --commit-ish "${base_commit}"
+
+  - id: kernel_base
+    action: dag.run
+    with:
+      dag: kernel
+      params:
+        directory: ${base}
+        profile: ${profile}
+        LLVM: ${LLVM}
+
+  # What a check finds is in the records and blocks nothing.
+  - id: kernel_check
+    action: dag.run
+    with:
+      dag: kernel-check
+      params:
+        directory: ${series}
+        series: ${series}
+        range: ${start_commit}..
+        past_ref: ${base_commit}
+        LLVM: ${LLVM}
+    continue_on:
+      failed: true
+
+  - id: kernel_check_base
+    action: dag.run
+    with:
+      dag: kernel-check
+      params:
+        directory: ${base}
+        series: ${series}
+        LLVM: ${LLVM}
+    continue_on:
+      failed: true

@@ -108,176 +108,32 @@ steps:
 
   - id: b4_shazam
     run: >-
-      tasks/b4/shazam --directory ~/.local/state/b4/${message_id}/series
+      engines/dagu/facts commit -- tasks/b4/shazam
+      --directory ~/.local/state/b4/${message_id}/series
       --message-id "${message_id}" --project linux
+    outputs:
+      - name: commit
 
-  - id: kernel_series
-    run: >-
-      tasks/kernel/series --directory ~/.local/state/b4/${message_id}/series
-      --range "${steps.b4_mbox.outputs.base_commit}.."
-
-  - id: kernel
+  - id: series_trees
     action: dag.run
     with:
-      dag: kernel
+      dag: series-trees
       params:
-        directory: ~/.local/state/b4/${message_id}/series
+        directory: ${directory}
+        id: ${message_id}
+        base_commit: ${steps.b4_mbox.outputs.base_commit}
+        start_commit: ${steps.b4_mbox.outputs.base_commit}
+        commit: ${steps.b4_shazam.outputs.commit}
+        series_range: ${steps.b4_mbox.outputs.base_commit}..
         profile: ${profile}
-
-  - id: kernel_base
-    action: dag.run
-    with:
-      dag: kernel
-      params:
-        directory: ~/.local/state/b4/${message_id}/base
-        profile: ${profile}
-
-  # What a check finds is in the records and blocks nothing.
-  - id: kernel_check
-    action: dag.run
-    with:
-      dag: kernel-check
-      params:
-        directory: ~/.local/state/b4/${message_id}/series
-        series: ~/.local/state/b4/${message_id}/series
-        range: ${steps.b4_mbox.outputs.base_commit}..
-        past_ref: ${steps.b4_mbox.outputs.base_commit}
-    continue_on:
-      failed: true
-
-  - id: kernel_check_base
-    action: dag.run
-    with:
-      dag: kernel-check
-      params:
-        directory: ~/.local/state/b4/${message_id}/base
-        series: ~/.local/state/b4/${message_id}/series
-    continue_on:
-      failed: true
-
-  - id: blktests_disk
-    action: dag.run
-    with:
-      dag: blktests-disk
-      params:
+        machines: ${machines}
         copy_in: ${copy_in}
+        fstests_machines: ${fstests_machines}
+        fstests_copy_in: ${fstests_copy_in}
+        pynfs_machines: ${pynfs_machines}
+        pynfs_copy_in: ${pynfs_copy_in}
         distribution: ${distribution}
-    preconditions:
-      - condition: "${machines}"
-        expected: "re:\\[[^\\]]"
-    continue_on:
-      skipped: true
-
-  - id: qemu_system_shape
-    run: >-
-      engines/dagu/facts shape -- tasks/qemu-system/shape --family blktests
-      --drop-in ${drop_in}
-    outputs:
-      - name: shape
-
-  # foreach, and no parallel step: under one, a step of a workflow two
-  # levels down that is tried again fails the run.
-  - id: each_machine
-    foreach:
-      items: ${machines}
-      as: machine
-      steps:
-        - id: series_machine
-          action: dag.run
-          with:
-            dag: series-machine
-            params:
-              machine: ${foreach.machine}
-              series: ~/.local/state/b4/${message_id}/series
-              base: ~/.local/state/b4/${message_id}/base
-              shape: ${steps.qemu_system_shape.outputs.shape}
-              copy_in: ${copy_in}
-              distribution: ${distribution}
-              qemu: ${qemu}
-              drop_in: ${drop_in}
-              retries: ${retries}
-              confirm: ${confirm}
-
-  - id: pynfs_disk
-    action: dag.run
-    with:
-      dag: pynfs-disk
-      params:
-        copy_in: ${pynfs_copy_in}
-        distribution: ${distribution}
-    preconditions:
-      - condition: "${pynfs_machines}"
-        expected: "re:\\[[^\\]]"
-    continue_on:
-      skipped: true
-
-  - id: qemu_system_shape_pynfs
-    run: >-
-      engines/dagu/facts shape -- tasks/qemu-system/shape --family pynfs
-      --drop-in ${drop_in}
-    outputs:
-      - name: shape
-
-  - id: each_pynfs_machine
-    foreach:
-      items: ${pynfs_machines}
-      as: machine
-      steps:
-        - id: series_machine
-          action: dag.run
-          with:
-            dag: series-machine
-            params:
-              machine: ${foreach.machine}
-              family: pynfs
-              series: ~/.local/state/b4/${message_id}/series
-              base: ~/.local/state/b4/${message_id}/base
-              shape: ${steps.qemu_system_shape_pynfs.outputs.shape}
-              copy_in: ${pynfs_copy_in}
-              distribution: ${distribution}
-              qemu: ${qemu}
-              drop_in: ${drop_in}
-              retries: ${retries}
-              confirm: ${confirm}
-
-  - id: fstests_disk
-    action: dag.run
-    with:
-      dag: fstests-disk
-      params:
-        copy_in: ${fstests_copy_in}
-        distribution: ${distribution}
-    preconditions:
-      - condition: "${fstests_machines}"
-        expected: "re:\\[[^\\]]"
-    continue_on:
-      skipped: true
-
-  - id: qemu_system_shape_fstests
-    run: >-
-      engines/dagu/facts shape -- tasks/qemu-system/shape --family fstests
-      --drop-in ${drop_in}
-    outputs:
-      - name: shape
-
-  - id: each_fstests_machine
-    foreach:
-      items: ${fstests_machines}
-      as: machine
-      steps:
-        - id: series_machine
-          action: dag.run
-          with:
-            dag: series-machine
-            params:
-              machine: ${foreach.machine}
-              family: fstests
-              series: ~/.local/state/b4/${message_id}/series
-              base: ~/.local/state/b4/${message_id}/base
-              shape: ${steps.qemu_system_shape_fstests.outputs.shape}
-              copy_in: ${fstests_copy_in}
-              distribution: ${distribution}
-              qemu: ${qemu}
-              drop_in: ${drop_in}
-              retries: ${retries}
-              confirm: ${confirm}
+        qemu: ${qemu}
+        drop_in: ${drop_in}
+        retries: ${retries}
+        confirm: ${confirm}
