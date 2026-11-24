@@ -69,6 +69,13 @@ targets of those names:
    $ cp ~/linux/build/rust-project.json ~/linux
    $ tasks/kernel/scripts_gdb --directory ~/linux
 
+:src:`install <tasks/kernel/install>` installs the build on the machine
+it runs on, as root, with make's ``modules_install`` and ``install``:
+the distribution's :cmd:`installkernel` places the image, makes the
+initramfs and adds the bootloader's entry. It is for a guest of the
+disk family (:doc:`qemu-system`) or a machine a test owns, never your
+host: nothing of kdevops-ng runs as root there.
+
 :src:`mrproper <tasks/kernel/mrproper>`
 removes what `kbuild`_ made in ``build/``, the ``.config`` with it.
 :src:`series <tasks/kernel/series>` names the commits of a range as the

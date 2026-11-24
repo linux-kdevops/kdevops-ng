@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/qemu-system/kernel-install --machine NAME --directory DIR
+##
+## Install the kernel built in the Linux tree in DIR in the guest of
+## the machine NAME of the disk family, which boots it from its next
+## start: the guest's kernel-install@.service runs make's
+## modules_install and install on the tree, at its path in your home.
+##
+##   tasks/qemu-system/kernel-install --machine disk-debian \
+##       --directory ~/linux
+. "$(dirname "$0")/../common/task"
+: "${machine:?} ${directory:?}"
+instance=$(systemd-escape --path "$(realpath "$directory")")
+
+transcript
+systemctl --host "$machine" start "kernel-install@$instance.service"

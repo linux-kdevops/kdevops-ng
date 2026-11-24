@@ -20,9 +20,7 @@ gpg=()
 files=$(realpath "$(dirname "$0")")/files/families
 family=${machine%%-*}
 cmdline=$(sed --quiet "/^[^#]/p" "$files/$family/cmdline" 2>/dev/null || true)
-config=${XDG_CONFIG_HOME:-$HOME/.config}/qemu/systemd
-# From the name, so two tasks at once take no number twice.
-cid=$((16#$(printf '%s' "$machine" | sha256sum | cut --characters=1-7) + 3))
+. "$(dirname "$0")/../common/machine"
 
 transcript
 mkdir --parents --verbose "$config"

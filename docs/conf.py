@@ -101,6 +101,7 @@ cmd_links = {
     "journalctl": "https://www.freedesktop.org/software/systemd/man/latest/journalctl.html",
     "systemd-ssh-proxy": "https://www.freedesktop.org/software/systemd/man/latest/systemd-ssh-proxy.html",
     "git": "https://git-scm.com/docs/git",
+    "installkernel": "https://docs.kernel.org/kbuild/kbuild.html#installkernel",
     "gdb": "https://sourceware.org/gdb/current/onlinedocs/gdb.html/",
     "go build": "https://pkg.go.dev/cmd/go#hdr-Compile_packages_and_dependencies",
     "git subrepo": "https://github.com/ingydotnet/git-subrepo",

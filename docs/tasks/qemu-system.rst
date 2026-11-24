@@ -72,6 +72,29 @@ in :src:`tasks/qemu-system/files/families`, where it has one. A second
 run, as for another tree, keeps the machine's number. Both tasks then
 have qemu-system-generator make the units again.
 
+A machine of the ``disk`` family stands in for a bare-metal host: it
+names no kernel, so the firmware starts the bootloader of its disk,
+and the distribution's own kernel boots first.
+:src:`machine-disk <tasks/qemu-system/machine-disk>` writes its file.
+:src:`kernel-install <tasks/qemu-system/kernel-install>` installs a
+tree's kernel in its guest, by the guest's
+``kernel-install@.service``: ``make modules_install install`` on the
+tree, at its path in your home, so the distribution's
+:cmd:`installkernel` makes the initramfs and the bootloader's entry.
+The guest needs no compiler, and boots that kernel from its next
+start. The distribution's kernel stays in the bootloader's menu.
+:src:`tasks/kernel/install <tasks/kernel/install>` is the same line for
+a machine you are on, as root (:doc:`kernel`).
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ tasks/qemu-system/machine-disk --machine disk-debian
+   $ tasks/qemu-system/kernel-install --machine disk-debian \
+       --directory ~/linux
+   $ tasks/qemu-system/restart --machine disk-debian
+
 .. code-block:: console
    :caption: host
    :class: cmd-host

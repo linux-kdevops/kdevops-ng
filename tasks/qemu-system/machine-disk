@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/qemu-system/machine-disk --machine NAME
+##
+## Describe the machine NAME of the disk family, which boots what its
+## disk's own bootloader starts, as a bare-metal host does, in its file
+## in ~/.config/qemu/systemd, once tasks/qemu-system/family has copied
+## the family's lines:
+##
+##   tasks/qemu-system/machine-disk --machine disk-debian
+. "$(dirname "$0")/../common/task"
+. "$(dirname "$0")/../common/machine"
+files=$(realpath "$(dirname "$0")")/files/families
+
+transcript
+mkdir --parents --verbose "$config"
+sed --expression="s|@cid@|$cid|" "$files/disk/template.qemu" |
+	tee "$config/$machine.qemu.new"
+mv --force --verbose "$config/$machine.qemu.new" "$config/$machine.qemu"
+systemctl --user start qemu-system-generator.service
