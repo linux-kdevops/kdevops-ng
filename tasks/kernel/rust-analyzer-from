@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/kernel/rust-analyzer-from --directory DIR --tree TREE
+##
+## Write build/rust-project.json of the Linux tree in DIR from the one
+## of TREE, a worktree of the same sources that was built. rust-analyzer
+## reads the file at the top of a tree, where no task writes: copy it
+## there, or name it in your editor's linkedProjects:
+##
+##   tasks/kernel/rust-analyzer-from --directory ~/linux \
+##       --tree ~/linux-built
+. "$(dirname "$0")/../common/task"
+: "${directory:?} ${tree:?}"
+directory=$(realpath "$directory")
+tree=$(realpath "$tree")
+files=$(realpath "$(dirname "$0")")/files
+
+transcript
+mkdir --parents --verbose "$directory/build"
+jq --arg tree "$tree" --arg directory "$directory" \
+	--from-file "$files/rust-project.jq" "$tree/build/rust-project.json" \
+	>"$directory/build/rust-project.json.new"
+mv --force --verbose "$directory/build/rust-project.json.new" \
+	"$directory/build/rust-project.json"

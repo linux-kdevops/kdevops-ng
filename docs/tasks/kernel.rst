@@ -37,16 +37,37 @@ release or the new and never a half. The old one stays as
 ``build/compile_commands.json``, the compiler's command for each file
 the build compiled, with make's target of that name. `clangd`_ and the
 editors on it look for the file in ``build/`` of the tree a source file
-is in. Its paths are those of the tree that was built, so run it on the
-tree you edit, after a build there:
+is in. Its paths are those of the tree that was built.
+:src:`compile_commands-from <tasks/kernel/compile_commands-from>` writes
+the file of a tree that was not built from the one of a worktree of the
+same sources that was: each command stays one of that build, where the
+generated headers are, and reads the sources of your tree. ``prep`` and
+``prep-kernel`` run it for the tree you give them
+(:doc:`/engines/dagu`). A build with LLVM gives clangd commands it
+takes whole; of GCC's it reports the options Clang lacks.
+:src:`rust-analyzer <tasks/kernel/rust-analyzer>` writes
+``build/rust-project.json`` for `rust-analyzer`_, of a build whose
+``.config`` has Rust, and
+:src:`rust-analyzer-from <tasks/kernel/rust-analyzer-from>` writes
+your tree's from a built worktree's, as ``compile_commands-from`` does.
+rust-analyzer reads the file at the top of a tree, where no task
+writes: copy it there, or name it in your editor's ``linkedProjects``.
+:src:`scripts_gdb <tasks/kernel/scripts_gdb>` makes the ``lx-``
+commands that :cmd:`gdb` loads with ``build/vmlinux``. Both are make's
+targets of those names:
 
 .. code-block:: console
    :caption: host
    :class: cmd-host
 
-   $ dagu --config engines/dagu/config.yaml start kernel -- \
-       directory=~/linux profile=guest+block-layer
    $ tasks/kernel/compile_commands --directory ~/linux
+   $ tasks/kernel/compile_commands-from --directory ~/linux \
+       --tree ~/linux-built
+   $ tasks/kernel/rust-analyzer --directory ~/linux
+   $ tasks/kernel/rust-analyzer-from --directory ~/linux \
+       --tree ~/linux-built
+   $ cp ~/linux/build/rust-project.json ~/linux
+   $ tasks/kernel/scripts_gdb --directory ~/linux
 
 :src:`mrproper <tasks/kernel/mrproper>`
 removes what `kbuild`_ made in ``build/``, the ``.config`` with it.
@@ -552,6 +573,7 @@ variables from :src:`tasks/common/kbuild`.
 .. _Coccinelle: https://coccinelle.gitlabpages.inria.fr/website/
 .. _dev-tools: https://docs.kernel.org/dev-tools/index.html
 .. _libabigail: https://sourceware.org/libabigail/
+.. _rust-analyzer: https://rust-analyzer.github.io
 .. _quick-start.rst: https://docs.kernel.org/rust/quick-start.html
 .. _Sphinx: https://www.sphinx-doc.org
 .. _submit-checklist.rst: https://docs.kernel.org/process/submit-checklist.html

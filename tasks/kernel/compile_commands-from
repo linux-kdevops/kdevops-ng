@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/kernel/compile_commands-from --directory DIR --tree TREE
+##
+## Write build/compile_commands.json of the Linux tree in DIR from the
+## one of TREE, a worktree of the same sources that was built, so an
+## editor in DIR reads that build and DIR needs none of its own:
+##
+##   tasks/kernel/compile_commands-from --directory ~/linux \
+##       --tree ~/linux-built
+. "$(dirname "$0")/../common/task"
+: "${directory:?} ${tree:?}"
+directory=$(realpath "$directory")
+tree=$(realpath "$tree")
+files=$(realpath "$(dirname "$0")")/files
+
+transcript
+mkdir --parents --verbose "$directory/build"
+jq --arg tree "$tree" --arg directory "$directory" \
+	--from-file "$files/compile_commands.jq" "$tree/build/compile_commands.json" \
+	>"$directory/build/compile_commands.json.new"
+mv --force --verbose "$directory/build/compile_commands.json.new" \
+	"$directory/build/compile_commands.json"

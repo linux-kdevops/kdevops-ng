@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/kernel/rust-analyzer --directory DIR
+##
+## Write build/rust-project.json of the Linux tree in DIR, the crates
+## of the build for rust-analyzer, with make's target of that name. The
+## build's .config has Rust:
+##
+##   tasks/kernel/rust-analyzer --directory ~/linux
+##
+## Its tool's output goes to stdout and stderr in
+## build/logs/kernel-rust-analyzer/ of DIR.
+. "$(dirname "$0")/../common/task"
+. "$(dirname "$0")/../common/kbuild"
+. "$(dirname "$0")/../common/unit"
+
+transcript
+"${unit[@]}" "${make[@]}" rust-analyzer

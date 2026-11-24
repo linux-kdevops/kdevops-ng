@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/kernel/scripts_gdb --directory DIR
+##
+## Make the GDB scripts of the Linux tree in DIR in build/, the lx-
+## commands that gdb loads with build/vmlinux, with make's target of
+## that name:
+##
+##   tasks/kernel/scripts_gdb --directory ~/linux
+##
+## Its tool's output goes to stdout and stderr in
+## build/logs/kernel-scripts_gdb/ of DIR.
+. "$(dirname "$0")/../common/task"
+. "$(dirname "$0")/../common/kbuild"
+. "$(dirname "$0")/../common/unit"
+
+transcript
+"${unit[@]}" "${make[@]}" scripts_gdb
