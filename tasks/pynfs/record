@@ -1,17 +1,20 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/pynfs/record --directory DIR --machine NAME
+## Usage: tasks/pynfs/record --directory DIR --machine NAME --shape HEX
 ##
 ## File what pynfs left of each test in the guest of the machine NAME,
 ## on the kernel the Linux tree in DIR built, with krecord pynfs, and
 ## print filed=yes, or filed=no where no run has ended there yet. The
-## machine runs:
+## machine runs. Its shape HEX (tasks/qemu-system/shape) files the
+## version's whole run:
 ##
-##   tasks/pynfs/record --directory ~/linux --machine pynfs-v41-series
+##   tasks/pynfs/record --directory ~/linux --machine pynfs-v41-series \
+##       --shape HEX
 ##
 ## The tool's output goes to build/logs/pynfs-record/NAME/.
 . "$(dirname "$0")/../common/task"
 . "$(dirname "$0")/../common/kbuild"
+: "${shape:?}"
 . "$(dirname "$0")/../common/pynfs"
 # Two machines on one tree file at once.
 # shellcheck disable=SC2034 # common/unit names the log after it
@@ -31,5 +34,5 @@ fi
 pid=$(machinectl --user show "$machine" --property=Leader --value)
 qemu=$(readlink "/proc/$pid/exe")
 "${unit[@]}" krecord pynfs --results "$results" "${config[@]}" \
-	--qemu "$qemu" "${producer[@]}"
+	--qemu "$qemu" --shape "$shape" "${producer[@]}"
 echo filed=yes

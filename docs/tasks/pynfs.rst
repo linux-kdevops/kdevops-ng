@@ -94,11 +94,12 @@ The run
    :caption: host
    :class: cmd-host
 
-   $ tasks/pynfs/start --machine pynfs-v41-series
-   $ tasks/pynfs/record --directory ~/linux --machine pynfs-v41-series
+   $ tasks/pynfs/start --machine pynfs-v41-series --group all
+   $ tasks/pynfs/record --directory ~/linux --machine pynfs-v41-series \
+       --shape HEX
 
-:src:`start <tasks/pynfs/start>` starts the guest's unit
-``pynfs@4.1.service`` and returns when it is done. The unit exports the
+With ``--group all``, :src:`start <tasks/pynfs/start>` starts the guest's
+unit ``pynfs@4.1.service`` and returns when it is done. The unit exports the
 file system, waits until the server's grace period ends, which
 ``/proc/fs/nfsd/v4_end_grace`` says, and runs:
 
@@ -106,8 +107,8 @@ file system, waits until the server's grace period ends, which
    :caption: guest
 
    # cd /usr/lib/pynfs/nfs4.1
-   # ./testserver.py --json=/run/pynfs/4.1.json --maketree --uid=0 --gid=0 \
-       localhost:/export/pynfs all deleg xattr
+   # ./testserver.py --json=/run/pynfs/4.1.json --maketree --showomit \
+       --uid=0 --gid=0 localhost:/export/pynfs all deleg xattr
 
 ``nfs4.0`` takes ``all`` alone: ``deleg`` and ``xattr`` name tests of
 ``nfs4.1`` that its ``all`` leaves out. ``testserver.py`` exits 0 where
@@ -115,11 +116,63 @@ it ran, whatever its tests found, so ``start`` fails only where the run
 did not happen. :src:`is-active <tasks/pynfs/is-active>` says whether
 the unit is running.
 
+``--group`` also takes the code of one test, as ``EID4``, which runs
+alone as ``pynfs-4.1-test@EID4.service`` and leaves its files as
+``4.1-EID4.json`` and so on: a test whose verdict differs from the
+base's is run again that way.
+
+pynfs has no pass that says what a test needs without running it: a
+test asks the server and ends as ``UNSUPPORTED`` where the server lacks
+what it tests. ``--showomit`` prints each test pynfs left out since one
+it depends on did not pass, with that reason, and both are filed as
+skips. A test that ``all`` does not ask for is in no output.
+
 The results lie in the share, under the kernel's release and the first
 twelve digits of the SHA-256 of its ``.config``: ``4.1.json``, what
 ``testserver.py`` wrote, ``4.1.stdout`` and ``4.1.stderr``, what it
 printed, and ``4.1.done``, what the guest's service manager shows of the
 unit once it ended, with its line, its stamps and its exit status.
+
+What a run leaves out
+=====================
+
+``all`` is a flag a test carries or not, and ``testserver.py`` runs the
+tests of the flags it is given. ``--showcodesflags`` lists each test's.
+At the commit ``e315fb8`` of pynfs, the tests without ``all`` are 88 of
+689 in ``nfs4.0`` and 68 of 266 in ``nfs4.1``, and no run here asks for
+them yet:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 60 20 20
+
+   * - Flags
+     - nfs4.0
+     - nfs4.1
+   * - ``delegations``, ``writedelegations``
+     - 32
+     -
+   * - ``fslocations``
+     - 13
+     -
+   * - ``reboot``
+     - 8
+     - 11
+   * - ``ganesha``
+     - 21
+     - 8
+   * - ``flex``, ``pnfs``, ``block``
+     -
+     - 39
+   * - The others: ``fairlocks``, ``spoof``, ``special``, ``gss``,
+       ``courteous``, ``destroy_session`` and those with no flag but
+       ``everything``
+     - 14
+     - 10
+
+A test with several of these flags is counted once, in the first row
+that names one of them. What each flag's tests need of the guest, and
+which the guest can have, is not worked out yet.
 
 The records
 ===========
@@ -128,9 +181,28 @@ The records
 :cmd:`krecord` ``pynfs``, as ``pynfs/nfs4.1/CODE.json`` under the commit
 (:doc:`/records`), and prints ``filed=yes``, or ``filed=no`` where no
 run has ended. A test's verdict is the word ``testserver.py`` printed
-of it: ``PASS``, ``FAILURE``, ``UNSUPPORTED``, a skip, or ``WARNING``,
-a pass that keeps the warning. pynfs dates no test, so a record has the
-time its run started, with the test's own seconds.
+of it: ``PASS``, ``FAILURE``, ``UNSUPPORTED`` or ``OMIT``, both skips,
+or ``WARNING``, a pass that keeps the warning. pynfs dates no test, so
+a record has the time its run started, with the test's own seconds.
+``--shape`` is the shape :src:`shape <tasks/qemu-system/shape>` prints
+for the family, and files the version's whole run as
+``pynfs/nfs4.1.json``.
+
+:src:`baseline <tasks/pynfs/baseline>` asks the records whether a tree's
+run of a version is there already, as blktests' does of a group
+(:doc:`blktests`), and :src:`turned <tasks/pynfs/turned>` which tests a
+series' tree turned against its base:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ tasks/pynfs/baseline --directory ~/linux-base \
+       --machine pynfs-v41-base --shape HEX --copy-in ~/src/pynfs \
+       --qemu /usr/bin/qemu-system-x86_64
+   found=no
+   $ tasks/pynfs/turned --directory ~/linux --machine pynfs-v41-series
+   tests=0
 
 The ``pynfs`` workflow starts the machine, runs and files
 (:doc:`/engines/dagu`):
@@ -140,6 +212,20 @@ The ``pynfs`` workflow starts the machine, runs and files
    :class: cmd-host
 
    $ dagu --config engines/dagu/config.yaml start pynfs -- \
-       machine=pynfs-v41-series directory=~/linux
+       machine=pynfs-v41-series directory=~/linux shape=HEX
+
+For a series posted on a list, ``series`` builds it and its base, runs
+pynfs in a machine of each, the base's unless the records hold its run,
+and runs each test that turned again on both, with ``pynfs_machines``:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ dagu --config engines/dagu/config.yaml start series -- \
+       message_id=20260101-topic-v1-0-0123456789ab@example.org \
+       directory=~/linux \
+       profile=guest+pynfs+kernel-nfsd-sunrpc-and-lockd-servers \
+       'pynfs_machines=["pynfs-v40","pynfs-v41"]' pynfs_copy_in=~/src/pynfs
 
 .. _pynfs: https://github.com/linux-nfs/pynfs

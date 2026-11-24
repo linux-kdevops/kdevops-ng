@@ -1,18 +1,19 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/pynfs/start --machine NAME
+## Usage: tasks/pynfs/start --machine NAME --group WORD
 ##
-## Run the tests of pynfs for the version the name of the machine NAME
-## says, in its guest and against the guest's own NFS server, as the
-## guest's unit pynfs@VERSION.service, and return when it is done:
+## Run pynfs in the guest of the machine NAME, against the guest's own
+## NFS server, for the version its name says, and return when it is
+## done. WORD is all, every test the version's flags ask for, or the
+## code of one test (docs/tasks/pynfs.rst):
 ##
-##   tasks/pynfs/start --machine pynfs-v41-series
-##
-## It runs on the host and reaches the guest as systemctl does with
-## --host. It succeeds where testserver.py ran to its end, whatever its
-## tests found.
+##   tasks/pynfs/start --machine pynfs-v41-series --group all
+##   tasks/pynfs/start --machine pynfs-v41-series --group EID4
 . "$(dirname "$0")/../common/task"
+: "${group:?}"
 . "$(dirname "$0")/../common/pynfs"
+unit=pynfs@$version.service
+[ "$group" = all ] || unit=pynfs-$version-test@$group.service
 
 transcript
-systemctl --host "$machine" start "pynfs@$version.service"
+systemctl --host "$machine" start "$unit"

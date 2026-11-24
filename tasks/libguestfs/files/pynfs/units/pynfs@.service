@@ -20,8 +20,9 @@ ExecStartPre=rm --force /run/pynfs/%i.stdout /run/pynfs/%i.stderr \
 ExecStartPre=exportfs -ra
 # A server in its grace period refuses what the tests open.
 ExecStartPre=sh -c 'until grep --quiet Y /proc/fs/nfsd/v4_end_grace; do sleep 1; done'
+# --showomit prints each test left out for one it depends on, with why.
 ExecStart=/usr/lib/pynfs/nfs%I/testserver.py --json=/run/pynfs/%i.json \
-	--maketree --uid=0 --gid=0 localhost:/export/pynfs all
+	--maketree --showomit --uid=0 --gid=0 localhost:/export/pynfs all
 # What the manager shows of the run above, with its line, its stamps
 # and testserver.py's exit status, for the record of the run.
 ExecStart=sh -c 'systemctl show --timestamp=unix --property=ExecStart %n \

@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/pynfs/group --machine NAME
+##
+## Print group=all, the word tasks/pynfs/start takes for every test of
+## the version the name of the machine NAME says, for a workflow to
+## start, once the name is one of the family's:
+##
+##   tasks/pynfs/group --machine pynfs-v41-series
+. "$(dirname "$0")/../common/task"
+. "$(dirname "$0")/../common/pynfs"
+
+transcript
+echo group=all
