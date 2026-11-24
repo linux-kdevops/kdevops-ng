@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+description: >-
+  Run pynfs in a machine, against the NFS server of its own guest, and
+  file its records (docs/engines/dagu.rst).
+working_dir: ../../..
+type: chain
+params:
+  schema:
+    type: object
+    required: [machine, directory]
+    additionalProperties: false
+    properties:
+      machine:
+        type: string
+        description: The machine, which pynfs-machine made.
+      directory:
+        type: string
+        description: The Linux tree whose kernel the machine boots.
+
+steps:
+  - id: qemu_system_start
+    run: tasks/qemu-system/start --machine "${machine}"
+
+  # A guest takes no connection until its sshd listens: two minutes of
+  # tries cover a boot.
+  - id: qemu_system_is_active
+    run: tasks/qemu-system/is-active --machine "${machine}"
+    retry_policy:
+      limit: 60
+      interval_sec: 2
+
+  # start succeeds where testserver.py ran to its end, whatever its
+  # tests found.
+  - id: pynfs_start
+    run: tasks/pynfs/start --machine "${machine}"
+
+  - id: pynfs_record
+    run: tasks/pynfs/record --directory ${directory} --machine "${machine}"

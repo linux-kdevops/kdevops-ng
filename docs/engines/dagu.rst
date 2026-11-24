@@ -122,6 +122,14 @@ defaults, and Dagu refuses a name it does not declare:
        test.
    * - :src:`blktests-remove <engines/dagu/dags/blktests-remove.yaml>`
      - Removes the machines of the family, and a distribution's disk.
+   * - :src:`pynfs-disk <engines/dagu/dags/pynfs-disk.yaml>`
+     - Makes the disk the pynfs machines are overlays of, from a
+       distribution's image and your pynfs tree (:doc:`/tasks/pynfs`).
+   * - :src:`pynfs-machine <engines/dagu/dags/pynfs-machine.yaml>`
+     - Makes one machine of the pynfs family for a tree.
+   * - :src:`pynfs <engines/dagu/dags/pynfs.yaml>`
+     - Starts a machine, runs pynfs against its guest's own NFS server
+       and files its records.
    * - :src:`fio <engines/dagu/dags/fio.yaml>`
      - Runs a fio job a number of times in a machine and files each run.
    * - :src:`series <engines/dagu/dags/series.yaml>`
