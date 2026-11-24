@@ -53,7 +53,7 @@ name, with that key:
 .. code-block:: text
    :caption: ~/.ssh/guests.conf
 
-   Host guest guest-* blktests-*
+   Host guest guest-* blktests-* fio-* pynfs-*
        ProxyCommand /usr/lib/systemd/systemd-ssh-proxy machine/%n %p
        ProxyUseFdpass yes
        User root

@@ -37,6 +37,7 @@ argument, as ``--directory`` is :cmd:`make`'s own.
    krecords
    libguestfs
    lorefetch
+   pynfs
    qemu
    qemu-system
    smatch

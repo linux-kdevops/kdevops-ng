@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/pynfs/config --machine NAME
+##
+## Make the share of the machine NAME, pynfs/ of its state directory,
+## which its guest mounts at /var/lib/pynfs and leaves its results in.
+## pynfs takes no file of settings: its flags are in the guest's unit.
+##
+##   tasks/pynfs/config --machine pynfs-v41-series
+. "$(dirname "$0")/../common/task"
+. "$(dirname "$0")/../common/pynfs"
+
+transcript
+mkdir --parents --verbose "$share"

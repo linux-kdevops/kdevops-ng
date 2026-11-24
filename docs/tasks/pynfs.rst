@@ -1,0 +1,145 @@
+.. SPDX-License-Identifier: copyleft-next-0.3.1
+
+=====
+pynfs
+=====
+
+`pynfs`_ tests an NFSv4 server against the protocol: its
+``testserver.py`` sends the server requests and checks each answer. It
+runs in a guest that boots the kernel under test
+(:doc:`/getting-started/guest`), against the NFS server of that same
+guest, over loopback, so one machine a kernel tests its ``nfsd``.
+
+Debian does not package pynfs, and it has no release: the guest runs
+the commit of your tree.
+
+The disk
+========
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ git clone https://github.com/linux-nfs/pynfs ~/src/pynfs
+   $ tasks/libguestfs/install \
+       --directory ~/.local/state/machines/pynfs-debian-14-packages \
+       --distribution debian-14 --profile pynfs
+   $ tasks/libguestfs/pynfs \
+       --directory ~/.local/state/machines/pynfs-debian-14 \
+       --copy-in ~/src/pynfs
+
+The ``pynfs`` profile holds what pynfs' README lists to build it, the
+distribution's NFS server, and ``xfsprogs`` (:doc:`libguestfs`).
+:src:`tasks/libguestfs/pynfs` copies your tree into the disk and builds
+it there with its ``setup.py``, as ``/usr/lib/pynfs``: pynfs runs from
+the tree it was built in. The task writes the commit as
+``/usr/lib/pynfs/version`` and where it can be read as
+``/usr/lib/pynfs/url``, for a record to name. It also gives the guest:
+
+``/etc/exports.d/pynfs.exports``
+   One export, ``/export/pynfs``, with ``rw,insecure,no_root_squash``:
+   pynfs connects from a port above 1023 and makes its tree as root.
+
+``/etc/nfs.conf.d/pynfs.conf``
+   ``vers4.0=y``, which a server may leave off and ``nfs4.0`` tests.
+
+``pynfs-mkfs.service`` and ``export-pynfs.mount``
+   An XFS file system on the first namespace of the machine's NVMe
+   controller, made at each boot and mounted at ``/export/pynfs``. The
+   namespace is a new file at each start of the machine, so every run
+   starts from an empty export.
+
+``pynfs@.service``
+   The unit that runs the tests, below.
+
+The kernel
+==========
+
+The ``pynfs`` kernel profile builds what the guest needs beside the
+server under test: ``/proc/config.gz``, NVMe and XFS. It goes with
+``guest`` and the profile of the entry under test:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ tasks/kernel/merge_config --directory ~/linux \
+       --profile guest+pynfs+kernel-nfsd-sunrpc-and-lockd-servers
+
+The machine
+===========
+
+A machine of the family is named ``pynfs-v40-...`` or ``pynfs-v41-...``,
+for the minor version whose tests it runs. A machine's name is its
+guest's host name, and takes no dot. Give :cmd:`ssh` the name's
+pattern beside the others' (:ref:`guest-ssh`): ``Host ... pynfs-*``.
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ dagu --config engines/dagu/config.yaml start pynfs-disk -- \
+       copy_in=~/src/pynfs
+   $ dagu --config engines/dagu/config.yaml start pynfs-machine -- \
+       machine=pynfs-v41-series directory=~/linux
+
+:src:`tasks/pynfs/config` makes the machine's share, ``pynfs/`` of its
+state directory, which the guest mounts at ``/var/lib/pynfs``. pynfs
+takes no file of settings.
+
+The run
+=======
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ tasks/pynfs/start --machine pynfs-v41-series
+   $ tasks/pynfs/record --directory ~/linux --machine pynfs-v41-series
+
+:src:`start <tasks/pynfs/start>` starts the guest's unit
+``pynfs@4.1.service`` and returns when it is done. The unit exports the
+file system, waits until the server's grace period ends, which
+``/proc/fs/nfsd/v4_end_grace`` says, and runs:
+
+.. code-block:: console
+   :caption: guest
+
+   # cd /usr/lib/pynfs/nfs4.1
+   # ./testserver.py --json=/run/pynfs/4.1.json --maketree --uid=0 --gid=0 \
+       localhost:/export/pynfs all deleg xattr
+
+``nfs4.0`` takes ``all`` alone: ``deleg`` and ``xattr`` name tests of
+``nfs4.1`` that its ``all`` leaves out. ``testserver.py`` exits 0 where
+it ran, whatever its tests found, so ``start`` fails only where the run
+did not happen. :src:`is-active <tasks/pynfs/is-active>` says whether
+the unit is running.
+
+The results lie in the share, under the kernel's release and the first
+twelve digits of the SHA-256 of its ``.config``: ``4.1.json``, what
+``testserver.py`` wrote, ``4.1.stdout`` and ``4.1.stderr``, what it
+printed, and ``4.1.done``, what the guest's service manager shows of the
+unit once it ended, with its line, its stamps and its exit status.
+
+The records
+===========
+
+:src:`record <tasks/pynfs/record>` files each test with kresults'
+:cmd:`krecord` ``pynfs``, as ``pynfs/nfs4.1/CODE.json`` under the commit
+(:doc:`/records`), and prints ``filed=yes``, or ``filed=no`` where no
+run has ended. A test's verdict is the word ``testserver.py`` printed
+of it: ``PASS``, ``FAILURE``, ``UNSUPPORTED``, a skip, or ``WARNING``,
+a pass that keeps the warning. pynfs dates no test, so a record has the
+time its run started, with the test's own seconds.
+
+The ``pynfs`` workflow starts the machine, runs and files
+(:doc:`/engines/dagu`):
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ dagu --config engines/dagu/config.yaml start pynfs -- \
+       machine=pynfs-v41-series directory=~/linux
+
+.. _pynfs: https://github.com/linux-nfs/pynfs

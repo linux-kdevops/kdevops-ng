@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/pynfs/is-active --machine NAME
+##
+## Say whether the guest of the machine NAME is running its tests now,
+## as active=yes or active=no: its unit pynfs@VERSION.service is
+## activating, as a oneshot unit is while its tests run, or active. A
+## guest that does not answer is active=unreachable:
+##
+##   tasks/pynfs/is-active --machine pynfs-v41-series
+##
+## It runs on the host and reaches the guest as systemctl does with
+## --host, which waits as long as ssh does (docs/getting-started/guest.rst).
+. "$(dirname "$0")/../common/task"
+. "$(dirname "$0")/../common/pynfs"
+
+transcript
+# systemctl fails where the guest answers nothing, and that is no
+# failure of this task: it is the fact asked for.
+if ! state=$(systemctl --host "$machine" show --property=ActiveState --value "pynfs@$version.service"); then
+	echo active=unreachable
+	exit 0
+fi
+case $state in
+activating | active) echo active=yes ;;
+*) echo active=no ;;
+esac
