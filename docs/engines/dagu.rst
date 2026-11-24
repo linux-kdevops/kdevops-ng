@@ -148,6 +148,9 @@ defaults, and Dagu refuses a name it does not declare:
    * - :src:`prep <engines/dagu/dags/prep.yaml>`
      - Does the same for the series of the b4 prep branch a tree of
        yours has checked out, which no list has yet.
+   * - :src:`prep-kernel <engines/dagu/dags/prep-kernel.yaml>`
+     - Builds the kernel of that branch and nothing else, for a machine
+       to boot.
    * - :src:`lore <engines/dagu/dags/lore.yaml>`
      - Fetches from lore the series that change the files of a kernel
        profile's ``MAINTAINERS`` entry, and files each as a record
@@ -269,6 +272,22 @@ committed, so commit or stash them before the run starts. The series is
 filed with the branch as its ref. Run again after an amend or a rebase,
 the worktrees move to the new commits, :cmd:`make` builds what changed,
 and a check of a commit the records hold already is skipped.
+
+Between two runs, ``prep-kernel`` builds the branch's last commit in
+the series' worktree and runs no check and no test. A machine that a
+run made boots that build at its next start
+(:doc:`/tasks/qemu-system`):
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ dagu --config engines/dagu/config.yaml start prep-kernel -- \
+       directory=~/linux
+   $ tasks/qemu-system/restart --machine blktests-nvme-series
+
+It takes ``profile`` as ``prep`` does, with the same default: give
+both the same profiles, or the build is configured anew.
 
 A run again
 ===========
