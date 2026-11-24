@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/fstests/start --machine NAME --group WORD
+##
+## Run fstests in the guest of the machine NAME, in the section its name
+## says, and return when it is done. WORD is a group, as auto, or a
+## test, as generic/001 (docs/tasks/fstests.rst):
+##
+##   tasks/fstests/start --machine fstests-nfs-v42-series --group auto
+##   tasks/fstests/start --machine fstests-nfs-v42-series --group generic/001
+. "$(dirname "$0")/../common/task"
+: "${group:?}"
+. "$(dirname "$0")/../common/fstests"
+unit=fstests-group@$group.service
+[[ $group != */* ]] || unit=fstests@${group//\//-}.service
+
+transcript
+systemctl --host "$machine" start "$unit"

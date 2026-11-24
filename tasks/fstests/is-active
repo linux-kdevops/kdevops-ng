@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/fstests/is-active --machine NAME --group WORD
+##
+## Say whether the guest of the machine NAME is running WORD now, a
+## group or a test of fstests, as active=yes or active=no. A guest that
+## does not answer is active=unreachable:
+##
+##   tasks/fstests/is-active --machine fstests-nfs-v42-series --group auto
+##
+## It runs on the host and reaches the guest as systemctl does with
+## --host, which waits as long as ssh does (docs/getting-started/guest.rst).
+. "$(dirname "$0")/../common/task"
+: "${group:?}"
+. "$(dirname "$0")/../common/fstests"
+unit=fstests-group@$group.service
+[[ $group != */* ]] || unit=fstests@${group//\//-}.service
+
+transcript
+# systemctl fails where the guest answers nothing, and that is no
+# failure of this task: it is the fact asked for.
+if ! state=$(systemctl --host "$machine" show --property=ActiveState --value "$unit"); then
+	echo active=unreachable
+	exit 0
+fi
+case $state in
+activating | active) echo active=yes ;;
+*) echo active=no ;;
+esac

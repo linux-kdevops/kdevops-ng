@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/fstests/record --directory DIR --machine NAME --shape HEX
+##
+## File what fstests left of each test in the guest of the machine NAME,
+## on the kernel the Linux tree in DIR built, with krecord fstests, and
+## print filed=yes, or filed=no where no run has ended there yet. The
+## machine runs. Its shape HEX (tasks/qemu-system/shape) files a group's
+## whole run:
+##
+##   tasks/fstests/record --directory ~/linux \
+##       --machine fstests-nfs-v42-series --shape HEX
+##
+## The tool's output goes to build/logs/fstests-record/NAME/.
+. "$(dirname "$0")/../common/task"
+. "$(dirname "$0")/../common/kbuild"
+: "${shape:?}"
+. "$(dirname "$0")/../common/fstests"
+# Two machines on one tree file at once.
+# shellcheck disable=SC2034 # common/unit names the log after it
+object=$machine
+settings+=(--property=StateDirectory=krecords)
+. "$(dirname "$0")/../common/unit"
+# The guest names its results for the build it runs, as blktests' does.
+# shellcheck disable=SC2154 # tasks/common/kbuild sets build
+sum=$(sha256sum <"$build/.config")
+results=$share/$(<"$build/include/config/kernel.release")-${sum::12}
+
+transcript
+if [ -z "$(find "$results" -maxdepth 1 -name '*.done' -print -quit 2>/dev/null)" ]; then
+	echo filed=no
+	exit 0
+fi
+pid=$(machinectl --user show "$machine" --property=Leader --value)
+qemu=$(readlink "/proc/$pid/exe")
+"${unit[@]}" krecord fstests --results "$results" "${config[@]}" \
+	--qemu "$qemu" --shape "$shape" "${producer[@]}"
+echo filed=yes

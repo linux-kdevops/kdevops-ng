@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/fstests/turned --directory DIR --machine NAME
+##
+## Ask the records, with krecord fstests, which tests of the section the
+## machine NAME is named for the series of the Linux tree in DIR turned
+## against its base: failed where the base passed, or passed where it
+## failed. Print test=TEST for each, and tests=N, their number:
+##
+##   tasks/fstests/turned --directory ~/linux --machine fstests-nfs-v42-series
+##
+## Its tool's output goes to build/logs/fstests-turned/NAME/ of DIR.
+. "$(dirname "$0")/../common/task"
+. "$(dirname "$0")/../common/kbuild"
+. "$(dirname "$0")/../common/fstests"
+# shellcheck disable=SC2034 # common/unit names the log after it
+object=$machine
+. "$(dirname "$0")/../common/unit"
+
+transcript
+"${unit[@]}" krecord fstests --turned "$named" --config build/.config
+sed --quiet --regexp-extended 's/^(introduced|fixed)=/test=/p' "$log/stdout" |
+	sort --unique | tee /dev/stderr | wc --lines | sed 's/^/tests=/'

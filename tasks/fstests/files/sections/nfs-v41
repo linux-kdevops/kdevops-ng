@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# NFSv4.1. The lines of sections/nfs come before these.
+TEST_FS_MOUNT_OPTS="-o vers=4.1"
+MOUNT_OPTIONS="-o vers=4.1"

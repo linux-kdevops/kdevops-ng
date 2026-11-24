@@ -1,0 +1,24 @@
+# shellcheck shell=bash disable=SC2034 # the task that sources this reads them
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# What the name of the machine $machine says: fstests-SECTION-..., the
+# section of tasks/fstests/files/sections it runs, as $section, which
+# fstests' config and the records call $named, and
+# $share, the directory its guest mounts at /var/lib/fstests. A
+# machine's name is a host's, and takes no dot and no underscore.
+: "${machine:?}"
+sections=$(realpath "$(dirname "$0")/../fstests/files/sections")
+section=
+for file in "$sections"/*-*; do
+	name=$(basename "$file")
+	case $machine in
+	"fstests-$name" | "fstests-$name"-*) section=$name ;;
+	esac
+done
+unset file name
+if [ -z "$section" ]; then
+	echo "$0: $machine names no section of $sections: fstests-SECTION-..." >&2
+	exit 2
+fi
+# fstests names a section with letters, digits and _.
+named=${section//-/_}
+share=${XDG_STATE_HOME:-$HOME/.local/state}/qemu-system/$machine/fstests

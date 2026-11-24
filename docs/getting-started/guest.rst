@@ -53,7 +53,7 @@ name, with that key:
 .. code-block:: text
    :caption: ~/.ssh/guests.conf
 
-   Host guest guest-* blktests-* fio-* pynfs-*
+   Host guest guest-* blktests-* fio-* pynfs-* fstests-*
        ProxyCommand /usr/lib/systemd/systemd-ssh-proxy machine/%n %p
        ProxyUseFdpass yes
        User root
@@ -76,12 +76,13 @@ reach a guest take their wait from them, and without them it has none.
 The host keys are not kept: a guest gets new
 ones each time its disk is made. Name your guests ``guest`` or
 ``guest-...``, or add their names to the ``Host`` line. A machine of a
-suite is named for its family, ``blktests-...``, ``fio-...`` or
-``pynfs-...``, and the line holds a pattern for each: a name that no
-pattern matches reaches :cmd:`ssh` as a host of the network, which it
-cannot resolve, and every task that reaches the guest then fails with
-``Could not resolve hostname``. Add a family's pattern when you first
-make a machine of it. Include the file from your own configuration:
+suite is named for its family, ``blktests-...``, ``fio-...``,
+``pynfs-...`` or ``fstests-...``, and the line holds a pattern for
+each. A name that no pattern matches reaches :cmd:`ssh` as a host of
+the network, which it cannot resolve, and every task that reaches the
+guest then fails with ``Could not resolve hostname``. Add a family's
+pattern when you first make a machine of it.
+Include the file from your own configuration:
 
 .. code-block:: diff
    :caption: ~/.ssh/config

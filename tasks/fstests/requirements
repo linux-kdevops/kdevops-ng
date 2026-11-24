@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/fstests/requirements --machine NAME --group GROUP
+##
+## Stop each test of the group GROUP of fstests, in the guest of the
+## machine NAME, after what it requires of the system, and print
+## skip=TEST REASON for each test that a requirement leaves out, with
+## skips=N, their number, and met=N, the tests that would run:
+##
+##   tasks/fstests/requirements --machine fstests-nfs-v42-series --group auto
+##
+## It needs a fstests that has REQUIRE_ONLY (docs/tasks/fstests.rst).
+. "$(dirname "$0")/../common/task"
+: "${group:?}"
+. "$(dirname "$0")/../common/fstests"
+
+transcript
+systemctl --host "$machine" start "fstests-requirements@$group.service"
+# The guest's share has the results of the kernel it runs, the one
+# directory the unit just wrote.
+results=$(find "$share" -mindepth 2 -maxdepth 2 -name "$group.requirements" -newer "$share/local.config" -print -quit)
+: "${results:?}"
+# check keeps each test's reason in TEST.notrun, one or more lines.
+cd "$results/$named"
+find . -name '*.notrun' -printf '%P\n' | sort | while read -r file; do
+	printf 'skip=%s %s\n' "${file%.notrun}" "$(tr '\n' ' ' <"$file" | sed 's/ *$//')"
+done | tee "$results/skips"
+echo "met=$(grep --count ' requirements met$' "$results/skips" || true)"
+echo "skips=$(grep --count --invert-match ' requirements met$' "$results/skips" || true)"

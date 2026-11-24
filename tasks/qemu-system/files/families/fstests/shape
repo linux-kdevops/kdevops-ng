@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# The files that make a machine of the family, from the top of the
+# checkout: tasks/qemu-system/shape hashes them, and a workflow makes a
+# machine again where one changed.
+tasks/common/fstests
+tasks/fstests/config
+tasks/fstests/files/sections/*
+tasks/libguestfs/files/fstests/exports
+tasks/libguestfs/files/fstests/nfs.conf
+tasks/libguestfs/files/fstests/units/*
+tasks/libguestfs/files/images/*
+tasks/libguestfs/files/profiles/*/fstests
+tasks/libguestfs/files/profiles/*/nfs
+tasks/libguestfs/files/sysusers/fstests.conf
+tasks/libguestfs/files/units/suite-machine@.service
+tasks/libguestfs/fstests
+tasks/qemu-system/files/families/10-machine.conf
+tasks/qemu-system/files/families/fstests/cmdline
+tasks/qemu-system/files/families/fstests/fstests-.qemu.d/*
+tasks/qemu-system/files/families/fstests/shape
+tasks/qemu-system/files/families/template.qemu
+tasks/qemu-system/machine
