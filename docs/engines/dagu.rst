@@ -108,6 +108,9 @@ defaults, and Dagu refuses a name it does not declare:
    * - :src:`qemu <engines/dagu/dags/qemu.yaml>`
      - Downloads a QEMU tree's subprojects, configures it for its
        targets and builds it, for a machine to run (:doc:`/tasks/qemu`).
+   * - :src:`prep-qemu <engines/dagu/dags/prep-qemu.yaml>`
+     - Builds the QEMU of the b4 prep branch a QEMU tree has checked
+       out, and has machines run it.
    * - :src:`kernel-check <engines/dagu/dags/kernel-check.yaml>`
      - Runs each check of :doc:`/tasks/kernel` that has something to
        look at in a series.
@@ -291,6 +294,19 @@ run made boots that build at its next start
 
 It takes ``profile`` as ``prep`` does, with the same default: give
 both the same profiles, or the build is configured anew.
+
+``prep-qemu`` does the same for a b4 prep branch of a QEMU tree: it
+builds the branch's last commit in a worktree of its own, under the
+branch's change-id, with ``qemu``. Each machine of ``machines`` runs
+that build from its next start:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ dagu --config engines/dagu/config.yaml start prep-qemu -- \
+       directory=~/qemu 'machines=["blktests-nvme-series"]'
+   $ tasks/qemu-system/restart --machine blktests-nvme-series
 
 A run again
 ===========

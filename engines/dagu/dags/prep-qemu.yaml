@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+description: >-
+  Build the QEMU of the b4 prep branch a QEMU tree has checked out, in
+  the series' worktree, and have machines run it: no check and no test
+  (docs/engines/dagu.rst).
+working_dir: ../../..
+type: chain
+params:
+  schema:
+    type: object
+    required: [directory]
+    additionalProperties: false
+    properties:
+      directory:
+        type: string
+        description: The QEMU tree with the b4 prep branch checked out.
+      target_list:
+        type: string
+        default: x86_64-softmmu
+        description: The targets to build, joined by commas.
+      machines:
+        type: array
+        items: {type: string}
+        default: []
+        description: The machines that run this build from their next start.
+
+steps:
+  - id: b4_prep
+    run: >-
+      engines/dagu/facts end_commit change_id -- tasks/b4/prep
+      --directory ${directory}
+    outputs:
+      - name: end_commit
+      - name: change_id
+
+  - id: git_worktree
+    run: >-
+      tasks/git/worktree --directory ${directory}
+      --path ~/.local/state/b4/${steps.b4_prep.outputs.change_id}/series
+      --commit-ish "${steps.b4_prep.outputs.end_commit}"
+
+  - id: git_switch
+    run: >-
+      tasks/git/switch
+      --directory ~/.local/state/b4/${steps.b4_prep.outputs.change_id}/series
+      --commit-ish "${steps.b4_prep.outputs.end_commit}"
+
+  - id: qemu
+    action: dag.run
+    with:
+      dag: qemu
+      params:
+        directory: ~/.local/state/b4/${steps.b4_prep.outputs.change_id}/series
+        target_list: ${target_list}
+
+  - id: each_machine
+    foreach:
+      items: ${machines}
+      as: machine
+      max_concurrent: 1
+      steps:
+        - id: qemu_system_qemu
+          run: >-
+            tasks/qemu-system/qemu --machine "${foreach.machine}"
+            --directory ~/.local/state/b4/${steps.b4_prep.outputs.change_id}/series
