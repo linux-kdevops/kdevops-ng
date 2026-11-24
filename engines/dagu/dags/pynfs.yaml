@@ -1,13 +1,14 @@
 # SPDX-License-Identifier: copyleft-next-0.3.1
 description: >-
-  Run pynfs in a machine, against the NFS server of its own guest, and
-  file its records (docs/engines/dagu.rst).
+  Run pynfs in a machine, against the NFS server of its own guest, every
+  test of the machine's version or tests by their codes, and file their
+  records (docs/engines/dagu.rst).
 working_dir: ../../..
 type: chain
 params:
   schema:
     type: object
-    required: [machine, directory]
+    required: [machine, directory, shape]
     additionalProperties: false
     properties:
       machine:
@@ -16,6 +17,21 @@ params:
       directory:
         type: string
         description: The Linux tree whose kernel the machine boots.
+      shape:
+        type: string
+        description: The machine's shape, as tasks/qemu-system/shape prints it.
+      group:
+        type: array
+        items: {type: string}
+        default: [all]
+        description: "Each word to run: all, or the code of a test, as EID4."
+
+# What a run cut short left is filed before the run ends.
+handler_on:
+  failure:
+    run: >-
+      tasks/pynfs/record --directory ${directory} --machine "${machine}"
+      --shape "${shape}"
 
 steps:
   - id: qemu_system_start
@@ -31,8 +47,16 @@ steps:
 
   # start succeeds where testserver.py ran to its end, whatever its
   # tests found.
-  - id: pynfs_start
-    run: tasks/pynfs/start --machine "${machine}"
-
-  - id: pynfs_record
-    run: tasks/pynfs/record --directory ${directory} --machine "${machine}"
+  - id: each_word
+    foreach:
+      items: ${group}
+      as: word
+      max_concurrent: 1
+      steps:
+        - id: pynfs_start
+          run: tasks/pynfs/start --machine "${machine}" --group "${foreach.word}"
+        - id: pynfs_record
+          depends: [pynfs_start]
+          run: >-
+            tasks/pynfs/record --directory ${directory}
+            --machine "${machine}" --shape "${shape}"

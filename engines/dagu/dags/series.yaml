@@ -33,6 +33,15 @@ params:
         type: string
         default: ~/blktests
         description: Your blktests tree.
+      pynfs_machines:
+        type: array
+        items: {type: string}
+        default: []
+        description: "Each machine of the pynfs family, without the kernel, as pynfs-v41."
+      pynfs_copy_in:
+        type: string
+        default: ~/pynfs
+        description: Your pynfs tree.
       distribution: {type: string, default: debian-14}
       qemu: {type: string, default: ""}
       drop_in: {type: string, default: /dev/null}
@@ -174,6 +183,48 @@ steps:
               base: ~/.local/state/b4/${message_id}/base
               shape: ${steps.qemu_system_shape.outputs.shape}
               copy_in: ${copy_in}
+              distribution: ${distribution}
+              qemu: ${qemu}
+              drop_in: ${drop_in}
+              retries: ${retries}
+              confirm: ${confirm}
+
+  - id: pynfs_disk
+    action: dag.run
+    with:
+      dag: pynfs-disk
+      params:
+        copy_in: ${pynfs_copy_in}
+        distribution: ${distribution}
+    preconditions:
+      - condition: "${pynfs_machines}"
+        expected: "re:\\[[^\\]]"
+    continue_on:
+      skipped: true
+
+  - id: qemu_system_shape_pynfs
+    run: >-
+      engines/dagu/facts shape -- tasks/qemu-system/shape --family pynfs
+      --drop-in ${drop_in}
+    outputs:
+      - name: shape
+
+  - id: each_pynfs_machine
+    foreach:
+      items: ${pynfs_machines}
+      as: machine
+      steps:
+        - id: series_machine
+          action: dag.run
+          with:
+            dag: series-machine
+            params:
+              machine: ${foreach.machine}
+              family: pynfs
+              series: ~/.local/state/b4/${message_id}/series
+              base: ~/.local/state/b4/${message_id}/base
+              shape: ${steps.qemu_system_shape_pynfs.outputs.shape}
+              copy_in: ${pynfs_copy_in}
               distribution: ${distribution}
               qemu: ${qemu}
               drop_in: ${drop_in}

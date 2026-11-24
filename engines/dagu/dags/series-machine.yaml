@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: copyleft-next-0.3.1
 description: >-
   Make the two machines of one name for a series, one for the series'
-  kernel and one for its base's, run the name's group of blktests in
-  both at once, the base's unless the records hold its run, run each
-  test whose verdict the series turned again on both, and remove the
-  two machines (docs/engines/dagu.rst).
+  kernel and one for its base's, run the name's group of its family's
+  suite in both at once, the base's unless the records hold its run,
+  run each test whose verdict the series turned again on both, and
+  remove the two machines (docs/engines/dagu.rst).
 working_dir: ../../..
 type: graph
 params:
@@ -16,6 +16,11 @@ params:
       machine:
         type: string
         description: "The machines' name without the kernel: blktests-GROUP-..."
+      family:
+        type: string
+        enum: [blktests, pynfs]
+        default: blktests
+        description: The family the machines are of, whose tasks run.
       series:
         type: string
         description: The Linux tree of the series, built.
@@ -27,7 +32,7 @@ params:
         description: The machines' shape, as tasks/qemu-system/shape prints it.
       copy_in:
         type: string
-        description: The blktests tree the machines' disk is made from.
+        description: The suite's tree the machines' disk is made from.
       distribution: {type: string, default: debian-14}
       qemu: {type: string, default: ""}
       drop_in: {type: string, default: /dev/null}
@@ -44,7 +49,7 @@ params:
 
 steps:
   - id: blktests_group
-    run: engines/dagu/facts group -- tasks/blktests/group --machine "${machine}"
+    run: engines/dagu/facts group -- tasks/${family}/group --machine "${machine}"
     outputs:
       - name: group
 
@@ -58,7 +63,7 @@ steps:
   - id: machine_series
     action: dag.run
     with:
-      dag: blktests-machine
+      dag: ${family}-machine
       params:
         machine: ${machine}-series
         directory: ${series}
@@ -70,7 +75,7 @@ steps:
   - id: machine_base
     action: dag.run
     with:
-      dag: blktests-machine
+      dag: ${family}-machine
       params:
         machine: ${machine}-base
         directory: ${base}
@@ -82,7 +87,8 @@ steps:
     depends: [stop_base, machine_series]
 
   # The base's commit is in many a series' past, and its run of the
-  # group, with this blktests, QEMU and shape, is the same run again.
+  # group, with this build of the suite, QEMU and shape, is the same run
+  # again.
   - id: qemu_system_binary
     run: >-
       engines/dagu/facts binary -- tasks/qemu-system/binary
@@ -93,7 +99,7 @@ steps:
 
   - id: blktests_baseline
     run: >-
-      engines/dagu/facts found -- tasks/blktests/baseline --directory ${base}
+      engines/dagu/facts found -- tasks/${family}/baseline --directory ${base}
       --machine "${machine}-base" --shape "${shape}" --copy-in ${copy_in}
       --qemu "${steps.qemu_system_binary.outputs.binary}"
     outputs:
@@ -103,7 +109,7 @@ steps:
   - id: blktests_series
     action: dag.run
     with:
-      dag: blktests
+      dag: ${family}
       params:
         machine: ${machine}-series
         directory: ${series}
@@ -117,7 +123,7 @@ steps:
   - id: blktests_base
     action: dag.run
     with:
-      dag: blktests
+      dag: ${family}
       params:
         machine: ${machine}-base
         directory: ${base}
@@ -137,7 +143,7 @@ steps:
   # that a crash cut is filed in more than one.
   - id: blktests_turned
     run: >-
-      engines/dagu/facts 'test[tests]' -- tasks/blktests/turned
+      engines/dagu/facts 'test[tests]' -- tasks/${family}/turned
       --directory ${series} --machine "${machine}-series"
     outputs:
       - {name: tests, type: json}
@@ -153,6 +159,7 @@ steps:
         machine: ${machine}
         series: ${series}
         base: ${base}
+        family: ${family}
         shape: ${shape}
         retries: ${retries}
     repeat_policy:

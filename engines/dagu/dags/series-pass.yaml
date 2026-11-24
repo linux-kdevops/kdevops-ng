@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: copyleft-next-0.3.1
 description: >-
-  Run each test of blktests that a series turned once more in the two
-  machines of one name, the series' and its base's, at once, and
-  commit the records of both (docs/engines/dagu.rst).
+  Run each test of a family's suite that a series turned once more in
+  the two machines of one name, the series' and its base's, at once,
+  and commit the records of both (docs/engines/dagu.rst).
 working_dir: ../../..
 type: graph
 params:
@@ -14,6 +14,11 @@ params:
       machine:
         type: string
         description: "The machines' name without the kernel: blktests-GROUP-..."
+      family:
+        type: string
+        enum: [blktests, pynfs]
+        default: blktests
+        description: The family the machines are of, whose tasks run.
       series:
         type: string
         description: The Linux tree of the series, built.
@@ -41,7 +46,7 @@ handler_on:
 steps:
   - id: blktests_turned
     run: >-
-      engines/dagu/facts 'test[tests]' -- tasks/blktests/turned
+      engines/dagu/facts 'test[tests]' -- tasks/${family}/turned
       --directory ${series} --machine "${machine}-series"
     outputs:
       - {name: tests, type: json}
@@ -57,7 +62,7 @@ steps:
         - id: blktests_base
           action: dag.run
           with:
-            dag: blktests
+            dag: ${family}
             params:
               machine: ${machine}-base
               directory: ${base}
@@ -76,7 +81,7 @@ steps:
         - id: blktests_series
           action: dag.run
           with:
-            dag: blktests
+            dag: ${family}
             params:
               machine: ${machine}-series
               directory: ${series}

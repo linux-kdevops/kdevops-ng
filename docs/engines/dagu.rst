@@ -193,6 +193,9 @@ names as its base. It builds both with ``kernel``, checks both with
 ``kernel-check``, the base for what the series was checked for, makes
 the disk, and for each name of ``machines`` makes ``NAME-series`` and
 ``NAME-base`` and runs the name's group of blktests in both at once.
+``pynfs_machines`` names machines of the pynfs family the same way, as
+``pynfs-v41``, whose disk is made from ``pynfs_copy_in``
+(:doc:`/tasks/pynfs`).
 The base's group does not run where the records hold its run already,
 on the same commit and ``.config``, with the same blktests, QEMU and
 machine (:doc:`/tasks/blktests`): many series have one base. As
