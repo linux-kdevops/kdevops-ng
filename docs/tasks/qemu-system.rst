@@ -83,6 +83,10 @@ tree, at its path in your home, so the distribution's
 :cmd:`installkernel` makes the initramfs and the bootloader's entry.
 The guest needs no compiler, and boots that kernel from its next
 start. The distribution's kernel stays in the bootloader's menu.
+The firmware is SeaBIOS. The drop-in ``20-uefi.conf`` of
+:src:`tasks/qemu-system/files/drop-ins` makes it OVMF, by the paths of
+Debian's and Ubuntu's ``ovmf`` package, and a kernel for it is built
+with the ``uefi`` profile (:doc:`kernel`).
 :src:`tasks/kernel/install <tasks/kernel/install>` is the same line for
 a machine you are on, as root (:doc:`kernel`).
 
