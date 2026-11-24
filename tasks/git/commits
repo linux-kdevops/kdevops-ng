@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/git/commits --directory DIR --range RANGE
+##
+## Print each commit of RANGE in the tree in DIR as commit=HASH, the
+## oldest first, and commits=N, how many they are:
+##
+##   tasks/git/commits --directory ~/linux --range v7.3..
+##
+## It runs no unit and leaves no record: git reads the repository.
+. "$(dirname "$0")/../common/task"
+: "${directory:?} ${range:?}"
+
+transcript
+git -C "$directory" log --reverse --format=commit=%H "$range"
+echo "commits=$(git -C "$directory" rev-list --count "$range")"

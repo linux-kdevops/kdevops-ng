@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/git/switch --directory DIR --commit-ish COMMIT-ISH
+##
+## Check COMMIT-ISH out, detached, in the worktree in DIR, one that
+## tasks/git/worktree added:
+##
+##   tasks/git/switch --directory ~/wt/series --commit-ish HEAD~1
+##
+## It runs no unit and leaves no record: git writes the worktree's own
+## files, which is not the tree's build/ that a unit may write.
+. "$(dirname "$0")/../common/task"
+: "${directory:?} ${commit_ish:?}"
+
+transcript
+git -C "$directory" switch --detach "$commit_ish"
