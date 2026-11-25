@@ -50,6 +50,7 @@ jq --raw-output --rawfile before "$results/$job/stat.before" \
 	--started "$started" --seconds "$seconds" \
 	--machine "$results/machine" --install "$results/machine" \
 	--qemu "$qemu" --shape "$shape" --device "$log/device.json" \
+	--resources "$results/$job/cgroup" \
 	--metrics "$log/metrics" --job "$files/jobs/$job.fio" \
 	--line "$results/$job/unit" \
 	--output-file "$results/$job/stderr" "${config[@]}" "${producer[@]}"
