@@ -31,6 +31,8 @@ lasts goes to `designs/` before the work ends.
 - `designs/workflows.md`: the rules for a workflow and an engine.
 - `designs/guests.md`: how a guest boots a tree's kernel, and why dracut
   makes its initrd.
+- `designs/suites.md`: the pattern a test suite follows on a guest and
+  on bare metal, and what a new one adds.
 - `designs/lore.md`: how the mail of a `MAINTAINERS` entry is fetched
   from lore, and why.
 - `designs/output.md`: where a tool's output goes and why, with the

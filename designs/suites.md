@@ -1,0 +1,107 @@
+<!-- SPDX-License-Identifier: copyleft-next-0.3.1 -->
+
+# Suites
+
+A suite is a test program kdevops-ng builds from a developer's tree and
+runs on the kernel under test: fio, blktests, fstests and pynfs today.
+This page is the pattern every suite follows, on a guest and on bare
+metal, and what a new one adds. The reasons are in `designs/guests.md`,
+sections 5 and 7 to 10, and in 9b for fio.
+
+## 1. Where a suite's parts come from
+
+A suite's parts come from two places.
+
+- The distribution's packages give what a suite builds with and what
+  its tests call: compilers, headers, nvme-cli, xfsprogs, an NFS
+  server. In a guest, a profile of `tasks/libguestfs/install` installs
+  them, one file for each family of distributions,
+  `tasks/libguestfs/files/profiles/{debian,fedora,ubuntu}/SUITE`. On a
+  host, root installs them from the list on the suite's page
+  (principles 1 and 2).
+- The suite under test is built from the developer's tree, so a run
+  tests the commit they have checked out and a record names it. A
+  suite under test is never the distribution's package. The two can
+  sit side by side: the `blktests` profile installs the distribution's
+  fio for blktests' own tests, while the fio a job measures is the
+  developer's build.
+
+## 2. Where a suite is built and lies
+
+Every build lies at `~/.local/lib/PKG`, where UAPI.9 puts a user's
+files, PKG being the name the suite's own install gives it. The path is
+one on every machine, and the build at it is the one made for that
+machine.
+
+- In a guest: `tasks/libguestfs/SUITE --directory DIR --copy-in TREE`
+  builds in the disk with the guest's compiler and libraries, cleaning
+  first, and installs into `/root/.local/lib/PKG`, which `customize`
+  mounts over the shared `~/.local/lib`. Its layer is listed in
+  `tasks/common/layer`.
+- On bare metal: `tasks/SUITE/build` and `tasks/SUITE/install` build on
+  the host for the user alone, only for a suite that runs as a user.
+  A suite that needs root, as blktests, fstests and pynfs do, runs in
+  guests alone and has no host build.
+- Each install writes `version`, the commit, and `url`, where it can be
+  read, beside the build. A suite built both ways takes one list of
+  build options for both, as `tasks/fio/files/configure`, so the two
+  differ by their libraries alone.
+- The disk holds what the guest itself needs for the suite as well: the
+  users its tests run as, the units that make a device a test asks
+  for, an NFS export. It holds no unit that runs the suite and no share.
+
+## 3. How a suite runs
+
+`tasks/SUITE/start --directory DIR --machine NAME ...` runs the suite
+once on the kernel the Linux tree in DIR built, as one transient unit of
+`tasks/common/unit`.
+
+- NAME is a guest, reached with `systemd-run --host`, or `.host`: the
+  user's own manager on bare metal, or root's in a guest a developer is
+  on.
+- A suite that needs root's capabilities sets `privileged`, which a
+  guest's manager alone accepts. One that runs for hours sets
+  `unit_name`, so a later start joins a run still going. One that runs
+  from its own directory sets `working_directory`.
+- `tasks/common/facts`, or a script of the suite's own as fio's
+  `before`, is an `ExecStartPre=` that keeps the machine's facts, the
+  install's commit and the kernel's build. `tasks/common/done` is the
+  `ExecStopPost=` that writes `.done` where the run ended having run.
+- A suite that measures a device keeps udev from reading it during a
+  run, as fio's `before` does with `nowatch` (`designs/guests.md`, 9b).
+- Config is a file of the checkout. What differs by machine comes from
+  the machine's name, so a machine has no config of its own.
+
+## 4. Results and records
+
+- Results go to `build/logs/SUITE-start/MACHINE/` of the Linux tree,
+  beside `machine/`, whose `kernel` names the build that ran.
+- `tasks/SUITE/record` files them on the host with `krecord`, and
+  prints `filed=no` for results of another build of the tree or none.
+  A new suite needs its reader in kresults, which is a change of the
+  format and the owner's to approve.
+- `is-active` asks for the start's unit by name. `requirements`,
+  `baseline` and `turned` follow blktests' where the suite has the like.
+
+## 5. What a new suite adds
+
+1. A profile for each family of distributions, with what the suite
+   builds with and calls.
+2. `tasks/libguestfs/SUITE`, building in the disk into
+   `/root/.local/lib/PKG`, and its layer in `tasks/common/layer`.
+3. `tasks/SUITE/build`, `install` and `uninstall` only where the suite
+   runs as a user on bare metal.
+4. `tasks/SUITE/start`, `record` and `is-active`, on
+   `tasks/common/unit`, `facts` and `done`.
+5. A family under `tasks/qemu-system/files/families/SUITE` with its
+   `shape` list, and the workflows `SUITE-disk`, `SUITE-machine` and
+   `SUITE`.
+6. A page under `docs/tasks/` with its Requirements, for the host's
+   packages.
+7. The reader in kresults.
+
+## 6. Open
+
+- A suite run from the distribution's package, for one whose tree is
+  not under review, would need a task to find it outside
+  `~/.local/lib`. No suite does yet.
