@@ -2,11 +2,15 @@
 # SPDX-License-Identifier: copyleft-next-0.3.1
 # "${unit[@]}" goes before a tool's command (designs/tasks.md, 6, and
 # designs/output.md). $settings is what of $directory the tool may write.
+# $host, where a task sets it, names the guest whose system manager runs
+# the unit, as root, at the same paths: your user's manager does without.
 : "${directory:?} ${settings[*]:?}"
 task=$(basename "$(dirname "$0")")-$(basename "$0")
 name=$task-$$.service
 log=build/logs/$task${object:+/$object}${file:+/$file}
-unit=(systemd-run --user --unit="$name" --wait --collect
+manager=(--user)
+[ -z "${host-}" ] || manager=(--host="$host")
+unit=(systemd-run "${manager[@]}" --unit="$name" --wait --collect
 	--working-directory="$directory"
 	--property=PrivateUsers=yes --property=ProtectHome=read-only
 	"${settings[@]}" --property=ReadWritePaths="$directory/$log"
@@ -28,7 +32,8 @@ if [ -n "${record[*]-}" ]; then
 	done
 	unit+=(--property=StateDirectory=krecords --property=ExecStopPost="$stop")
 fi
-unit+=(--setenv=PATH)
+# A guest's manager keeps its own PATH: the host's names the host's tools.
+[ -n "${host-}" ] || unit+=(--setenv=PATH)
 # shellcheck disable=SC2154 # a task's tasks/common file sets it, or none
 # krecord files and finds its records under XDG_STATE_HOME where it is set.
 for variable in "${variables[@]}" XDG_STATE_HOME; do
@@ -48,4 +53,4 @@ prepare() {
 settle() {
 	kill %sleep && wait
 }
-trap 'systemctl --user stop "$name"' INT TERM HUP
+trap 'systemctl "${manager[@]}" stop "$name"' INT TERM HUP
