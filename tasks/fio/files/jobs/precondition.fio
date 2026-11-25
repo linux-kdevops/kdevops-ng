@@ -1,0 +1,26 @@
+; SPDX-License-Identifier: copyleft-next-0.3.1
+;
+; Bring the device to the state random writes leave it in at steady
+; state, with fio's SPRandom: one pass over its physical capacity whose
+; offsets leave each region as many invalid blocks as steady state does,
+; where kdevops fills the device twice and writes at random for hours
+; until fio's steady state check holds. ${IU} is the device's
+; indirection unit. spr_op is the share of the flash its vendor keeps
+; spare: 0.15 is fio's default, for a device whose vendor gives none.
+; A device of several terabytes takes more regions, as fio's
+; examples/sprandom.fio says.
+
+[precondition]
+filename=${DEVICE}
+ioengine=io_uring
+rw=randwrite
+bs=${IU}
+blockalign=${IU}
+direct=1
+; Direct I/O passes the page cache, whose flush needs CAP_SYS_ADMIN.
+invalidate=0
+norandommap=1
+iodepth=64
+sprandom=1
+spr_op=0.15
+spr_num_regions=100

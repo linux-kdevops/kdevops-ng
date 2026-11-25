@@ -62,6 +62,11 @@ job. Each file says in its first lines what it shows.
    with fio's check of each block's seed off, since the jobs overwrite
    each other's blocks.
 
+``precondition``
+   One pass of random writes over the whole device with fio's
+   SPRandom, which leaves it as hours of random writes would: the state
+   a drive's numbers are taken in (`A drive's starting state`_).
+
 The device is not in a job file. Each names ``filename=${DEVICE}``, which
 fio expands from its environment, so the device is chosen when the job
 runs. A job writes to it and overwrites what it holds.
@@ -131,8 +136,8 @@ is in ``device/``: its model, firmware, transport and size and every
 attribute of its ``queue/`` from sysfs, and for NVMe what :cmd:`nvme`
 ``id-ctrl`` and ``id-ns`` print. It writes ``environment``: ``DEVICE``,
 and ``IU``, the device's indirection unit, its optimal I/O size or else
-its physical block size. After fio ends,
-:src:`tasks/fio/files/after` keeps the rest. Both run in the unit, read
+its physical block size, which ``precondition`` writes in. After fio
+ends, :src:`tasks/fio/files/after` keeps the rest. Both run in the unit, read
 from your checkout. fio's output goes to the files as it comes, so a
 run is followed with :cmd:`tail` on either side.
 
@@ -372,6 +377,27 @@ On bare metal each kernel needs a reboot, so all of one kernel's
 samples come before the other's, and what drifts in between counts for
 one side: take its numbers as each kernel's own, and the change between
 them from the machines.
+
+A drive's starting state
+------------------------
+
+A drive's throughput depends on what was written to it before: a new or
+discarded drive writes into free blocks, and one written over many
+times collects garbage as it writes. ``precondition=true`` brings the
+drive to the second state once, before the first sample, with the
+``precondition`` job: fio's SPRandom writes the drive's physical
+capacity once, at offsets that leave its regions as random writes do at
+steady state, in the time of one pass where filling the drive twice and
+writing at random until fio's steady state check holds takes hours. The
+samples then take turns on that drive, so what each changes falls on
+both kernels alike.
+
+The job takes the share of flash the vendor keeps spare as ``spr_op``,
+0.15 where the vendor gives none, and a drive of several terabytes more
+regions. A drive whose datasheet says otherwise gets a job of its own,
+from a copy of :src:`tasks/fio/files/jobs/precondition.fio`. The job
+writes for about as long as the drive takes to write its capacity once,
+and a run of it that ends in an error stops the workflow.
 
 A machine and the family's lines go as blktests' do:
 :src:`remove <tasks/qemu-system/remove>` takes the machine away, and

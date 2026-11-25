@@ -33,6 +33,12 @@ params:
         items: {type: integer}
         default: [1, 2, 3]
         description: One number for each run.
+      precondition:
+        type: boolean
+        default: false
+        description: >-
+          Whether to bring the device to its random write steady state
+          first, with fio's SPRandom, once.
       records_commit:
         type: boolean
         default: false
@@ -54,6 +60,20 @@ handler_on:
         expected: "true"
 
 steps:
+  - id: precondition
+    action: dag.run
+    with:
+      dag: fio-precondition
+      params:
+        machine: ${machine}
+        directory: ${directory}
+        device: ${device}
+    preconditions:
+      - condition: "${precondition}"
+        expected: "true"
+    continue_on:
+      skipped: true
+
   - id: qemu_system_start
     run: tasks/qemu-system/start --machine "${machine}"
     preconditions:

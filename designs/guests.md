@@ -687,6 +687,16 @@ in these.
   which systemd reads after `ExecStartPre=` has run: a real drive's
   link holds its serial number or EUI, which would reach the record
   through anything fio prints of the file.
+- A drive's numbers depend on what it was written with before, so a
+  series can start with `precondition`, fio's SPRandom, once on the
+  base's machine. It writes the physical capacity once at offsets that
+  leave the drive as steady state does; kdevops fills the drive twice
+  and writes at random until fio's `ss=` check holds, hours a drive. A
+  discard before each sample would give every sample the same state
+  too, a new drive's, which no one runs a drive in. The samples take
+  turns after it, so what each changes falls on both kernels. A run of
+  it that ends in an error stops the workflow (`tasks/fio/passed`),
+  since a start succeeds where fio ran.
 - A start is one sample. Its files go to `build/logs/fio-start/JOB/`
   of the Linux tree and replace the start before. Repeating is the
   workflow's (T5).

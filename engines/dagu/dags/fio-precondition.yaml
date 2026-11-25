@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+description: >-
+  Bring a device to its random write steady state with fio's SPRandom,
+  in a machine that boots the kernel of a Linux tree or on this host,
+  before the samples of a job (docs/tasks/fio.rst).
+working_dir: ../../..
+type: chain
+params:
+  schema:
+    type: object
+    required: [machine, directory, device]
+    additionalProperties: false
+    properties:
+      machine:
+        type: string
+        description: "The machine, or .host for this host."
+      directory: {type: string, description: The Linux tree whose kernel it boots.}
+      device: {type: string, description: The device to write over.}
+
+# A machine stops however the run ends: a series' machines start after
+# it, and one device goes to one machine at a time.
+handler_on:
+  exit:
+    run: tasks/qemu-system/stop --machine "${machine}"
+    preconditions:
+      - condition: "${machine}"
+        expected: .host
+        negate: true
+
+steps:
+  - id: qemu_system_start
+    run: tasks/qemu-system/start --machine "${machine}"
+    preconditions:
+      - condition: "${machine}"
+        expected: .host
+        negate: true
+    continue_on:
+      skipped: true
+
+  - id: qemu_system_is_active
+    run: tasks/qemu-system/is-active --machine "${machine}"
+    preconditions:
+      - condition: "${machine}"
+        expected: .host
+        negate: true
+    continue_on:
+      skipped: true
+    retry_policy:
+      limit: 60
+      interval_sec: 2
+
+  - id: fio_start
+    run: >-
+      tasks/fio/start --directory ${directory} --machine "${machine}"
+      --job precondition --device "${device}"
+
+  - id: fio_passed
+    run: tasks/fio/passed --directory ${directory} --job precondition
