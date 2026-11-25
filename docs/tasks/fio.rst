@@ -44,9 +44,10 @@ file says in its first lines what it shows.
    for the device.
 
 ``atomic-write``
-   Thirty seconds of sequential atomic writes of 16k, 32 submitted in
-   one batch: the job to set a series against its base with, where
-   ``atomic-merge`` only shows that writes merge.
+   Two minutes of sequential atomic writes of 16k, 32 submitted in
+   one batch, after ten seconds that are not counted: the job to set
+   a series against its base with, where ``atomic-merge`` only shows
+   that writes merge.
 
 ``atomic-write-2m``
    ``atomic-write`` with 128 writes in a batch, 2 MiB, for a device

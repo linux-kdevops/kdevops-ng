@@ -15,4 +15,5 @@ iodepth_batch_complete_min=128
 atomic=1
 direct=1
 time_based
-runtime=30
+ramp_time=10
+runtime=120
