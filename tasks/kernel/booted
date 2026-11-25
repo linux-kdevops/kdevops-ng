@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/kernel/booted --base DIR --series DIR
+##
+## Say which of two Linux trees built the kernel this host runs, the
+## base's or the series', as booted=base or booted=series, and the one to
+## boot next, so that the two take turns, as next=series or next=base.
+## It fails where the host runs neither:
+##
+##   tasks/kernel/booted --base ~/base --series ~/series
+. "$(dirname "$0")/../common/task"
+: "${base:?} ${series:?}"
+running=$(uname --kernel-release)
+base_release=$(<"$base/build/include/config/kernel.release")
+series_release=$(<"$series/build/include/config/kernel.release")
+
+transcript
+# Each tree's release names its commit, so the two differ.
+case $running in
+"$base_release") printf 'booted=base\nnext=series\n' ;;
+"$series_release") printf 'booted=series\nnext=base\n' ;;
+*)
+	echo "$0: this host runs $running, neither $base_release nor $series_release" >&2
+	exit 1
+	;;
+esac

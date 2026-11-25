@@ -157,6 +157,9 @@ defaults, and Dagu refuses a name it does not declare:
    * - :src:`kernel-host <engines/dagu/dags/kernel-host.yaml>`
      - Builds a tree's kernel for this host, from the configuration of
        the kernel it runs (:doc:`/tasks/fio`).
+   * - :src:`fio-host <engines/dagu/dags/fio-host.yaml>`
+     - On a host booted into a series' kernel or its base's, files that
+       tree's samples of a fio job and names the one to boot next.
    * - :src:`fio-precondition <engines/dagu/dags/fio-precondition.yaml>`
      - Brings a device to its random write steady state with fio's
        SPRandom, before the samples of a job.

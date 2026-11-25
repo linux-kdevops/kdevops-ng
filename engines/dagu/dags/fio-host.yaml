@@ -1,0 +1,70 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+description: >-
+  On a host booted into the kernel of a series or of its base, run a fio
+  job a number of times and file each run as a sample of that tree, and
+  say which of the two to boot next, so that the boots take turns
+  (docs/tasks/fio.rst).
+working_dir: ../../..
+type: chain
+params:
+  schema:
+    type: object
+    required: [series, base, job, device]
+    additionalProperties: false
+    properties:
+      series: {type: string, description: "The Linux tree of the series, built."}
+      base: {type: string, description: "The Linux tree of the series' base, built."}
+      job: {type: string, description: A job under tasks/fio/files/jobs.}
+      device: {type: string, description: The device the job writes to, and overwrites.}
+      samples:
+        type: array
+        items: {type: integer}
+        default: [1, 2]
+        description: One number for each run on this boot.
+      precondition:
+        type: boolean
+        default: false
+        description: >-
+          Whether to bring the device to its random write steady state
+          first, on each boot, so that every boot starts alike.
+
+steps:
+  - id: kernel_booted
+    run: engines/dagu/facts booted next -- tasks/kernel/booted --base ${base} --series ${series}
+    outputs:
+      - name: booted
+      - name: next
+
+  - id: fio_base
+    action: dag.run
+    with:
+      dag: fio
+      params:
+        machine: .host
+        directory: ${base}
+        job: ${job}
+        device: ${device}
+        samples: ${samples}
+        precondition: ${precondition}
+    preconditions:
+      - condition: "${steps.kernel_booted.outputs.booted}"
+        expected: base
+    continue_on:
+      skipped: true
+
+  - id: fio_series
+    action: dag.run
+    with:
+      dag: fio
+      params:
+        machine: .host
+        directory: ${series}
+        job: ${job}
+        device: ${device}
+        samples: ${samples}
+        precondition: ${precondition}
+    preconditions:
+      - condition: "${steps.kernel_booted.outputs.booted}"
+        expected: series
+    continue_on:
+      skipped: true

@@ -399,9 +399,10 @@ The kernel on the host
 ----------------------
 
 On the host itself the kernel under test is installed, and each kernel
-needs a reboot: all of one kernel's samples come before the other's,
-and what drifts between counts for one side. Take each kernel's numbers
-as its own, and the change between them from the machines.
+needs a reboot, which is root's. Samples taken all of one kernel first
+count what drifts between the two for one side, so the boots take
+turns: a few samples on the base, a reboot, a few on the series, and so
+on.
 
 A guest's kernel does not boot a host, which needs the drivers of its
 own hardware. ``kernel-host`` builds a tree with ``make
@@ -418,20 +419,28 @@ and boots it (:ref:`requirements-fio-device`):
    $ dagu --config engines/dagu/config.yaml start kernel-host -- \
        directory=~/base
 
-Once the host runs it, ``fio`` with ``machine=.host`` preconditions the
-drive and takes the samples, and files them as the host's, with no
-shape:
+Build both trees so, and have root install both. On each boot,
+``fio-host`` finds which of the two kernels the host runs, with
+:src:`tasks/kernel/booted`, takes that tree's samples with ``fio`` and
+``machine=.host``, files them as the host's, with no shape, and prints
+the one to boot next:
 
 .. code-block:: console
    :caption: host
    :class: cmd-host
 
-   $ dagu --config engines/dagu/config.yaml start fio -- \
-       machine=.host directory=~/base job=atomic-write \
+   $ dagu --config engines/dagu/config.yaml start fio-host -- \
+       base=~/base series=~/series job=atomic-write \
        device=/dev/disk/by-id/nvme-eui.0123456789abcdef \
-       precondition=true 'samples=[1,2,3,4,5,6,7,8,9,10]'
+       precondition=true 'samples=[1,2]'
+   booted=base
+   next=series
 
-Then the same for ``~/series``.
+Root then boots the one ``next`` names, and the same line runs again,
+until each side has its samples: five boots a side of two samples each
+give the ten. ``precondition=true`` brings the drive to the same state
+on each boot, which costs a pass over it each time. A host that runs
+neither tree's kernel fails the run before a sample.
 
 On the machine with the device
 ------------------------------
@@ -458,9 +467,9 @@ this page or the one it links:
    (`A device passed through`_).
 #. Check the first record holds no serial number before any is
    committed: ``records_commit`` is off by default.
-#. Bare metal: ``kernel-host`` for the base, root installs it and
-   boots it, ``fio`` with ``machine=.host``; then the same for the
-   series (`The kernel on the host`_).
+#. Bare metal: ``kernel-host`` for both trees, root installs both, and
+   ``fio-host`` on each boot, root booting the kernel it names next
+   (`The kernel on the host`_).
 #. The site's page of the series sets the two kernels against each
    other (:doc:`/records`).
 
