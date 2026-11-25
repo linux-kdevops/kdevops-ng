@@ -150,8 +150,8 @@ The two shares carry the tags the guest's ``/etc/fstab`` mounts.
    namespace's file.
 
 ``guest-blktests.qemu``
-   With two NVMe namespaces that start empty and the share blktests
-   keeps its results in (:doc:`/tasks/blktests`).
+   With two NVMe namespaces that start empty at each start, for
+   blktests (:doc:`/tasks/blktests`).
 
 ``guest-lan.qemu``
    With a second card on a segment the guests share, for a test two

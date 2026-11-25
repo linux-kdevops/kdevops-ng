@@ -6,8 +6,8 @@
 Description=blktests zoned device-mapper device
 # A machine without the namespace skips the unit and waits for no device.
 ConditionPathExists=/dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme2_2
-# The machine's devices file lists the device once it exists.
-Before=suite-machine@blktests.service
+# tasks/blktests/start's unit comes after it, so the machine's devices
+# file lists the device.
 
 [Service]
 Type=oneshot

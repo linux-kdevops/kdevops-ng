@@ -1,32 +1,25 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/libguestfs/fstests --directory DIR --copy-in TREE
+## Usage: tasks/libguestfs/fstests --directory DIR
 ##
-## Copy your fstests tree TREE into the disk DIR/work.qcow2, a layer over
-## the packages tasks/libguestfs/install put there, build it and install
-## it as /usr/lib/xfstests, with the users its tests run as:
+## Set up the disk DIR/work.qcow2 for fstests, a layer over the packages
+## tasks/libguestfs/install put there: the NFS server and the file
+## systems it exports, and the users fstests' tests run as. fstests
+## itself is the one tasks/fstests/install put in your home:
 ##
-##   tasks/libguestfs/fstests --directory ~/.local/state/machines/fstests-debian-14 \
-##       --copy-in ~/src/fstests
+##   tasks/libguestfs/fstests --directory ~/.local/state/machines/fstests-debian-14
 ##
 ## virt-customize prints what it does.
 . "$(dirname "$0")/../common/task"
-: "${directory:?} ${copy_in:?}"
+: "${directory:?}"
 . "$(dirname "$0")/../common/layer"
-copy_in=$(realpath "$copy_in")
-tree=/work/$(basename "$copy_in")
-jobs=$(nproc)
-checkout=$copy_in
-. "$(dirname "$0")/../common/origin"
 files=$(realpath "$(dirname "$0")")/files
 users=/usr/lib/sysusers.d/fstests.conf
 exports=/etc/exports.d/fstests.exports
 conf=/etc/nfs.conf.d/fstests.conf
-# suite-machine@.service is every suite's. The others are fstests' own,
-# apart from the ones a blktests machine's shape is made of.
 system=/usr/lib/systemd/system
 units=()
-for unit in "$files/units/suite-machine@.service" "$files"/fstests/units/*; do
+for unit in "$files"/fstests/units/*; do
 	file=$system/$(basename "$unit")
 	units+=(--upload "$unit:$file" --chown "0:0:$file" --chmod "0644:$file")
 done
@@ -34,19 +27,7 @@ done
 transcript
 rm --force --verbose "${stale[@]}"
 mkdir --parents --verbose "$layers"
-# fstests' install names itself xfstests under the prefix, and
-# suite-machine@fstests.service reads the version under the suite's
-# name. It names the commit: fstests' VERSION is of no release.
 virt-customize --format qcow2 --add "$directory/work.qcow2" \
-	--memsize 4096 --smp "$jobs" \
-	--mkdir /work --copy-in "$copy_in:/work" \
-	--run-command "cd $tree && make configure && ./configure --prefix=/usr/lib --exec-prefix=/usr/lib" \
-	--run-command "make --directory=$tree --jobs=$jobs" \
-	--run-command "make --directory=$tree install" \
-	--delete /work \
-	--mkdir /usr/lib/fstests \
-	--write "/usr/lib/fstests/version:$version" \
-	--write "/usr/lib/fstests/url:$url" \
 	--mkdir /etc/exports.d --mkdir /etc/nfs.conf.d \
 	--mkdir /export/test --mkdir /export/scratch \
 	--mkdir /media/test --mkdir /media/scratch \

@@ -1,12 +1,16 @@
 # shellcheck shell=bash disable=SC2034 # the task that sources this reads them
 # SPDX-License-Identifier: copyleft-next-0.3.1
-# Where the guest of $machine leaves blktests' results for the build of
-# $directory, in $results, and $group, the one its name asks for:
-# blktests-GROUP-... (docs/tasks/blktests.rst). The guest's
-# /var/lib/blktests is the share these lie in.
+# Where tasks/blktests/start leaves the results of the machine $machine
+# on the build of $directory, in $results, and $group, the one its name
+# asks for: blktests-GROUP-... (docs/tasks/blktests.rst). $current is
+# yes where the results are of the build there now, and empty where
+# they are of an earlier build of the tree, or there are none.
 : "${machine:?}"
-# shellcheck disable=SC2154 # tasks/common/kbuild sets build
+# shellcheck disable=SC2154 # tasks/common/kbuild sets directory and build
+results=$directory/build/logs/blktests-start/$machine
+# shellcheck disable=SC2154 # as above
 sum=$(sha256sum <"$build/.config")
-results=${XDG_STATE_HOME:-$HOME/.local/state}/qemu-system/$machine/blktests
-results+=/$(<"$build/include/config/kernel.release")-${sum::12}
+built=$(<"$build/include/config/kernel.release")-${sum::12}
+current=
+[ "$(cat "$results/machine/kernel" 2>/dev/null)" != "$built" ] || current=yes
 . "$(dirname "$0")/../common/group"

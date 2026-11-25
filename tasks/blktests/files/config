@@ -36,7 +36,7 @@ esac
 
 resumed_tests=()
 resume_group=${BLKTESTS_TESTS-}
-resume_file=/run/blktests/${resume_group//\//-}.exclude
+resume_file=${BLKTESTS_RESULTS-}/${resume_group//\//-}.exclude
 [[ ! -r $resume_file ]] || mapfile -t resumed_tests <"$resume_file"
 EXCLUDE+=("${resumed_tests[@]}")
 unset resume_group resume_file
@@ -69,8 +69,8 @@ fi
 NORMAL_USER=blktests
 
 # All four take four times as long as loop, blktests' default, so
-# tasks/blktests/config names one for a machine named for it.
-NVMET_TRTYPES=$(</var/lib/blktests/transports)
+# tasks/blktests/start names one for a machine named for it.
+NVMET_TRTYPES=${BLKTESTS_TRANSPORTS-loop tcp rdma fc}
 
 # rdma_rxe in place of siw: the rnbd group runs on no other.
 USE_RXE=1

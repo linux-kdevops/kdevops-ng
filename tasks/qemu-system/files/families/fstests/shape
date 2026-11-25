@@ -3,7 +3,6 @@
 # checkout: tasks/qemu-system/shape hashes them, and a workflow makes a
 # machine again where one changed.
 tasks/common/fstests
-tasks/fstests/config
 tasks/fstests/files/sections/*
 tasks/libguestfs/files/fstests/exports
 tasks/libguestfs/files/fstests/nfs.conf
@@ -12,7 +11,6 @@ tasks/libguestfs/files/images/*
 tasks/libguestfs/files/profiles/*/fstests
 tasks/libguestfs/files/profiles/*/nfs
 tasks/libguestfs/files/sysusers/fstests.conf
-tasks/libguestfs/files/units/suite-machine@.service
 tasks/libguestfs/fstests
 tasks/qemu-system/files/families/10-machine.conf
 tasks/qemu-system/files/families/fstests/cmdline

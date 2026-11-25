@@ -23,10 +23,11 @@ mark=$(find "$results/$group" -name '*.wedged' -print -quit 2>/dev/null || true)
 wedged=
 [ -z "$mark" ] || wedged=$(sed --quiet '1s/:.*//p' "$mark")
 # A run that stopped before the machine's disk was last made ran another
-# blktests, perhaps, and its tests run again.
+# blktests, perhaps, and one of another build of the tree another
+# kernel: its tests run again.
 disk=${XDG_STATE_HOME:-$HOME/.local/state}/qemu-system/$machine/layers/overlay
 stale=
-if [ -e "$printed" ] && [ -e "$disk" ] && [ ! "$printed" -nt "$disk" ]; then
+if [ -z "$current" ] || { [ -e "$printed" ] && [ -e "$disk" ] && [ ! "$printed" -nt "$disk" ]; }; then
 	stale=yes
 	wedged=
 fi

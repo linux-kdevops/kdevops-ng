@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# Usage: facts DIR SUITE
+#
+# An ExecStartPre= of a suite's unit, on the machine under test: keep in
+# DIR/machine/ what a record of the run names and the suite's results
+# lack. The machine's processors, memory and arch; the commit of the
+# SUITE install and where to read it; the links under /dev/disk/by-id and
+# /dev/mapper, since a suite names a device by its link's basename; and
+# kernel, the release and the first twelve digits of the sha256 of the
+# running kernel's .config, which /proc/config.gz holds byte for byte. A
+# task on the host tells this build's results from another's by it.
+set -o errexit -o nounset -o pipefail
+dir=$1 suite=$2
+mkdir --parents "$dir"
+# The unit's standard output is the suite's.
+exec >"$dir/facts.log" 2>&1
+rm --recursive --force --verbose "$dir/machine"
+mkdir --verbose "$dir/machine"
+cp --verbose /proc/cpuinfo /proc/meminfo /proc/sys/kernel/arch \
+	"$suite/version" "$suite/url" "$dir/machine"
+find /dev/disk/by-id /dev/mapper -mindepth 1 -maxdepth 1 >"$dir/machine/devices"
+sum=$(zcat /proc/config.gz | sha256sum)
+echo "$(uname --kernel-release)-${sum::12}" >"$dir/machine/kernel"

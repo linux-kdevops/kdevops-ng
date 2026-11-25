@@ -8,12 +8,15 @@ type: chain
 params:
   schema:
     type: object
-    required: [machine]
+    required: [machine, directory]
     additionalProperties: false
     properties:
       machine:
         type: string
         description: The machine, which fstests-machine made.
+      directory:
+        type: string
+        description: The Linux tree whose kernel the machine boots.
       group:
         type: string
         default: auto
@@ -32,4 +35,6 @@ steps:
       interval_sec: 2
 
   - id: fstests_requirements
-    run: tasks/fstests/requirements --machine "${machine}" --group "${group}"
+    run: >-
+      tasks/fstests/requirements --directory ${directory}
+      --machine "${machine}" --group "${group}"

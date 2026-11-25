@@ -2,13 +2,14 @@
 # The files that make a machine of the family, from the top of the
 # checkout: tasks/qemu-system/shape hashes them, and a workflow makes a
 # machine again where one changed.
-tasks/blktests/config
 tasks/blktests/files/config
 tasks/blktests/files/fallback
 tasks/common/group
+tasks/libguestfs/blktests
+tasks/libguestfs/files/blktests/units/*
 tasks/libguestfs/files/images/*
 tasks/libguestfs/files/profiles/*/blktests
-tasks/libguestfs/files/units/*
+tasks/libguestfs/files/sysusers/blktests.conf
 tasks/qemu-system/files/families/10-machine.conf
 tasks/qemu-system/files/families/blktests/blktests-.qemu.d/*
 tasks/qemu-system/files/families/blktests/cmdline

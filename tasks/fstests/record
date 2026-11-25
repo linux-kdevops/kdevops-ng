@@ -21,13 +21,15 @@
 object=$machine
 settings+=(--property=StateDirectory=krecords)
 . "$(dirname "$0")/../common/unit"
-# The guest names its results for the build it runs, as blktests' does.
+results=$directory/build/logs/fstests-start/$machine
+# Results of another build of the tree are not this one's to file.
 # shellcheck disable=SC2154 # tasks/common/kbuild sets build
 sum=$(sha256sum <"$build/.config")
-results=$share/$(<"$build/include/config/kernel.release")-${sum::12}
+built=$(<"$build/include/config/kernel.release")-${sum::12}
 
 transcript
-if [ -z "$(find "$results" -maxdepth 1 -name '*.done' -print -quit 2>/dev/null)" ]; then
+if [ "$(cat "$results/machine/kernel" 2>/dev/null)" != "$built" ] ||
+	[ -z "$(find "$results" -maxdepth 1 -name '*.done' -print -quit)" ]; then
 	echo filed=no
 	exit 0
 fi

@@ -1,18 +1,67 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/fstests/start --machine NAME --group WORD
+## Usage: tasks/fstests/start --directory DIR --machine NAME --group WORD
 ##
-## Run fstests in the guest of the machine NAME, in the section its name
-## says, and return when it is done. WORD is a group, as auto, or a
-## test, as generic/001 (docs/tasks/fstests.rst):
+## Run fstests in the guest of the machine NAME, which boots the kernel
+## the Linux tree in DIR built, in the section its name says, and return
+## when it is done. WORD is a group, as auto, or a test, as generic/001.
+## Its results go to build/logs/fstests-start/NAME/ of DIR:
 ##
-##   tasks/fstests/start --machine fstests-nfs-v42-series --group auto
-##   tasks/fstests/start --machine fstests-nfs-v42-series --group generic/001
+##   tasks/fstests/start --directory ~/linux --machine fstests-nfs-v42 \
+##       --group auto
+##
+## A run of WORD still going in the guest is joined, and waited for.
 . "$(dirname "$0")/../common/task"
-: "${group:?}"
+: "${machine:?} ${group:?}"
+. "$(dirname "$0")/../common/kbuild"
 . "$(dirname "$0")/../common/fstests"
-unit=fstests-group@$group.service
-[[ $group != */* ]] || unit=fstests@${group//\//-}.service
+instance=${group//\//-}
+object=$machine
+host=$machine
+# fstests makes file systems and mounts them.
+privileged=yes
+# A later run joins this one by its name.
+unit_name=fstests-start-$instance.service
+# check runs from its own directory.
+working_directory=$HOME/.local/lib/xfstests
+. "$(dirname "$0")/../common/unit"
+common=$(realpath "$(dirname "$0")/../common")
+prefix=$working_directory
+results=$directory/$log
+# A group is check's -g, and a test its own word.
+words=("$group")
+[[ $group == */* ]] || words=(-g "$group")
+# nfs-v42 has the lines of nfs before its own.
+family=${section%%-*}
 
 transcript
-systemctl --host "$machine" start "$unit"
+if state=$(systemctl "${manager[@]}" show --property=ActiveState --value "$name") &&
+	[[ $state == activating || $state == active ]]; then
+	systemctl "${manager[@]}" start "$name"
+	exit
+fi
+# The host filed what the run before left.
+rm --recursive --force --verbose "${results:?}/$instance" "$results/$instance.stdout" \
+	"$results/$instance.stderr" "$results/$instance.done"
+# One section, named: check then puts its results under the name, and
+# its report says which section a test ran in. check takes no -s, so
+# its line is the whole of what ran.
+{
+	echo "[$named]"
+	sed '/^#/d' "$sections/$family" "$sections/$section"
+} | tee "$results/local.config"
+# check exits 1 for a failed test, a run that happened. A test ends its
+# helpers with SIGPIPE, as generic/310 does, which a service ignores.
+# The NFS server started before the file systems it exports mounted.
+"${unit[@]}" --property=Type=oneshot --property=SuccessExitStatus=1 \
+	--property=IgnoreSIGPIPE=no \
+	--property=Wants="export-test.mount export-scratch.mount nfs-server.service" \
+	--property=After="export-test.mount export-scratch.mount nfs-server.service" \
+	--property=StandardOutput="append:$results/$instance.stdout" \
+	--property=StandardError="append:$results/$instance.stderr" \
+	--setenv=HOST_OPTIONS="$results/local.config" \
+	--setenv=RESULT_BASE="$results/$instance" \
+	--property=ExecStartPre="$common/facts $results $prefix" \
+	--property=ExecStartPre="-exportfs -ra" \
+	--property=ExecStopPost="$common/done $results/$instance.done $name" \
+	"$prefix/check" -R xunit "${words[@]}"

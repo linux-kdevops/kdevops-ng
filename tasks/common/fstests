@@ -2,9 +2,8 @@
 # SPDX-License-Identifier: copyleft-next-0.3.1
 # What the name of the machine $machine says: fstests-SECTION-..., the
 # section of tasks/fstests/files/sections it runs, as $section, which
-# fstests' config and the records call $named, and
-# $share, the directory its guest mounts at /var/lib/fstests. A
-# machine's name is a host's, and takes no dot and no underscore.
+# fstests' config and the records call $named. A machine's name is a
+# host's, and takes no dot and no underscore.
 : "${machine:?}"
 sections=$(realpath "$(dirname "$0")/../fstests/files/sections")
 section=
@@ -21,4 +20,3 @@ if [ -z "$section" ]; then
 fi
 # fstests names a section with letters, digits and _.
 named=${section//-/_}
-share=${XDG_STATE_HOME:-$HOME/.local/state}/qemu-system/$machine/fstests

@@ -239,10 +239,13 @@ inputs and values, then the commands.
   host: a unit would give it nothing to limit, keep or measure.
 - U2. The unit is named for the task and the task's process, as
   `kernel-build-12345.service`, so a drop-in for `kernel-build-.service`
-  reaches every run of the task. Whether two runs may work on one
-  directory at a time is the workflow's to say. A run starts with its two
-  files empty, so the directory holds the last run of a task, and of a
-  task that checks one object or file, the last run on each.
+  reaches every run of the task. A suite's run in a guest is named
+  for what it runs instead, `blktests-start-GROUP.service`, so a later
+  run joins one still going (`designs/guests.md`, 8). Whether two runs
+  may work on one directory at a time is the workflow's to say. A run
+  starts with its two files empty, so the directory holds the last run
+  of a task, and of a task that checks one object or file, the last run
+  on each.
 - U3. The unit gets none of the caller's environment. `tasks/common/unit`
   names `PATH` and each of the tool's variables that is set with
   `--setenv`, which puts them in the log (I2). Nothing of kdevops-ng's
@@ -254,7 +257,9 @@ inputs and values, then the commands.
   Nothing is installed on the host for a task to run, and the line
   reproduces the run on any host (principle 5). The line is not trimmed:
   `--unit=`, `PrivateUsers=yes` and the producer's tree stay on it,
-  whatever a shorter one would save.
+  whatever a shorter one would save. A suite that needs root's
+  capabilities in a guest, as blktests, sets `PrivateUsers=no` on the
+  line, for a guest's manager alone (`designs/guests.md`, 8).
 - U5. A limit, a timeout or one more writable path is a drop-in under
   the task's name, as `kernel-build-.service.d`, the developer's or a
   workflow's to write under `~/.config/systemd/user/`. No task takes an

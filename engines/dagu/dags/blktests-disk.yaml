@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: copyleft-next-0.3.1
 description: >-
   Make the disk that the machines of the blktests and fio families are
-  overlays of: the distribution's image with its packages, then blktests
-  from your tree (docs/engines/dagu.rst). The fio family's takes the
+  overlays of: the distribution's image with its packages and what
+  blktests asks of the guest, and install blktests from your tree in
+  your home, where the guests run it (docs/engines/dagu.rst). The fio family's takes the
   profile blktests+fio.
 working_dir: ../../..
 type: chain
@@ -62,4 +63,9 @@ steps:
     run: >-
       tasks/libguestfs/blktests
       --directory ~/.local/state/machines/blktests-${distribution}
-      --copy-in ${copy_in}
+
+  - id: blktests_build
+    run: tasks/blktests/build --directory ${copy_in}
+
+  - id: blktests_install
+    run: tasks/blktests/install --directory ${copy_in}

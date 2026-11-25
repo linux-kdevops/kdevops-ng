@@ -25,8 +25,7 @@ boot, and one installs packages in it:
        --distribution debian-13 --profile block-layer+nvm-express-driver
    $ tasks/libguestfs/install --directory ~/.local/state/qemu-system/guest \
        --distribution debian-13 --profile blktests
-   $ tasks/libguestfs/blktests --directory ~/.local/state/qemu-system/guest \
-       --copy-in ~/blktests
+   $ tasks/libguestfs/blktests --directory ~/.local/state/qemu-system/guest
 
 :src:`download_image <tasks/libguestfs/download_image>` takes the image and
 its checksums with :cmd:`curl`, checks the one against the other, and
@@ -134,26 +133,16 @@ added, since an image's root holds no second kernel. On Fedora it sets
 SELinux to permissive too: root's home is yours, on a share without
 labels, and sshd refuses the key there.
 
-:src:`blktests <tasks/libguestfs/blktests>` installs `blktests`_ from a
-tree of yours, so the guest runs the tests you have checked out. The
-``blktests`` profile of ``install`` comes first, once: it holds what the
-suite builds with and what its test groups call. The task then copies
-the tree into the disk, builds it there with the guest's own compiler,
-installs it as ``/usr/lib/blktests``, and deletes the copy. It writes
-the commit there, and the address of it on the first remote of the tree
-that has the commit and an ``https`` address, for a record to name. Run it alone
-to take a newer blktests, which takes 6 seconds on a Debian 13 disk:
-the packages are in the disk already.
-
-With blktests the task installs
-:src:`blktests@.service <tasks/libguestfs/files/units/blktests@.service>`
-in the disk, the unit that runs a group of its tests, with the two it
-needs: the mount of the share for the results, and the one that keeps
-what a record names of the machine (:doc:`/tasks/blktests`).
-It also makes the user ``blktests``, with systemd-sysusers, from
+:src:`blktests <tasks/libguestfs/blktests>` sets the disk up for
+`blktests`_, after the ``blktests`` profile of ``install``, which holds
+what its test groups call and the libraries your host's build of it
+links. It makes the user ``blktests``, with systemd-sysusers, from
 :src:`blktests.conf <tasks/libguestfs/files/sysusers/blktests.conf>`:
 a few tests run a command as a user without privileges, and are not run
-where the config names none.
+where the config names none. It installs the units of
+:src:`tasks/libguestfs/files/blktests/units`, which make the devices a
+few tests ask for. blktests itself is not in the disk: the guest runs
+the one your host installed in your home (:doc:`/tasks/blktests`).
 
 fio is not built in the disk: the guest runs the one your host
 installed in your home (:doc:`/tasks/fio`), and the ``fio`` profile

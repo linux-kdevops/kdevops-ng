@@ -4,25 +4,41 @@
 ##
 ## Print the tests of the blktests group GROUP that the guest of the
 ## machine NAME cannot run, each with its reasons, without running one:
-## the guest's unit blktests-requirements@GROUP.service has blktests'
-## check stop at what a test requires. The machine runs the kernel the
-## Linux tree in DIR built, and a blktests with --require-only. It
-## leaves no record:
+## blktests' check stops at what each test requires. The machine runs
+## the kernel the Linux tree in DIR built, and a blktests with
+## --require-only. It leaves no record:
 ##
 ##   tasks/blktests/requirements --directory ~/linux --machine guest \
 ##       --group nvme
 . "$(dirname "$0")/../common/task"
-. "$(dirname "$0")/../common/kbuild"
 : "${machine:?} ${group:?}"
-# As tasks/blktests/record finds it.
-sum=$(sha256sum <"$build/.config")
-results=${XDG_STATE_HOME:-$HOME/.local/state}/qemu-system/$machine/blktests
-results+=/$(<"$build/include/config/kernel.release")-${sum::12}
-instance=${group//\//-}
+. "$(dirname "$0")/../common/kbuild"
+asked=$group
+. "$(dirname "$0")/../common/group"
+group=$asked
+object=$machine
+[ "$machine" = .host ] || host=$machine
+privileged=yes
+# check runs from its own directory.
+working_directory=$HOME/.local/lib/blktests
+. "$(dirname "$0")/../common/unit"
+files=$(realpath "$(dirname "$0")")/files
+prefix=$working_directory
+# The tests a run of the group resumes without are left out here too.
+results=$directory/build/logs/blktests-start/$machine
 
 transcript
-systemctl --host "$machine" start "blktests-requirements@$instance.service"
+# check exits 1 for a test whose requirements are not met, and 2 for an
+# error of its own. Its results go to a private /tmp: a record reads
+# every result under the machine's.
+"${unit[@]}" --property=Type=oneshot --property=SuccessExitStatus=1 \
+	--property=PrivateTmp=yes \
+	--property=Wants=blktests-zoned.service --property=After=blktests-zoned.service \
+	--setenv=BLKTESTS_TESTS="$group" --setenv=BLKTESTS_RESULTS="$results" \
+	--setenv=BLKTESTS_TRANSPORTS="$transports" \
+	--property=ExecStartPre="-$prefix/check --require-only --config=$files/config --config=$files/fallback --output=/tmp/blktests $group" \
+	"$prefix/check" --require-only --config="$files/config" --output=/tmp/blktests "$group"
 # An indented line is a reason of the test above it.
 awk '/^    requirements met$/ { test = ""; next }
 	/^    / { if (test != "") print test; test = ""; print; next }
-	{ test = $0 }' "$results/$instance.requirements"
+	{ test = $0 }' "$log/stdout"

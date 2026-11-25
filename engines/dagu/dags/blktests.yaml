@@ -100,7 +100,9 @@ steps:
       max_concurrent: 1
       steps:
         - id: blktests_start
-          run: tasks/blktests/start --machine "${machine}" --group "${foreach.word}"
+          run: >-
+            tasks/blktests/start --directory ${directory}
+            --machine "${machine}" --group "${foreach.word}"
         - id: blktests_record
           depends: [blktests_start]
           run: >-

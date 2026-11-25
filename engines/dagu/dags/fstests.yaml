@@ -52,7 +52,9 @@ steps:
       max_concurrent: 1
       steps:
         - id: fstests_start
-          run: tasks/fstests/start --machine "${machine}" --group "${foreach.word}"
+          run: >-
+            tasks/fstests/start --directory ${directory}
+            --machine "${machine}" --group "${foreach.word}"
         - id: fstests_record
           depends: [fstests_start]
           run: >-

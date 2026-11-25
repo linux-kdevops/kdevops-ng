@@ -1,17 +1,62 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/blktests/start --machine NAME --group GROUP
+## Usage: tasks/blktests/start --directory DIR --machine NAME --group GROUP
 ##
-## Run the blktests group GROUP, or one test of it, in the guest of the
-## machine NAME, as the guest's unit blktests@GROUP.service, and return
-## when it is done, with its verdict:
+## Run the blktests group GROUP, or one test of it, in the machine NAME
+## that boots the kernel the Linux tree in DIR built, or as root in the
+## guest you are on where NAME is .host, and return when it is done. Its
+## results go to build/logs/blktests-start/NAME/ of DIR:
 ##
-##   tasks/blktests/start --machine blktests-nvme-tcp-series --group nvme
+##   tasks/blktests/start --directory ~/linux --machine blktests-block \
+##       --group block
 ##
-## It runs on the host and reaches the guest as systemctl does with
-## --host. In the guest, tasks/blktests/check runs the group.
+## A run of the group still going in the guest is joined, and waited for.
 . "$(dirname "$0")/../common/task"
 : "${machine:?} ${group:?}"
+. "$(dirname "$0")/../common/kbuild"
+asked=$group
+. "$(dirname "$0")/../common/group"
+group=$asked
+instance=${group//\//-}
+object=$machine
+[ "$machine" = .host ] || host=$machine
+# blktests loads modules and makes devices.
+privileged=yes
+# A later run joins this one by its name.
+unit_name=blktests-start-$instance.service
+# check runs from its own directory.
+working_directory=$HOME/.local/lib/blktests
+. "$(dirname "$0")/../common/unit"
+files=$(realpath "$(dirname "$0")")/files
+common=$(realpath "$(dirname "$0")/../common")
+prefix=$working_directory
+results=$directory/$log
+user=${manager[0]-}
+[ "$user" = --user ] || user=
 
 transcript
-systemctl --host "$machine" start "blktests@${group//\//-}.service"
+if state=$(systemctl "${manager[@]}" show --property=ActiveState --value "$name") &&
+	[[ $state == activating || $state == active ]]; then
+	systemctl "${manager[@]}" start "$name"
+	exit
+fi
+# The host filed what the run before left. GROUP.exclude and
+# GROUP.crashed stay: tasks/blktests/resume wrote them for this run
+# (designs/guests.md, 9d).
+rm --recursive --force --verbose "${results:?}/$group" "$results/$instance.stdout" \
+	"$results/$instance.stderr" "$results/$instance.done"
+# check exits 1 for a failed test, a group that ran, and 2 or 3 for its
+# own error or a wedged device. The fallback devices' run ends nothing.
+# config reads the group, the results and the transports from these.
+"${unit[@]}" --property=Type=oneshot --property=OOMPolicy=continue \
+	--property=SuccessExitStatus=1 \
+	--property=Wants="blktests-zoned.service blktests-fscrypt.service" \
+	--property=After="blktests-zoned.service blktests-fscrypt.service" \
+	--property=StandardOutput="append:$results/$instance.stdout" \
+	--property=StandardError="append:$results/$instance.stderr" \
+	--setenv=BLKTESTS_TESTS="$group" --setenv=BLKTESTS_RESULTS="$results" \
+	--setenv=BLKTESTS_TRANSPORTS="$transports" \
+	--property=ExecStartPre="$common/facts $results $prefix" \
+	--property=ExecStartPre="-$prefix/check --config=$files/config --config=$files/fallback --output=$results/$group $group" \
+	--property=ExecStopPost="$common/done $results/$instance.done $name $user" \
+	"$prefix/check" --config="$files/config" --output="$results/$group" "$group"

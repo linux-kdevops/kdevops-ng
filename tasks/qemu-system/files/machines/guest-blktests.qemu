@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: copyleft-next-0.3.1
-# guest-nvme.qemu with the share that holds blktests' config and takes
-# its results (docs/tasks/blktests.rst). Copy it to
+# guest-nvme.qemu with two namespaces that start empty at each start,
+# for blktests (docs/tasks/blktests.rst). Copy it to
 # ~/.config/qemu/systemd/NAME.qemu and change the lines marked CHANGE.
 
 [VM]
@@ -52,15 +52,6 @@ device=nvme-ns,drive=nvme0-ns1,bus=nvme0,ms=8,logical_block_size=4096,physical_b
 shared-dir=%h/linux/build/mod-install/lib/modules
 tag=modules
 cache=always
-sandbox=namespace
-uid-map=:0:%U:1:
-gid-map=:0:%G:1:
-
-# CHANGE: the machine's name. virtiofsd does not start without the
-# directory.
-[virtiofsd]
-shared-dir=%S/qemu-system/guest/blktests
-tag=blktests
 sandbox=namespace
 uid-map=:0:%U:1:
 gid-map=:0:%G:1:

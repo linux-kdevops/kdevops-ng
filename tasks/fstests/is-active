@@ -13,8 +13,7 @@
 . "$(dirname "$0")/../common/task"
 : "${group:?}"
 . "$(dirname "$0")/../common/fstests"
-unit=fstests-group@$group.service
-[[ $group != */* ]] || unit=fstests@${group//\//-}.service
+unit=fstests-start-${group//\//-}.service
 
 transcript
 # systemctl fails where the guest answers nothing, and that is no

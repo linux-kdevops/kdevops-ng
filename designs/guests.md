@@ -232,119 +232,103 @@ no task tells them apart.
   whose kernel ran (`designs/output.md`): the results belong to that
   build, and the tree is at one path on every machine.
 
-fio follows this (9b). blktests and fstests are still built in the
-disk by `virt-customize`, with their units installed there and their
-results on a share of their own (sections 9 and 10), and are to move
-to it.
+fio, blktests and fstests follow it (sections 8 to 10, 9b). pynfs is
+still built in the disk, with its units and its share there, and is to
+move to it.
 
-## 8. A suite's task runs where the suite is
+What the disk keeps is the guest's own setup for a suite, which is no
+suite's code: the users its tests run as, the units that make a device
+a test asks for, and for fstests the NFS server and the file systems it
+exports.
 
-`tasks/blktests/check` runs the suite's own command on the machine it
-is started on, and opens no connection. How it gets started in the
-guest is the developer's, or a workflow's (T5): ssh today, an engine's
-own transport later. The home share makes that one command: the
-checkout is in the guest at its host path.
+## 8. A suite's task runs a suite as a unit of the guest
 
-The guest's systemd is the second way to start a group:
-`blktests@.service`, a unit file of the guest, since it stays there
-(principle 3), installed with the suite. `systemctl` starts it, in the
-guest or from the host with `--host`, which is systemctl's own option,
-so nothing of the project carries the transport here either. The unit
-is one-shot: `start` returns whether the group ran, not its verdict,
-which is the record's (U7), and with `--no-block` the group outlives
-the session that started it, which a command over ssh does not.
-Blocking or not is the caller's to choose on that line.
+`tasks/blktests/start` and `tasks/fstests/start` run the suite's
+`check` as a transient unit of the guest's system manager, reached with
+`systemd-run --host`, as `tasks/fio/start` runs fio (9b). Nothing is
+installed in the guest to run it, and the line the task logs is the
+whole of what ran (U4). In the guest the same task runs as root with
+`--machine .host`: `tasks/common/unit` uses root's own manager there,
+so no second task runs the suite inside the guest.
 
-Two tasks on the host act on a guest this way, `tasks/blktests/start`
-and `tasks/qemu-system/is-active`: each runs `systemctl
---host`, so a workflow has a task to call for it and still holds no
-command. They cannot run in the guest, where `tasks/blktests/check`
-and plain `systemctl` do the same without a connection. The first
-fails until the guest takes one, and the workflow repeats it (T5).
+- blktests and fstests run as root with root's capabilities: they load
+  modules, make devices and file systems, and mount them. A unit of a
+  guest's manager takes `PrivateUsers=no` where the task sets
+  `privileged`, and `tasks/common/unit` refuses it for the developer's
+  own manager (principle 1). `ProtectHome=read-only` stays: the suite
+  writes its results and nothing else of the home it shares.
+- The unit is `Type=oneshot`, so it is `activating` while the suite
+  runs, and named for the task and what it runs,
+  `blktests-start-GROUP.service`, where another task's unit is named
+  for its process: a run the workflow left going when it stopped is
+  joined by name, as `systemctl start` waits for a start already
+  queued, and `tasks/blktests/is-active` asks for it by name.
+- `check` runs from the suite's install, which its relative paths need,
+  so `tasks/common/unit` takes the directory a unit runs in as
+  `$working_directory`, where a tool asks for its own.
+- blktests' two runs of `check`, on the fallback devices and then on
+  the machine's, are an `ExecStartPre=` whose failure ends nothing and
+  the unit's command: a transient unit takes one command, and
+  `systemd-run` drops `ExecStart=` properties beside it. An error of
+  the first run thus no longer fails the unit; its exit status is in
+  `GROUP.done` and the record.
+- A task that is stopped stops its unit (U6), as the engine's signal
+  to the task's process group reaches `systemd-run` too. A guest that
+  crashes ends the connection, and the task fails.
 
 A task that ran ssh itself could not run it in a unit. A unit of the
 developer's service manager that is sandboxed at all runs in a user
 namespace, where the files root owns are nobody's, and ssh refuses a
 configuration that neither root nor the developer owns.
 
-## 9. A suite's config and results lie with the guest
+## 9. A suite's results lie with the tree whose kernel ran
 
-A kernel task works in a tree, on its sources and its build, and its
-output goes to that tree's `build/`. A suite works in a guest: its
-results are of that machine, its devices and its userspace as much as
-of the kernel. They go to the guest's state directory on the host,
-`blktests/` there, which the machine's file shares under the tag
-`blktests` and the guest mounts at `/var/lib/blktests`.
+A suite's results go to `build/logs/TASK/MACHINE/` of the Linux tree
+whose kernel the machine boots, as every task's output goes to its
+tree's `build/logs/` (`designs/output.md`): the tree is at one path on
+the host and in the guest, so the guest writes there through the home
+share and nothing of the machine is shared besides.
 
-- The kernel's build is the first directory inside: its release and
-  the first twelve digits of the sha256 of its `.config`. The guest
-  boots whatever kernel its machine file names, so the name is what
-  ties a result to a build, and one build's results outlast the boot
-  of another's. The release alone does not: it stays as it is when the
-  `.config` changes, and results of the build before were filed as
-  this one's. The guest hashes `/proc/config.gz`, which holds the
-  build's `.config` byte for byte, and the host the file itself.
-- A unit's settings take specifiers and no hash, so
-  `suite-machine@blktests.service` links the directory as `/run/blktests`
-  and the service's settings name the link.
-- Neither the unit nor the task takes a tree. A template's instance
-  holds one name, the group, and the task needs nothing more.
-- The share is its own, not a path of the home share, which would put
-  the host's layout in a unit file of the guest.
-- A mount unit, not a line of fstab. It is the suite's file, installed
-  and replaced with it, where a line would have each run of the
-  install edit a file `customize` owns.
-- Nothing mounts it at boot: the service asks for it with
-  `RequiresMountsFor=` and the task starts it. A machine without the
-  share boots as before, and both fail there before a test runs, so
-  no run leaves results in the disk by mistake.
-- The directory is not in a tree's `build/`, so `mrproper` leaves the
-  machine able to start.
-- `machine/` under the build holds what a record of a test names
-  and the suite's results lack: the guest's `/proc/cpuinfo`,
-  `/proc/meminfo` and arch, the links under `/dev/disk/by-id` and
-  `/dev/mapper` in `devices`, since a suite names a device by its
-  link's basename alone, and the commit of the suite with the
-  address to read it at, which the install wrote into the disk. The
-  address is that of the first remote of the developer's tree that has
-  the commit and an `https` address, and empty where none has: a
-  commit no public tree holds has no link. They are copied as they are,
-  with `cp`, before each run. The reader on the host takes what it needs, so the
-  guest runs no code of the project and needs none of its tools.
-- What the suite prints goes to two files under the build, named for
-  what was asked, as a task's output goes to files (`designs/output.md`):
-  blktests says why a test did not run nowhere else, and the journal
-  drops lines. The unit's settings write them, the task's `tee`. The
-  files are on the host as they grow, so a run is followed there.
-- A requirements-only run leaves no record. `blktests-requirements@.service`
-  writes what `check --require-only` prints to the share beside the group's
-  own files, and check's per-test files to a private `/tmp`, because a
-  record reads every result file under the build. Filed, a skip of
-  "requirements met" would be the latest entry of the test's record,
-  which the site shows over the full run's verdict, and it says nothing
-  about the kernel. `tasks/blktests/requirements` prints from that
-  file and runs no unit of the host (U1).
-- A unit of its own, `suite-machine@blktests.service`, makes
-  `machine/` and copies the facts. systemd opens a unit's output files
-  before it runs any of its commands, and before it makes a
-  `StateDirectory=`: a unit whose output lies in a directory it makes
-  itself fails with status 209. The service requires that unit, which
-  does not stay active and so runs again before each group.
+- The machine's name is a directory of its own: two machines on one
+  tree run at once, as two transports of the nvme group (9a).
+- `tasks/common/facts`, an `ExecStartPre=` of the unit, keeps in
+  `machine/` what a record names and the suite's results lack: the
+  guest's `/proc/cpuinfo`, `/proc/meminfo` and arch, the links under
+  `/dev/disk/by-id` and `/dev/mapper` in `devices`, since a suite
+  names a device by its link's basename alone, and the commit of the
+  suite's install with the address to read it at. They are copied as
+  they are, and the reader on the host takes what it needs, so the
+  guest needs none of the project's tools.
+- `machine/kernel` names the build that ran, its release and the first
+  twelve digits of the sha256 of its `.config`, which
+  `/proc/config.gz` holds byte for byte. A tree is rebuilt in place,
+  and its earlier build's results would pass for the new one's:
+  `record`, `resume` and `requirements` take none whose `kernel` is
+  not the tree's build now. The release alone would not do: it stays
+  as it is when the `.config` changes.
+- What the suite prints goes to files named for what was asked, as a
+  task's output goes to files: blktests says why a test did not run
+  nowhere else, and the journal drops lines. The unit's settings write
+  them, so they are on the host as they grow.
+- A requirements-only run leaves no record. Its output is the
+  `requirements` task's own log, and blktests' per-test files go to
+  a private `/tmp`, since a record reads every result under the
+  machine's directory: filed, a skip of "requirements met" would be the
+  latest entry of the test's record, and says nothing about the kernel.
 - The machine's QEMU is named on the host, by the record task, from
   the machine's running process: nothing in the guest names the build
   of the QEMU it runs on. A record made after the machine has started
   again on another QEMU would name the wrong one.
 - The records are made on the host, by a task that takes the tree: the
-  commit, the `.config` and the profiles are there, and they name
-  which results are that build's. A test's date is the guest's
-  local time, which a cloud image keeps in UTC.
-- The suite's config is a file of the same directory, read as
-  `/var/lib/blktests/config`. It names devices the machine's file
-  defines, so the two are kept on the host side by side, and a change
-  to it needs no stop of the guest and no write to its disk. The
-  project's file is one to copy and change, as a machine's is. The
-  unit and the task always name it: a machine has a config, though it
-  may set nothing.
+  commit, the `.config` and the profiles are there. A test's date is the
+  guest's local time, which a cloud image keeps in UTC.
+- A suite's config is a file of the checkout, read where it lies:
+  `tasks/blktests/files/config`, and for fstests the sections of
+  `tasks/fstests/files/sections`, which `start` joins into the run's
+  `local.config`. What differs by machine, blktests' transports and
+  fstests' section, comes from the machine's name, so a machine has no
+  config of its own. The unit hands blktests' config the group, the
+  results' directory and the transports in its environment.
 
 ## 9d. A group resumes from the test it was at
 
@@ -352,16 +336,17 @@ A group runs for hours, and the host, the guest or the developer may
 stop it before the last test. Rerunning the whole group would repeat
 every test that ended, so the rerun starts where the run stopped.
 
-- The share holds the state, since it outlasts the guest and is on the
-  host: `GROUP.stdout` shows how far check got, and the unit writes
-  `GROUP.done` when its main run of check ends having run: check
-  exited 0, or 1 for a test that failed, whatever the tests found (U7).
-  The file holds what `systemctl show --property=ExecStart` says of the
-  unit then, the line, the stamps and the exit status of each run of
-  check, so the record of the group's run is check's and the manager's
-  and none of it is worked out. A unit stopped, or a guest that
-  crashed, ends with no exit of check's and writes none. No file of the
-  engine says where a group was.
+- The machine's results in the tree's `build/logs` hold the state, since
+  they outlast the guest and are on the host: `GROUP.stdout` shows how
+  far check got, and the unit writes `GROUP.done` when its main run of
+  check ends having run: check exited 0, or 1 for a test that failed,
+  whatever the tests found (U7). The file holds what `systemctl show`
+  says of the unit's `ExecStartPre=` and `ExecStart=` then, as
+  `tasks/common/done` writes it: the line, the stamps and the exit
+  status of each run of check, so the record of the group's run is
+  check's and the manager's and none of it is worked out. A unit
+  stopped, or a guest that crashed, ends with no exit of check's and
+  writes none. No file of the engine says where a group was.
 - `tasks/blktests/resume` turns `GROUP.stdout` without `GROUP.done`
   into `GROUP.exclude`, which the guest's config adds to `EXCLUDE`. check
   prints a test's line when it starts and again with its status when it
@@ -374,14 +359,15 @@ every test that ended, so the rerun starts where the run stopped.
   is kresults'. Its verdict is the record's. A test that ran several ways,
   as nvme/012 on each transport, is excluded whole: `EXCLUDE` names
   tests, not runs of them.
-- The unit's `ExecStartPre=` removes the group's results, its files and
-  `GROUP.done`, and keeps `GROUP.exclude`. The files are filed by then:
-  record, resume, start, record is the order. A resume that finds a
+- `tasks/blktests/start` removes the group's results, its files and
+  `GROUP.done`, before it starts the unit, and keeps `GROUP.exclude`.
+  The files are filed by then: record, resume, start, record is the
+  order. A resume that finds a
   run with nothing printed keeps the file, and one that finds some
   adds to it, so a run that stops again loses none of the earlier
   exclusions.
 - A run the guest still has is not a stopped one: `tasks/blktests/is-active`
-  prints whether `blktests@GROUP.service` is `activating` or `active`,
+  prints whether `blktests-start-GROUP.service` is `activating` or `active`,
   since `systemctl is-active` calls a running oneshot unit inactive.
   `tasks/blktests/record` prints `filed=no` and succeeds with nothing
   to file, so its failure is a real one and an engine need not ignore
@@ -485,8 +471,8 @@ The tasks give it the facts and run nothing of their own:
 A group of blktests is the unit a guest runs, so the groups are what
 runs side by side: a machine for each, on the series' kernel and on
 its base's. Nothing deals tests out and nothing merges results: each
-machine's share is recorded by itself, and the records of one build
-lie together.
+machine's results are recorded by themselves, and the records of one
+build lie together.
 
 The `series` workflow, `engines/dagu/dags/series.yaml`, runs them for
 two trees (section 9c): it builds both kernels, makes the disk from the
@@ -500,8 +486,7 @@ logs.
   `blktests-nvme-tcp-series`, with a name of the series after it where
   two are tested at once. The suite comes first, so the family's
   drop-in directory, `blktests-.qemu.d`, holds what every machine of
-  the suite shares, its share among them: `%i` in a value is the
-  machine's name.
+  the suite shares: `%i` in a value is the machine's name.
 - A machine's own file holds what no prefix of its name selects: its
   vsock number, which the generator takes as a number, and its kernel.
   `tasks/qemu-system/machine` writes it from a file with two marks, with
@@ -546,10 +531,10 @@ logs.
   `qemu-system`, since a machine is what it works on, and it finds the
   family's files by the first word of the name, under
   `tasks/qemu-system/files/families`; `files/machines` there keeps the
-  machines a developer copies and names. What a suite adds to a
-  machine is the suite's task, as `tasks/blktests/config`.
+  machines a developer copies and names. A suite adds nothing to a
+  machine: what differs by machine comes from its name (section 9).
 - `tasks/qemu-system/remove` takes a machine away: its file and its
-  state directory, the disk and the shares with it. It leaves what
+  state directory, with its disk. It leaves what
   the machine shares with others, the family's lines and the disk it
   is an overlay of: removing one machine must not break the next.
   Each has a task of its own, `remove-family` and
@@ -733,24 +718,23 @@ in these.
   pinned, on the same disk: `blktests-disk` makes it with the profile
   `blktests+fio`.
 
-## 10. Where a suite's files go in the guest
+## 10. Where a suite's files go
 
-The guest's paths follow the UAPI group's file hierarchy
-specification, which gives a package these: `/usr/lib/<package>/` for
-what is its alone, private programs included, `/etc/<package>/` for
-the machine's configuration of it, and `/var/lib/<package>/` for its
-persistent data. It does not name `/usr/local`, and advises against
-`/opt`.
+UAPI.9 gives a user's package `~/.local/lib/<package>/` for what is its
+alone, and the suites lie there, in the home a guest shares (section
+7). Neither the guest's disk nor a system directory of it holds a suite.
 
-- blktests is one directory of scripts, tests and helpers that run
-  from where they lie, so it is installed as `/usr/lib/blktests`, with
-  `prefix=/usr/lib` in place of its Makefile's `/usr/local`.
-- Its configuration is given to `check` with `--config`: its own
-  default is a `config` file inside its directory, which `/usr` is not
-  the place for. `/etc/blktests/config` would be the specification's
-  place, in the guest's disk. It is in the share instead (section 9).
-- Its results go to `/var/lib/blktests`, given with `--output`
-  (section 9). Its own default is `results/` inside its directory.
+- blktests is one directory of scripts, tests and helpers that run from
+  where they lie: `make install` with the prefix `~/.local/lib` puts it
+  in `~/.local/lib/blktests`. Its install copies over what is there, so
+  `tasks/blktests/install` removes the one before first: a test the
+  tree removed would stay.
+- fstests installs itself as `xfstests` under its prefix, so it lies in
+  `~/.local/lib/xfstests`, under the name its own install gives it.
+- Each takes its config from the checkout with `--config` or
+  `HOST_OPTIONS`, and writes its results where `--output` or
+  `RESULT_BASE` says (section 9): their defaults lie inside the
+  install.
 
 ## 11. The console is a log
 

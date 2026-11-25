@@ -3,7 +3,7 @@
 ## Usage: tasks/blktests/is-active --machine NAME
 ##
 ## Say whether the guest of the machine NAME is running its group now,
-## as active=yes or active=no: its unit blktests@GROUP.service is
+## as active=yes or active=no: tasks/blktests/start's unit of the group is
 ## activating, as a oneshot unit is while its tests run, or active. A
 ## guest that does not answer is active=unreachable:
 ##
@@ -18,7 +18,7 @@ transcript
 # The guest that hung without a panic answers nothing, and ssh gives up on
 # it after its keepalives. systemctl then fails, and that is no failure of
 # this task: it is the fact asked for.
-if ! state=$(systemctl --host "$machine" show --property=ActiveState --value "blktests@$group.service"); then
+if ! state=$(systemctl --host "$machine" show --property=ActiveState --value "blktests-start-$group.service"); then
 	echo active=unreachable
 	exit 0
 fi

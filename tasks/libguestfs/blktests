@@ -1,40 +1,33 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/libguestfs/blktests --directory DIR --copy-in TREE
+## Usage: tasks/libguestfs/blktests --directory DIR
 ##
-## Install blktests from your tree TREE as /usr/lib/blktests in
-## work.qcow2, the disk of the stopped guest whose state directory is
-## DIR, once tasks/libguestfs/install has run its blktests profile:
+## Set up work.qcow2, the disk of the stopped guest whose state directory
+## is DIR, for blktests, once tasks/libguestfs/install has run its
+## blktests profile: the user a test runs commands as, and the units
+## that make the devices a few tests ask for. blktests itself is the one
+## tasks/blktests/install put in your home:
 ##
-##   tasks/libguestfs/blktests --directory ~/.local/state/qemu-system/guest \
-##       --copy-in ~/blktests
+##   tasks/libguestfs/blktests --directory ~/.local/state/machines/blktests-debian-14
 . "$(dirname "$0")/../common/task"
-: "${directory:?} ${copy_in:?}"
+: "${directory:?}"
 . "$(dirname "$0")/../common/layer"
-copy_in=$(realpath "$copy_in")
-tree=/work/$(basename "$copy_in")
-jobs=$(nproc)
-checkout=$copy_in
-. "$(dirname "$0")/../common/origin"
-. "$(dirname "$0")/../common/units"
+files=$(realpath "$(dirname "$0")")/files
+system=/usr/lib/systemd/system
 users=/usr/lib/sysusers.d/blktests.conf
-user=(
-	--upload "$(realpath "$(dirname "$0")")/files/sysusers/blktests.conf:$users"
+# The tree keeps no owner or mode for /usr/lib.
+setup=(
+	--upload "$files/sysusers/blktests.conf:$users"
 	--chown "0:0:$users" --chmod "0644:$users"
 	--run-command "systemd-sysusers $users"
 )
+for unit in "$files"/blktests/units/*; do
+	file=$system/$(basename "$unit")
+	setup+=(--upload "$unit:$file" --chown "0:0:$file" --chmod "0644:$file")
+done
 
 transcript
 rm --force --verbose "${stale[@]}"
 mkdir --parents --verbose "$layers"
-# blktests prints no version, so the version file names the commit.
-virt-customize --format qcow2 --add "$directory/work.qcow2" \
-	--memsize 4096 --smp "$jobs" \
-	--mkdir /work --copy-in "$copy_in:/work" \
-	--run-command "make --directory=$tree --jobs=$jobs" \
-	--run-command "make --directory=$tree prefix=/usr/lib install" \
-	--delete /work \
-	--write "/usr/lib/blktests/version:$version" \
-	--write "/usr/lib/blktests/url:$url" \
-	"${units[@]}" "${user[@]}"
+virt-customize --format qcow2 --add "$directory/work.qcow2" "${setup[@]}"
 cp --verbose /dev/null "$layers/$layer"
