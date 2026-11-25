@@ -337,6 +337,8 @@ come out the same in every run, and show what the series does to the
 commands a device receives. Throughput and latency are for a run on
 the hardware the series is for.
 
+.. _fio-passthrough:
+
 A device passed through
 -----------------------
 
@@ -399,6 +401,8 @@ from a copy of :src:`tasks/fio/files/jobs/precondition.fio`. The job
 writes for about as long as the drive takes to write its capacity once,
 and a run of it that ends in an error stops the workflow.
 
+.. _fio-host:
+
 The kernel on the host
 ----------------------
 
@@ -414,7 +418,7 @@ localmodconfig``: the configuration of the kernel the host runs,
 reduced to the modules it has loaded. It writes ``build/`` of the tree,
 where the machines' kernel was, so it comes after the runs in the
 machines. Root installs the build, as :src:`tasks/kernel/install` does,
-and boots it (:ref:`requirements-fio-device`):
+and boots it (:ref:`bare-metal-root`):
 
 .. code-block:: console
    :caption: host
@@ -449,57 +453,8 @@ neither tree's kernel fails the run before a sample.
 On the machine with the device
 ------------------------------
 
-The whole run on the host that has the drive, in order, each step on
-this page or the one it links:
-
-#. Clone kdevops-ng, `kresults`_, your Linux tree and fio, install
-   the requirements of each (:doc:`/getting-started/requirements`),
-   and name your lab (:doc:`/records`).
-#. Root's setup, once: the drive bound to ``vfio-pci`` for the
-   machines, and the udev rule for bare metal
-   (:ref:`requirements-fio-device`).
-#. Read the drive's atomic limits, ``atomic_write_unit_max_bytes`` and
-   ``atomic_write_boundary_bytes`` of its ``queue/`` in sysfs, and its
-   ``nawun``, ``nabsn`` and ``mdts``, and check the jobs' 16k fits
-   them. The task refuses a job that does not.
-#. ``fio-install`` with your fio tree, for bare metal, and
-   ``blktests-disk`` with ``fio`` naming the same tree, for the machines.
-#. ``prep`` on the series' branch: it builds the series and its base
-   in worktrees of their own (:doc:`/engines/dagu`).
-#. The two machines with ``passthrough``, their shape, and
-   ``fio-series`` with ``alone=true precondition=true``
-   (`A device passed through`_).
-#. Check the first record holds no serial number before any is
-   committed: ``records_commit`` is off by default.
-#. Bare metal: ``kernel-host`` for both trees, root installs both, and
-   ``fio-host`` on each boot, root booting the kernel it names next
-   (`The kernel on the host`_).
-#. The site's page of the series sets the two kernels against each
-   other (:doc:`/records`).
-
-A machine and the family's lines go as blktests' do:
-:src:`remove <tasks/qemu-system/remove>` takes the machine away, and
-:src:`remove-family <tasks/qemu-system/remove-family>` with
-``--family fio`` the lines the family shares, once no machine of it is
-left (:doc:`qemu-system`).
-
-udev and the device
--------------------
-
-udev watches a disk it knows, and probes it each time a program that
-opened it for writing closes it: it reads its partition table and its
-signatures. fio opens the device and closes it once in its setup, so
-with the watch on, udev's reads come at the start of every job: 113
-reads in a guest around a job of four writes, and fio's writes 100 ms
-later, through io_uring's workers. Stopping ``systemd-udevd`` and its
-two sockets ends them too, for every device of the machine.
-
-The unit stops the watch for the device under test alone. In a guest
-it gives the device ``nowatch`` in a rule of ``/run/udev/rules.d``,
-which takes one last probe before the job, and the guest's other
-devices keep theirs. On bare metal root's udev rule gives it, and the
-unit stops with the reason where udev still watches the device.
-``/run/udev/watch`` lists what udev watches.
+:ref:`bare-metal-steps` gives the whole run on the host that has the
+drive, in order, from root's setup to the site's page.
 
 .. _requirements-fio:
 
@@ -539,89 +494,13 @@ device of its own. Debian and Ubuntu install :cmd:`nvme` in
 
          $ sudo apt install jq make gcc libaio-dev zlib1g-dev nvme-cli
 
-.. _requirements-fio-device:
-
 A device of your own
 --------------------
 
-A job on a real NVMe device needs root once, for the device alone, and
-never again for a run. Nothing in kdevops-ng runs these lines: each is
-yours to type. The device must not hold anything you keep, since a job
-overwrites it, and must not be the disk the host boots from.
+A job on a real NVMe device needs root once, to give you the device on
+bare metal and to bind its controller to ``vfio-pci`` for the guests
+(:ref:`bare-metal-root`).
 
-Find its PCI address, and the namespace's ``wwid``, which names it
-whatever number the kernel gives it at boot:
-
-.. code-block:: console
-   :class: cmd-host
-
-   $ basename "$(readlink --canonicalize /sys/class/block/nvme1n1/device/device)"
-   0000:41:00.0
-   $ cat /sys/class/block/nvme1n1/wwid
-   eui.0123456789abcdef
-
-In a guest
-~~~~~~~~~~
-
-The guest takes the whole controller through VFIO, and the host's own
-kernel never drives it. The IOMMU has to be on: AMD's is on by default,
-and Intel's where the kernel's command line has ``intel_iommu=on`` or
-the distribution builds it on. The controller has to be alone in its
-IOMMU group, as the second line shows where the group lists one
-address:
-
-.. code-block:: console
-   :class: cmd-host
-
-   $ ls /sys/bus/pci/devices/0000:41:00.0/iommu_group/devices
-   0000:41:00.0
-
-Root binds the controller to ``vfio-pci``, which `driverctl`_ keeps
-across boots, and installs that tool first:
-
-.. code-block:: console
-   :class: cmd-host
-
-   $ sudo apt install driverctl
-   $ sudo driverctl set-override 0000:41:00.0 vfio-pci
-
-On Fedora the install is ``sudo dnf install driverctl``.
-
-The rest, giving the VFIO nodes to the ``kvm`` group and raising the
-locked memory a user's machine may pin, is the generator's, on its page
-`PCI passthrough`_.
-
-On bare metal
-~~~~~~~~~~~~~
-
-fio runs as you, and opens the namespace for direct I/O. A udev rule
-gives you that one namespace, by its ``wwid``, and stops udev watching
-it (`udev and the device`_). Put your user name in place of ``YOU``:
-
-.. code-block:: text
-   :caption: /etc/udev/rules.d/70-kdevops-ng-fio.rules
-
-   SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", ATTR{wwid}=="eui.0123456789abcdef", OWNER="YOU", MODE="0600", OPTIONS+="nowatch"
-
-.. code-block:: console
-   :class: cmd-host
-
-   $ sudo udevadm control --reload-rules
-   $ sudo udevadm trigger --subsystem-match=block --action=change
-
-The same open lets :cmd:`nvme` ``id-ctrl`` and ``id-ns`` read the
-device for the record: Linux 6.2 and later take those two Identify
-commands from whoever may open the namespace, without
-``CAP_SYS_ADMIN``.
-
-The kernel under test is root's to install too, once for each kernel:
-root runs :src:`tasks/kernel/install` on the host and reboots into it.
-The newest kernel installed is the one the bootloader starts; to boot
-the other of the two, root names it for the next boot, as
-``grub-reboot`` does.
-
-.. _driverctl: https://gitlab.com/driverctl/driverctl
-.. _PCI passthrough: https://github.com/linux-kdevops/qemu-system-generator/blob/main/docs/getting-started/requirements.rst#pci-passthrough
 .. _fio: https://github.com/axboe/fio
 .. _kresults: https://github.com/linux-kdevops/kresults
 .. _UAPI.9: https://uapi-group.org/specifications/specs/linux_file_system_hierarchy/

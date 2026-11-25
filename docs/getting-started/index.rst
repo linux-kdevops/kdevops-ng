@@ -11,3 +11,4 @@ Getting started
    quickstart
    qemu-system-generator
    guest
+   bare-metal
