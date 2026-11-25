@@ -112,8 +112,7 @@ These pages are reStructuredText, built with :cmd:`sphinx-build`:
    :class: cmd-host
 
    $ scripts/docs                 # render to docs/_build/html
-   $ scripts/serve                # serve on 127.0.0.1:8001, and render on save
-   $ scripts/serve --port 8002
+   $ scripts/serve --port 8001    # serve on 127.0.0.1:8001, and render on save
 
 :src:`scripts/docs` fails on a warning, and :cmd:`doc8` holds the pages to
 80 columns:
