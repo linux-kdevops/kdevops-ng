@@ -671,12 +671,22 @@ in these.
   `tasks/fio/files`, which the guest reads from the checkout. Before
   fio: the machine's processors and memory, what the device is and its
   counters. After: fio's exit status, the counters again, the line the
-  manager ran and the unit's cgroup counters. `ExecStartPre=` fails
-  where the running kernel is not of the tree's release, so a host
-  that did not boot the kernel under test files nothing as its.
+  manager ran and the unit's cgroup counters. Each writes its own log,
+  since fio's standard error is the record's output. `ExecStartPre=`
+  fails, with the reason in that standard error, where the running
+  kernel is not of the tree's release, so a host that did not boot the
+  kernel under test files nothing as its; where fio does not run, as
+  in a guest of another distribution; and where an atomic job's block
+  is larger than the device's `atomic_write_unit_max_bytes`, for which
+  fio says only `EINVAL`.
 - The job is a file of `tasks/fio/files/jobs` and names no device: fio
-  expands `${DEVICE}`, which the task sets from its `--device`. The
-  device is chosen when the job runs, so a machine has no config.
+  expands `${DEVICE}`. The device is chosen when the job runs, so a
+  machine has no config. The task takes it as a link of
+  `/dev/disk/by-id`, which survives a renumbering, and `ExecStartPre=`
+  writes the kernel's name for it to the unit's `EnvironmentFile=`,
+  which systemd reads after `ExecStartPre=` has run: a real drive's
+  link holds its serial number or EUI, which would reach the record
+  through anything fio prints of the file.
 - A start is one sample. Its files go to `build/logs/fio-start/JOB/`
   of the Linux tree and replace the start before. Repeating is the
   workflow's (T5).

@@ -61,9 +61,8 @@ job. Each file says in its first lines what it shows.
    the check. It is `fio's example`_, sized for a namespace of 1 GiB.
 
 The device is not in a job file. Each names ``filename=${DEVICE}``, which
-fio expands from its environment, and the task sets ``DEVICE`` from its
-``--device``, so the device is chosen when the job runs. A job writes to
-it and overwrites what it holds.
+fio expands from its environment, so the device is chosen when the job
+runs. A job writes to it and overwrites what it holds.
 
 Running a job
 =============
@@ -84,7 +83,9 @@ booted into it:
 The device is a link of ``/dev/disk/by-id``, which names the same
 namespace whatever number the kernel gives it at boot. The first is the
 first namespace of QEMU's NVMe controller, the device of the fio
-family's machines.
+family's machines. fio gets the kernel's name for it, as
+``/dev/nvme0n1``: the link of a real drive holds its serial number or
+its EUI, which then stays out of what fio prints and of the record.
 
 The task runs fio as one unit that systemd starts and removes: a guest's
 system manager runs it as root, reached as :cmd:`systemctl` reaches it
@@ -92,8 +93,17 @@ with ``--host``, and on this host your own service manager runs it as
 you. It returns when the job is done, and succeeds where fio ran, as it
 did where a verify found a torn block: the error is the job's result, in
 the record. A job file fio could not read, which leaves no JSON, fails
-it. So does a kernel that is not the tree's: the unit checks the release
-first, so a host that did not boot the kernel under test runs nothing.
+it. So does what the unit checks before fio starts:
+
+- that the kernel running is the tree's, so a host that did not boot
+  the kernel under test runs nothing;
+- that fio runs there, which in a guest of another distribution than
+  your host's it does not;
+- that an atomic job's block fits the largest atomic write the device
+  takes, ``atomic_write_unit_max_bytes`` of its ``queue/``, where fio
+  would only fail with ``EINVAL``.
+
+Each says why in ``stderr``.
 
 A start is one sample, and its files go to ``build/logs/fio-start/JOB/``
 of the tree, in place of the start before, beside the logs of every
@@ -106,6 +116,8 @@ other task (:doc:`/tasks/index`):
    ├── stderr       its warnings and errors
    ├── exit         fio's exit status
    ├── unit         the line the service manager ran
+   ├── environment  DEVICE and IU as the job reads them
+   ├── before.log   what before did, and after.log what after did
    ├── machine/     the processors and memory of the machine
    ├── device/      the device the job ran on
    ├── stat.before  the device's counters before the job
@@ -115,7 +127,9 @@ other task (:doc:`/tasks/index`):
 Before fio starts, :src:`tasks/fio/files/before` keeps what the device
 is in ``device/``: its model, firmware, transport and size and every
 attribute of its ``queue/`` from sysfs, and for NVMe what :cmd:`nvme`
-``id-ctrl`` and ``id-ns`` print. After it ends,
+``id-ctrl`` and ``id-ns`` print. It writes ``environment``: ``DEVICE``,
+and ``IU``, the device's indirection unit, its optimal I/O size or else
+its physical block size. After fio ends,
 :src:`tasks/fio/files/after` keeps the rest. Both run in the unit, read
 from your checkout. fio's output goes to the files as it comes, so a
 run is followed with :cmd:`tail` on either side.

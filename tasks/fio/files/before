@@ -1,27 +1,43 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-# Usage: before LOG DEVICE RELEASE
+# Usage: before LOG DEVICE RELEASE FIO JOB
 #
 # The ExecStartPre= of tasks/fio/start's unit, on the machine under test:
-# what a sample depends on, kept in LOG before fio starts. The machine's
-# processors and memory in machine/; what the device DEVICE is in
-# device/, its block layer's view in sysfs and for NVMe what Identify
-# reports, and no serial number among them (tasks/fio/record picks the
-# fields); and its counters in stat.before. It fails where the kernel
-# running is not of the release RELEASE, the one a record would name.
+# what a sample depends on, kept in LOG before the fio FIO runs the job
+# file JOB. The machine's processors and memory in machine/; what the
+# device DEVICE is in device/, its block layer's view in sysfs and for
+# NVMe what Identify reports, and no serial number among them
+# (tasks/fio/record picks the fields); and its counters in stat.before.
+#
+# The job reads the device from the unit's environment file, environment:
+# DEVICE by the kernel's name, from which no record can take a serial
+# number or an EUI as it can from a link of /dev/disk/by-id, and IU, the
+# device's indirection unit as kdevops takes it, its optimal I/O size or
+# else its physical block size.
+#
+# It fails where the kernel running is not of the release RELEASE, the
+# one a record would name, where FIO does not run here, or where JOB
+# writes atomically in blocks larger than the device takes so.
 set -o errexit -o nounset -o pipefail
-log=$1 device=$2 release=$3
-# Its standard output is fio's document's.
-exec >&2
-if [ "$(uname --kernel-release)" != "$release" ]; then
-	echo "$0: the kernel running is $(uname --kernel-release), not $release" >&2
+log=$1 device=$2 release=$3 fio=$4 job=$5
+# fio's stdout and stderr are the record's, so this writes to neither but
+# for the reason it stops.
+exec >"$log/before.log" 2>&1
+fail() {
+	echo "$0: $*" | tee --append "$log/stderr"
 	exit 1
-fi
+}
+[ "$(uname --kernel-release)" = "$release" ] ||
+	fail "the kernel running is $(uname --kernel-release), not $release"
+# A guest runs the host's build, which needs the host's libraries.
+"$fio" --version || fail "$fio does not run here: is this the host's distribution?"
 rm --recursive --force --verbose "$log/machine" "$log/device" "$log/cgroup" \
-	"$log/exit" "$log/unit" "$log/stat.before" "$log/stat.after"
+	"$log/exit" "$log/unit" "$log/stat.before" "$log/stat.after" \
+	"$log/environment"
 mkdir --verbose "$log/machine" "$log/device"
 cp --verbose /proc/cpuinfo /proc/meminfo /proc/sys/kernel/arch "$log/machine"
 name=$(basename "$(readlink --canonicalize "$device")")
+[ -b "/dev/$name" ] || fail "$device is no block device"
 echo "$name" >"$log/device/name"
 cd "/sys/class/block/$name"
 cp --verbose size "$log/device"
@@ -29,6 +45,18 @@ find queue -maxdepth 1 -type f -exec grep --with-filename "" {} + >"$log/device/
 cat device/model >"$log/device/model"
 cat device/firmware_rev device/rev >"$log/device/firmware" 2>/dev/null || :
 cat device/transport device/nvme*/transport 2>/dev/null | sort --unique >"$log/device/transport" || :
-nvme id-ctrl --output-format=json "$device" >"$log/device/id-ctrl.json" || :
-nvme id-ns --output-format=json "$device" >"$log/device/id-ns.json" || :
+nvme id-ctrl --output-format=json "/dev/$name" >"$log/device/id-ctrl.json" || :
+nvme id-ns --output-format=json "/dev/$name" >"$log/device/id-ns.json" || :
+iu=$(<queue/optimal_io_size)
+[ "$iu" -ne 0 ] || iu=$(<queue/physical_block_size)
+printf 'DEVICE=/dev/%s\nIU=%s\n' "$name" "$iu" >"$log/environment"
+# An atomic write larger than the device takes fails with EINVAL, which
+# says nothing of why.
+bs=$(sed --quiet 's/^bs=//p' "$job")
+if grep --quiet '^atomic=1' "$job" && [ -n "$bs" ]; then
+	bs=$(numfmt --from=iec "${bs^^}")
+	max=$(<queue/atomic_write_unit_max_bytes)
+	[ "$bs" -le "$max" ] ||
+		fail "$(basename "$job") writes $bs bytes atomically, and $name takes $max at most"
+fi
 cp --verbose stat "$log/stat.before"

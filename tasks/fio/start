@@ -27,9 +27,10 @@ user=${manager[0]}
 
 transcript
 status=0
-# The job files expand ${DEVICE}.
-"${unit[@]}" --setenv=DEVICE="$device" \
-	--property=ExecStartPre="$files/before $directory/$log $device $release" \
+# The job files expand ${DEVICE} and ${IU}, which before writes to the
+# environment file the unit reads as fio starts.
+"${unit[@]}" --property=EnvironmentFile=-"$directory/$log/environment" \
+	--property=ExecStartPre="$files/before $directory/$log $device $release $prefix/bin/fio $files/jobs/$job.fio" \
 	--property=ExecStopPost="$files/after $directory/$log $name $user" \
 	"$prefix/bin/fio" --output-format=json "$files/jobs/$job.fio" || status=$?
 # fio exits 1 for a job that found an error and for a job file it could
