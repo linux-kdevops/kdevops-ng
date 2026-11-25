@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/qemu-system/passthrough --machine NAME --address ADDRESS
+##
+## Give the machine NAME the host's PCI device at ADDRESS through VFIO,
+## as a drop-in of its own, once root has bound the device to vfio-pci
+## and opened its group to you (docs/tasks/fio.rst). The device goes to
+## one running machine at a time:
+##
+##   tasks/qemu-system/passthrough --machine fio-mam-base --address 0000:41:00.0
+. "$(dirname "$0")/../common/task"
+: "${machine:?} ${address:?}"
+files=$(realpath "$(dirname "$0")")/files
+config=${XDG_CONFIG_HOME:-$HOME/.config}/qemu/systemd/$machine.qemu.d
+device=/sys/bus/pci/devices/$address
+# What root does once is checked here, where a machine that cannot
+# start would only say QEMU failed.
+if [ ! -e "$device" ]; then
+	echo "$0: the host has no PCI device $address" >&2
+	exit 1
+fi
+if [ "$(basename "$(readlink "$device/driver")")" != vfio-pci ]; then
+	echo "$0: $address is not bound to vfio-pci" >&2
+	exit 1
+fi
+group=/dev/vfio/$(basename "$(readlink "$device/iommu_group")")
+if [ ! -r "$group" ] || [ ! -w "$group" ]; then
+	echo "$0: $group is not yours to open" >&2
+	exit 1
+fi
+members=$(find "$device/iommu_group/devices/" -mindepth 1 | wc --lines)
+if [ "$members" -ne 1 ]; then
+	echo "$0: $address shares its IOMMU group with $((members - 1)) more" >&2
+	exit 1
+fi
+
+transcript
+mkdir --parents --verbose "$config"
+sed "s/@address@/$address/" "$files/passthrough.conf" >"$config/30-passthrough.conf"
+systemctl --user start qemu-system-generator.service

@@ -339,30 +339,31 @@ A device passed through
 On the hardware the series is for, both machines take the host's NVMe
 controller through VFIO, once root has bound it to ``vfio-pci``
 (:ref:`requirements-fio-device`). The host keeps its own kernel, and
-the guests boot the two under test. Copy
-:src:`tasks/qemu-system/files/drop-ins/20-vfio-nvme.conf`, put your
-controller's PCI address in it, and make the two machines with it in
-place of the MAM drop-in: the device reports its own atomic limits. The
-emulated controller stays beside it, so the job names the real
-namespace by its link:
+the guests boot the two under test. ``passthrough`` names the
+controller by its PCI address, in place of the MAM drop-in: the device
+reports its own atomic limits.
+:src:`tasks/qemu-system/passthrough` checks first what root set up,
+and says which part is missing. The emulated controller stays beside
+it, so the job names the real namespace by its link. The shape takes
+the drop-in the task writes:
 
 .. code-block:: console
    :caption: host
    :class: cmd-host
 
-   $ cp tasks/qemu-system/files/drop-ins/20-vfio-nvme.conf ~/20-vfio-nvme.conf
    $ dagu --config engines/dagu/config.yaml start blktests-machine -- \
        machine=fio-mam-base family=fio directory=~/base \
-       drop_in=~/20-vfio-nvme.conf
+       passthrough=0000:41:00.0
    $ dagu --config engines/dagu/config.yaml start blktests-machine -- \
        machine=fio-mam-series family=fio directory=~/series \
-       drop_in=~/20-vfio-nvme.conf
-   $ tasks/qemu-system/shape --family fio --drop-in ~/20-vfio-nvme.conf
+       passthrough=0000:41:00.0
+   $ tasks/qemu-system/shape --family fio \
+       --drop-in tasks/qemu-system/files/passthrough.conf
    shape=HEX
 
 A controller goes to one running machine at a time, so ``alone=true``
 starts each machine for its sample and stops it after, which costs a
-boot a sample, and the runs still take turns:
+boot a sample, about 9 s, and the runs still take turns:
 
 .. code-block:: console
    :caption: host
@@ -371,7 +372,7 @@ boot a sample, and the runs still take turns:
    $ dagu --config engines/dagu/config.yaml start fio-series -- \
        machine=fio-mam series=~/series base=~/base job=atomic-write \
        shape=HEX device=/dev/disk/by-id/nvme-eui.0123456789abcdef \
-       alone=true
+       alone=true precondition=true
 
 On bare metal each kernel needs a reboot, so all of one kernel's
 samples come before the other's, and what drifts in between counts for

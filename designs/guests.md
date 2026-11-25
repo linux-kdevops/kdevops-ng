@@ -717,6 +717,12 @@ in these.
   udev rule (`docs/tasks/fio.rst`), and that open is enough for
   `nvme id-ctrl` and `id-ns`. The kernel under test is root's to
   install, with `tasks/kernel/install`, and a reboot.
+- A device passed through is given by its PCI address:
+  `tasks/qemu-system/passthrough` writes the drop-in, once it has
+  checked what root sets up, the binding to `vfio-pci`, the group's
+  node and a group of one device, where QEMU would only fail to
+  start. The device goes to one running machine at a time, so
+  `fio-series` with `alone` starts each for its sample.
 - The drop-ins kept for a namespace, as the MAM one, are in
   `tasks/qemu-system/files/drop-ins`, for the machines of any family.
 - The fio family's machines are blktests machines with their processors

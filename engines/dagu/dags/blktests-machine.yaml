@@ -35,6 +35,12 @@ params:
         type: string
         default: /dev/null
         description: A file of settings of yours for the machine, /dev/null for none.
+      passthrough:
+        type: string
+        default: ""
+        description: >-
+          The PCI address of a device of the host the machine takes
+          through VFIO, or none.
 
 steps:
   - id: qemu_system_family
@@ -59,6 +65,16 @@ steps:
       - condition: "${drop_in}"
         expected: "re:^(/dev/null)?$"
         negate: true
+    continue_on:
+      skipped: true
+
+  - id: qemu_system_passthrough
+    run: >-
+      tasks/qemu-system/passthrough --machine "${machine}"
+      --address "${passthrough}"
+    preconditions:
+      - condition: "${passthrough}"
+        expected: "re:."
     continue_on:
       skipped: true
 

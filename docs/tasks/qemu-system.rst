@@ -126,6 +126,11 @@ holds it (:doc:`blktests`).
 :src:`drop-in <tasks/qemu-system/drop-in>` gives a machine the lines
 of a file beside its own, a copy in the machine's ``.qemu.d``
 directory: a property of one of its devices, as ``set=`` lines.
+:src:`passthrough <tasks/qemu-system/passthrough>` gives it a PCI
+device of the host through VFIO, by its address, once root has bound
+the device to ``vfio-pci``: it checks the binding and the device's
+IOMMU group first, and writes the drop-in from
+:src:`tasks/qemu-system/files/passthrough.conf` (:doc:`fio`).
 
 :src:`remove <tasks/qemu-system/remove>` stops a machine and deletes
 its file and its state directory: its disk, and what its guest left in
