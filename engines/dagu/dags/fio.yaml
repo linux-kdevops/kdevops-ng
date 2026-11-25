@@ -8,12 +8,15 @@ type: chain
 params:
   schema:
     type: object
-    required: [machine, directory, job]
+    required: [machine, directory, job, shape]
     additionalProperties: false
     properties:
       machine: {type: string, description: "The machine, which blktests-machine made."}
       directory: {type: string, description: The Linux tree whose kernel it boots.}
       job: {type: string, description: A job under tasks/fio/files/jobs.}
+      shape:
+        type: string
+        description: The machine's shape, as tasks/qemu-system/shape prints it.
       samples:
         type: array
         items: {type: integer}
@@ -44,3 +47,4 @@ steps:
               machine: ${machine}
               directory: ${directory}
               job: ${job}
+              shape: ${shape}

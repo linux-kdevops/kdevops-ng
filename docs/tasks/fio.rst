@@ -72,7 +72,8 @@ sha256 of its ``.config``:
            ├── fio.json        what fio printed
            ├── exit            fio's exit status
            ├── unit            the line the unit ran, as the guest shows it
-           └── stderr
+           ├── stderr
+           └── device/         the device the job ran on
 
 :src:`tasks/fio/files/config` is in the form systemd's
 ``EnvironmentFile=`` reads. It names the first NVMe namespace of the
@@ -135,7 +136,10 @@ the first cannot, since systemd opens a unit's output files before it
 runs a command of that unit: ``fio-job@.service`` makes the job's
 directory, and ``suite-machine@fio.service``, from the template
 blktests uses as ``suite-machine@blktests.service``, makes the
-directory of the build and keeps ``machine/`` in it. The mount of the
+directory of the build and keeps ``machine/`` in it. ``fio-job@.service``
+also keeps what the device is, in ``device/``: its model, firmware,
+transport and size and every attribute of its ``queue/`` from sysfs,
+and for NVMe what :cmd:`nvme` ``id-ctrl`` and ``id-ns`` print. The mount of the
 share is
 :src:`var-lib-fio.mount <tasks/libguestfs/files/units/var-lib-fio.mount>`.
 
@@ -162,14 +166,27 @@ The record
 :src:`tasks/fio/record` files the sample that the job left, as a
 :term:`record <Record>` of the build the guest ran, with kresults'
 :cmd:`krecord` ``sample``. The machine has to be running, since the
-record names its QEMU:
+record names its QEMU. The machine's shape, which
+:src:`tasks/qemu-system/shape` prints, keeps the samples of two
+machines made of different files apart, as with and without a drop-in:
 
 .. code-block:: console
    :caption: host
    :class: cmd-host
 
+   $ tasks/qemu-system/shape --family fio --drop-in /dev/null
+   shape=HEX
    $ tasks/fio/record --directory ~/linux --machine fio-atomic-series \
-       --job atomic-merge
+       --job atomic-merge --shape HEX
+
+The record is named for the device's model,
+``fio/qemu-nvme-ctrl/atomic-merge.json`` for QEMU's NVMe controller,
+and each sample holds the device as
+:src:`tasks/fio/files/device.jq` writes it from ``device/``: the model,
+firmware, transport and size, the ``queue`` attributes as the kernel
+under test shows them, and the Identify fields that sysfs does not
+show, such as ``nsfeat``, whose bit 6 is the Multiple Atomicity Mode.
+No serial number, NQN or GUID is among them.
 
 A job that fails is filed too, as failed, with fio's exit status, what
 fio wrote to its standard error and no metric. fio prints such a job's
@@ -191,9 +208,13 @@ tab-separated, with the unit and which way is better:
 
 ``iops``, ``bw`` and the two latencies are fio's, of the job's write
 direction: the completion latency's mean and its 99th percentile.
-``write_ios`` and ``write_merges`` are of the device in fio's
-``disk_util``: the writes the device completed and the ones the block
-layer merged, so ``atomic-merge`` shows a change in merging as a change
+The last field of a line is the way the number improves, ``higher``
+or ``lower``: it says how to read a difference between two builds, and
+nothing of the one sample.
+``write_ios`` and ``write_merges`` are of the device's ``stat`` in
+sysfs, which the guest's units read before and after the job: the
+writes the device completed and the ones the block layer merged, so
+``atomic-merge`` shows a change in merging as a change
 in these two. A job file that starts several jobs sets
 ``group_reporting``, so fio gives them one entry and the task reads the
 first.
@@ -236,7 +257,7 @@ records it, once for each number of ``samples``, three without it:
 
    $ dagu --config engines/dagu/config.yaml start fio -- \
        machine=fio-atomic-series directory=~/linux job=atomic-merge \
-       'samples=[1,2,3,4,5]'
+       shape=HEX 'samples=[1,2,3,4,5]'
 
 It returns after the last sample, with status 0 where every run of the
 job ran, whatever it found, and records each run.

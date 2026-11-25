@@ -1,27 +1,27 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/fio/record --directory DIR --machine NAME --job JOB
+## Usage: tasks/fio/record --directory DIR --machine NAME --job JOB --shape HEX
 ##
 ## File the sample that the fio job JOB left in the guest of the running
 ## machine NAME, on the kernel the Linux tree in DIR built, as a record
-## of that build:
+## of that build under the device's model and the machine's shape HEX
+## (tasks/qemu-system/shape):
 ##
 ##   tasks/fio/record --directory ~/linux --machine fio-atomic-series \
-##       --job atomic-merge
+##       --job atomic-merge --shape HEX
 ##
-## Its tool's output goes to stdout and stderr in
-## build/logs/fio-record/ of DIR, and the metrics beside them.
+## Its tool's output, the metrics and the device go to
+## build/logs/fio-record/ of DIR.
 . "$(dirname "$0")/../common/task"
 . "$(dirname "$0")/../common/kbuild"
-: "${machine:?} ${job:?}"
+: "${machine:?} ${job:?} ${shape:?}"
 settings+=(--property=StateDirectory=krecords)
 . "$(dirname "$0")/../common/unit"
 files=$(realpath "$(dirname "$0")")/files
 sum=$(sha256sum <"$build/.config")
 share=${XDG_STATE_HOME:-$HOME/.local/state}/qemu-system/$machine/fio
 results=$share/$(<"$build/include/config/kernel.release")-${sum::12}
-# disk_util names the device without /dev/.
-device=$(sed --quiet 's|^DEVICE=/dev/||p' "$share/config")
+kept=$results/$job/device
 exit_status=$(<"$results/$job/exit")
 pid=$(machinectl --user show "$machine" --property=Leader --value)
 qemu=$(readlink "/proc/$pid/exe")
@@ -31,13 +31,25 @@ transcript
 sed --quiet '/^{$/,$p' "$results/$job/fio.json" >"$log/fio.json"
 IFS=$'\t' read -r started seconds \
 	< <(jq --raw-output --from-file "$files/sample.jq" "$log/fio.json")
-jq --raw-output --arg device "$device" --from-file "$files/metrics.jq" \
-	"$log/fio.json" >"$log/metrics"
+jq --null-input --rawfile model "$kept/model" --rawfile size "$kept/size" \
+	--rawfile firmware "$kept/firmware" --rawfile transport "$kept/transport" \
+	--rawfile queue "$kept/queue" --slurpfile ctrl "$kept/id-ctrl.json" \
+	--slurpfile ns "$kept/id-ns.json" --from-file "$files/device.jq" \
+	>"$log/device.json"
+# The record's directory: the model in lower case, a - for what is no
+# letter or digit.
+model=$(jq --raw-output \
+	'.model | ascii_downcase | gsub("[^a-z0-9]+"; "-") | gsub("^-|-$"; "")' \
+	"$log/device.json")
+jq --raw-output --rawfile before "$results/$job/stat.before" \
+	--rawfile after "$results/$job/stat.after" \
+	--from-file "$files/metrics.jq" "$log/fio.json" >"$log/metrics"
 # The install put this tree's job file in the guest.
 "${unit[@]}" krecord sample --command "fio $job.fio" \
-	--output "fio/$device/$job.json" --exit "$exit_status" \
+	--output "fio/$model/$job.json" --exit "$exit_status" \
 	--started "$started" --seconds "$seconds" \
 	--machine "$results/machine" --install "$results/machine" \
-	--qemu "$qemu" --metrics "$log/metrics" --job "$files/jobs/$job.fio" \
+	--qemu "$qemu" --shape "$shape" --device "$log/device.json" \
+	--metrics "$log/metrics" --job "$files/jobs/$job.fio" \
 	--line "$results/$job/unit" \
 	--output-file "$results/$job/stderr" "${config[@]}" "${producer[@]}"

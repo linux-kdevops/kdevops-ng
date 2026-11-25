@@ -1,7 +1,7 @@
 ; SPDX-License-Identifier: copyleft-next-0.3.1
 ;
 ; Sequential atomic writes submitted four at a time, which the block
-; layer can merge: disk_util's write_merges counts them.
+; layer can merge: the device's stat in sysfs counts the merges.
 
 [atomic-merge]
 filename=${DEVICE}

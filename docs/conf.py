@@ -98,6 +98,7 @@ cmd_links = {
     "spatch": "https://coccinelle.gitlabpages.inria.fr/website/",
     "ssh": "https://man.openbsd.org/ssh",
     "jq": "https://jqlang.org/manual/",
+    "nvme": "https://github.com/linux-nvme/nvme-cli",
     "journalctl": "https://www.freedesktop.org/software/systemd/man/latest/journalctl.html",
     "systemd-ssh-proxy": "https://www.freedesktop.org/software/systemd/man/latest/systemd-ssh-proxy.html",
     "git": "https://git-scm.com/docs/git",

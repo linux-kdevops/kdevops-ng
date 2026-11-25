@@ -14,8 +14,10 @@ StandardOutput=truncate:/run/fio/%i/fio.json
 StandardError=truncate:/run/fio/%i/stderr
 # fio exits 1 for a job that found an error and for a job file it could not
 # read alike: it ran where its document names jobs (designs/tasks.md, U7).
+# stat.after is set against fio-job@%i.service's stat.before.
 ExecStart=sh -c 'systemctl show --property=ExecStart %n >/run/fio/%i/unit; \
 	/usr/lib/fio/bin/fio --output-format=json /usr/lib/fio/jobs/%i.fio; \
 	status=$$?; echo $$status > /run/fio/%i/exit; \
+	cat /sys/class/block/$$(cat /run/fio/%i/device/name)/stat >/run/fio/%i/stat.after; \
 	[ $$status -eq 0 ] || grep --quiet jobs /run/fio/%i/fio.json || exit $$status'
 
