@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+description: >-
+  Start a machine, run a fio job once in it, file the run and stop the
+  machine, for machines that take turns at one device of the host
+  (docs/engines/dagu.rst).
+working_dir: ../../..
+type: chain
+params:
+  schema:
+    type: object
+    required: [machine, directory, job, shape, device]
+    additionalProperties: false
+    properties:
+      machine: {type: string, description: The machine.}
+      directory: {type: string, description: The Linux tree whose kernel it boots.}
+      job: {type: string, description: A job under tasks/fio/files/jobs.}
+      shape:
+        type: string
+        description: The machine's shape, as tasks/qemu-system/shape prints it.
+      device: {type: string, description: The device the job writes to, and overwrites.}
+      sample:
+        type: integer
+        default: 1
+        description: Which run of the job this is, as fio-sample takes it.
+
+# The device is the next machine's once this one stops, however the
+# sample ended.
+handler_on:
+  exit:
+    run: tasks/qemu-system/stop --machine "${machine}"
+
+steps:
+  - id: qemu_system_start
+    run: tasks/qemu-system/start --machine "${machine}"
+
+  - id: qemu_system_is_active
+    run: tasks/qemu-system/is-active --machine "${machine}"
+    retry_policy:
+      limit: 60
+      interval_sec: 2
+
+  - id: fio_sample
+    action: dag.run
+    with:
+      dag: fio-sample
+      params:
+        machine: ${machine}
+        directory: ${directory}
+        job: ${job}
+        shape: ${shape}
+        device: ${device}
+        sample: ${sample}

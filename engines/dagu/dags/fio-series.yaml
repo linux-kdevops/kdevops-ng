@@ -33,6 +33,12 @@ params:
         items: {type: integer}
         default: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
         description: One number for each run on each machine.
+      alone:
+        type: boolean
+        default: false
+        description: >-
+          Whether each machine runs alone, started for its sample and
+          stopped after it: for machines given one device of the host.
       records_commit:
         type: boolean
         default: false
@@ -56,18 +62,42 @@ handler_on:
 steps:
   - id: start_base
     run: tasks/qemu-system/start --machine "${machine}-base"
+    preconditions:
+      - condition: "${alone}"
+        expected: "true"
+        negate: true
+    continue_on:
+      skipped: true
 
   - id: start_series
     run: tasks/qemu-system/start --machine "${machine}-series"
+    preconditions:
+      - condition: "${alone}"
+        expected: "true"
+        negate: true
+    continue_on:
+      skipped: true
 
   - id: is_active_base
     run: tasks/qemu-system/is-active --machine "${machine}-base"
+    preconditions:
+      - condition: "${alone}"
+        expected: "true"
+        negate: true
+    continue_on:
+      skipped: true
     retry_policy:
       limit: 60
       interval_sec: 2
 
   - id: is_active_series
     run: tasks/qemu-system/is-active --machine "${machine}-series"
+    preconditions:
+      - condition: "${alone}"
+        expected: "true"
+        negate: true
+    continue_on:
+      skipped: true
     retry_policy:
       limit: 60
       interval_sec: 2
@@ -93,8 +123,31 @@ steps:
               shape: ${shape}
               device: ${device}
               sample: ${foreach.sample}
-        - id: fio_sample_series
+          preconditions:
+            - condition: "${alone}"
+              expected: "true"
+              negate: true
+          continue_on:
+            skipped: true
+        - id: fio_sample_alone_base
           depends: [fio_sample_base]
+          action: dag.run
+          with:
+            dag: fio-sample-alone
+            params:
+              machine: ${machine}-base
+              directory: ${base}
+              job: ${job}
+              shape: ${shape}
+              device: ${device}
+              sample: ${foreach.sample}
+          preconditions:
+            - condition: "${alone}"
+              expected: "true"
+          continue_on:
+            skipped: true
+        - id: fio_sample_series
+          depends: [fio_sample_alone_base]
           action: dag.run
           with:
             dag: fio-sample
@@ -105,6 +158,29 @@ steps:
               shape: ${shape}
               device: ${device}
               sample: ${foreach.sample}
+          preconditions:
+            - condition: "${alone}"
+              expected: "true"
+              negate: true
+          continue_on:
+            skipped: true
+        - id: fio_sample_alone_series
+          depends: [fio_sample_series]
+          action: dag.run
+          with:
+            dag: fio-sample-alone
+            params:
+              machine: ${machine}-series
+              directory: ${series}
+              job: ${job}
+              shape: ${shape}
+              device: ${device}
+              sample: ${foreach.sample}
+          preconditions:
+            - condition: "${alone}"
+              expected: "true"
+          continue_on:
+            skipped: true
 
   - id: stop_base
     run: tasks/qemu-system/stop --machine "${machine}-base"

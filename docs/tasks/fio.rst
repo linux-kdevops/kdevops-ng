@@ -312,12 +312,50 @@ come out the same in every run, and show what the series does to the
 commands a device receives. Throughput and latency are for a run on
 the hardware the series is for.
 
-On that hardware, a device passed through to the two machines keeps
-the runs in turn: the device goes to one guest at a time, and the host
-keeps its own kernel. On bare metal each kernel needs a reboot, so all
-of one kernel's samples come before the other's, and what drifts in
-between counts for one side: take its numbers as each kernel's own, and
-the change between them from the machines.
+A device passed through
+-----------------------
+
+On the hardware the series is for, both machines take the host's NVMe
+controller through VFIO, once root has bound it to ``vfio-pci``
+(:ref:`requirements-fio-device`). The host keeps its own kernel, and
+the guests boot the two under test. Copy
+:src:`tasks/qemu-system/files/drop-ins/20-vfio-nvme.conf`, put your
+controller's PCI address in it, and make the two machines with it in
+place of the MAM drop-in: the device reports its own atomic limits. The
+emulated controller stays beside it, so the job names the real
+namespace by its link:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ cp tasks/qemu-system/files/drop-ins/20-vfio-nvme.conf ~/20-vfio-nvme.conf
+   $ dagu --config engines/dagu/config.yaml start blktests-machine -- \
+       machine=fio-mam-base family=fio directory=~/base \
+       drop_in=~/20-vfio-nvme.conf
+   $ dagu --config engines/dagu/config.yaml start blktests-machine -- \
+       machine=fio-mam-series family=fio directory=~/series \
+       drop_in=~/20-vfio-nvme.conf
+   $ tasks/qemu-system/shape --family fio --drop-in ~/20-vfio-nvme.conf
+   shape=HEX
+
+A controller goes to one running machine at a time, so ``alone=true``
+starts each machine for its sample and stops it after, which costs a
+boot a sample, and the runs still take turns:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ dagu --config engines/dagu/config.yaml start fio-series -- \
+       machine=fio-mam series=~/series base=~/base job=atomic-write \
+       shape=HEX device=/dev/disk/by-id/nvme-eui.0123456789abcdef \
+       alone=true
+
+On bare metal each kernel needs a reboot, so all of one kernel's
+samples come before the other's, and what drifts in between counts for
+one side: take its numbers as each kernel's own, and the change between
+them from the machines.
 
 A machine and the family's lines go as blktests' do:
 :src:`remove <tasks/qemu-system/remove>` takes the machine away, and

@@ -162,6 +162,9 @@ defaults, and Dagu refuses a name it does not declare:
    * - :src:`fio-series <engines/dagu/dags/fio-series.yaml>`
      - Runs a fio job on a series' machine and its base's in turn and
        files each run (:ref:`fio-series`).
+   * - :src:`fio-sample-alone <engines/dagu/dags/fio-sample-alone.yaml>`
+     - Starts a machine, runs a fio job once, files it and stops the
+       machine, for machines that take turns at one device.
    * - :src:`series <engines/dagu/dags/series.yaml>`
      - Applies a series posted to a list, builds it and its base, checks
        both, runs each machine's group on both kernels at once, and
@@ -189,7 +192,8 @@ compiler, to build and check the series and its base, and
 ``series-machine`` for each machine. That one makes the two machines of
 the name and runs both at once, then ``series-pass`` for each time the
 tests that turned run again. ``fio`` and ``fio-series`` run
-``fio-sample`` for each run.
+``fio-sample`` for each run, and ``fio-series`` with ``alone=true``
+runs ``fio-sample-alone``.
 
 The checks of a series
 ======================
