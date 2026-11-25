@@ -48,3 +48,4 @@ steps:
               directory: ${directory}
               job: ${job}
               shape: ${shape}
+              sample: ${foreach.sample}

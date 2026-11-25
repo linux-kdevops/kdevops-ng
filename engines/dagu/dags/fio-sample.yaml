@@ -16,6 +16,12 @@ params:
       shape:
         type: string
         description: The machine's shape, as tasks/qemu-system/shape prints it.
+      sample:
+        type: integer
+        default: 1
+        description: >-
+          Which run of the job this is. Dagu runs a workflow once for
+          one set of inputs, so each run of fio's loop names its own.
 
 steps:
   # A job that fails is filed too.
