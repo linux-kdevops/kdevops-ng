@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/fstests/install --directory DIR
+##
+## Install the fstests built in its tree in DIR for you alone, as
+## ~/.local/lib/xfstests, the name fstests installs itself under, where a
+## guest finds it at the same path in your home:
+##
+##   tasks/fstests/install --directory ~/fstests
+. "$(dirname "$0")/../common/task"
+: "${directory:?}"
+directory=$(realpath "$directory")
+checkout=$directory
+. "$(dirname "$0")/../common/origin"
+prefix=$HOME/.local/lib/xfstests
+
+transcript
+# A test the tree removed would stay among those installed before.
+rm --recursive --force "$prefix"
+make --directory="$directory" install
+# fstests' VERSION is of no release: a record names the commit.
+echo "$version" >"$prefix/version"
+echo "$url" >"$prefix/url"

@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/blktests/install --directory DIR
+##
+## Install the blktests built in its tree in DIR for you alone, as
+## ~/.local/lib/blktests, where a guest finds it at the same path in
+## your home:
+##
+##   tasks/blktests/install --directory ~/blktests
+. "$(dirname "$0")/../common/task"
+: "${directory:?}"
+directory=$(realpath "$directory")
+checkout=$directory
+. "$(dirname "$0")/../common/origin"
+. "$(dirname "$0")/../common/prefix"
+
+transcript
+# blktests' install copies its tests over those there: a test the tree
+# removed would stay.
+rm --recursive --force "$prefix"
+make --directory="$directory" prefix="$(dirname "$prefix")" install
+# blktests prints no version: a record names the commit.
+echo "$version" >"$prefix/version"
+echo "$url" >"$prefix/url"

@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/blktests/build --directory DIR
+##
+## Build blktests' helpers in its tree in DIR, a clone you keep for the
+## build, for tasks/blktests/install to put under ~/.local/lib/blktests:
+##
+##   tasks/blktests/build --directory ~/blktests
+. "$(dirname "$0")/../common/task"
+: "${directory:?}"
+directory=$(realpath "$directory")
+
+transcript
+make --directory="$directory" --jobs="$(nproc)"

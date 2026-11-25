@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/blktests/uninstall
+##
+## Remove the blktests that tasks/blktests/install installed for you,
+## ~/.local/lib/blktests:
+##
+##   tasks/blktests/uninstall
+. "$(dirname "$0")/../common/task"
+. "$(dirname "$0")/../common/prefix"
+
+transcript
+rm --recursive --force --verbose "$prefix"
