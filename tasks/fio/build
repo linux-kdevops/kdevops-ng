@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/fio/build --directory DIR
+##
+## Build fio in its tree in DIR, a clone you keep for the build, for
+## tasks/fio/install to put under ~/.local/lib/fio:
+##
+##   tasks/fio/build --directory ~/fio
+. "$(dirname "$0")/../common/task"
+: "${directory:?}"
+directory=$(realpath "$directory")
+. "$(dirname "$0")/../common/prefix"
+
+transcript
+# shellcheck disable=SC2164 # errexit ends the task where cd fails
+cd "$directory"
+# fio's Makefile rebuilds nothing for a configuration that changed, and
+# its clean removes the configuration.
+make clean
+# A guest runs this build too, on processors QEMU may model otherwise,
+# and has the libraries of its fio profile alone: configure leaves out
+# each engine it would take wherever the host has its library.
+./configure --prefix="$prefix" --disable-native --disable-numa \
+	--disable-rdma --disable-rados --disable-rbd --disable-http \
+	--disable-gfapi --disable-libnfs --disable-pmem --disable-xnvme \
+	--disable-isal --disable-isal64 --disable-libblkio --disable-libzbc \
+	--disable-tcmalloc --disable-dfs
+make --jobs="$(nproc)"

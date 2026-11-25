@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+description: >-
+  Build fio from your tree and install it for you alone, under
+  ~/.local/lib/fio, where a machine finds it in your home
+  (docs/engines/dagu.rst).
+working_dir: ../../..
+type: chain
+params:
+  schema:
+    type: object
+    required: [directory]
+    additionalProperties: false
+    properties:
+      directory: {type: string, description: Your fio tree.}
+
+steps:
+  - id: fio_build
+    run: tasks/fio/build --directory ${directory}
+
+  - id: fio_install
+    run: tasks/fio/install --directory ${directory}

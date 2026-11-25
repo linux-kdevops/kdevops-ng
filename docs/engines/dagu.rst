@@ -153,6 +153,9 @@ defaults, and Dagu refuses a name it does not declare:
    * - :src:`pynfs <engines/dagu/dags/pynfs.yaml>`
      - Starts a machine, runs pynfs against its guest's own NFS server
        and files its records.
+   * - :src:`fio-install <engines/dagu/dags/fio-install.yaml>`
+     - Builds fio from your tree and installs it for you, where a machine
+       finds it too (:doc:`/tasks/fio`).
    * - :src:`fio <engines/dagu/dags/fio.yaml>`
      - Runs a fio job a number of times in a machine and files each run.
    * - :src:`fio-series <engines/dagu/dags/fio-series.yaml>`
