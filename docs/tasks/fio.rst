@@ -363,6 +363,86 @@ device of its own. Debian and Ubuntu install :cmd:`nvme` in
 
          $ sudo apt install jq make gcc libaio-dev zlib1g-dev nvme-cli
 
+.. _requirements-fio-device:
+
+A device of your own
+--------------------
+
+A job on a real NVMe device needs root once, for the device alone, and
+never again for a run. Nothing in kdevops-ng runs these lines: each is
+yours to type. The device must not hold anything you keep, since a job
+overwrites it, and must not be the disk the host boots from.
+
+Find its PCI address, and the namespace's ``wwid``, which names it
+whatever number the kernel gives it at boot:
+
+.. code-block:: console
+   :class: cmd-host
+
+   $ basename "$(readlink --canonicalize /sys/class/block/nvme1n1/device/device)"
+   0000:41:00.0
+   $ cat /sys/class/block/nvme1n1/wwid
+   eui.0123456789abcdef
+
+In a guest
+~~~~~~~~~~
+
+The guest takes the whole controller through VFIO, and the host's own
+kernel never drives it. The IOMMU has to be on: AMD's is on by default,
+and Intel's where the kernel's command line has ``intel_iommu=on`` or
+the distribution builds it on. The controller has to be alone in its
+IOMMU group, as the second line shows where the group lists one
+address:
+
+.. code-block:: console
+   :class: cmd-host
+
+   $ ls /sys/bus/pci/devices/0000:41:00.0/iommu_group/devices
+   0000:41:00.0
+
+Root binds the controller to ``vfio-pci``, which `driverctl`_ keeps
+across boots, and installs that tool first:
+
+.. code-block:: console
+   :class: cmd-host
+
+   $ sudo apt install driverctl
+   $ sudo driverctl set-override 0000:41:00.0 vfio-pci
+
+On Fedora the install is ``sudo dnf install driverctl``.
+
+The rest, giving the VFIO nodes to the ``kvm`` group and raising the
+locked memory a user's machine may pin, is the generator's, on its page
+`PCI passthrough`_.
+
+On bare metal
+~~~~~~~~~~~~~
+
+fio runs as you, and opens the namespace for direct I/O. A udev rule
+gives you that one namespace, by its ``wwid``. Put your user name in
+place of ``YOU``:
+
+.. code-block:: text
+   :caption: /etc/udev/rules.d/70-kdevops-ng-fio.rules
+
+   SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", ATTR{wwid}=="eui.0123456789abcdef", OWNER="YOU", MODE="0600"
+
+.. code-block:: console
+   :class: cmd-host
+
+   $ sudo udevadm control --reload-rules
+   $ sudo udevadm trigger --subsystem-match=block --action=change
+
+The same open lets :cmd:`nvme` ``id-ctrl`` and ``id-ns`` read the
+device for the record: Linux 6.2 and later take those two Identify
+commands from whoever may open the namespace, without
+``CAP_SYS_ADMIN``.
+
+The kernel under test is root's to install too, once for each kernel:
+root runs :src:`tasks/kernel/install` on the host and reboots into it.
+
+.. _driverctl: https://gitlab.com/driverctl/driverctl
+.. _PCI passthrough: https://github.com/linux-kdevops/qemu-system-generator/blob/main/docs/getting-started/requirements.rst#pci-passthrough
 .. _fio: https://github.com/axboe/fio
 .. _UAPI.9: https://uapi-group.org/specifications/specs/linux_file_system_hierarchy/
 .. _fio's example: https://github.com/axboe/fio/blob/master/examples/atomic-verify.fio

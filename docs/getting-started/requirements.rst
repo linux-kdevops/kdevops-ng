@@ -120,7 +120,8 @@ Each part of kdevops-ng lists its own tools, on its page:
 - :ref:`The libguestfs tasks <requirements-libguestfs>`: `curl`_, GnuPG
   and two packages of distributions' keys.
 - :ref:`The dracut task <requirements-dracut>`: `dracut`_.
-- :ref:`The fio tasks <requirements-fio>`: :cmd:`jq`.
+- :ref:`The fio tasks <requirements-fio>`: :cmd:`jq`, and for a real
+  device :ref:`root's setup of it, once <requirements-fio-device>`.
 - :ref:`The kernel tasks <requirements-kernel>`: :cmd:`make`, a compiler
   and `Perl`_, and for the checks the tool of each.
 - :ref:`The QEMU tasks <requirements-qemu>`: `Meson`_, :cmd:`make`, a
