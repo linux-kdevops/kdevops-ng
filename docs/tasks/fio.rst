@@ -374,11 +374,6 @@ boot a sample, about 9 s, and the runs still take turns:
        shape=HEX device=/dev/disk/by-id/nvme-eui.0123456789abcdef \
        alone=true precondition=true
 
-On bare metal each kernel needs a reboot, so all of one kernel's
-samples come before the other's, and what drifts in between counts for
-one side: take its numbers as each kernel's own, and the change between
-them from the machines.
-
 A drive's starting state
 ------------------------
 
@@ -399,6 +394,75 @@ regions. A drive whose datasheet says otherwise gets a job of its own,
 from a copy of :src:`tasks/fio/files/jobs/precondition.fio`. The job
 writes for about as long as the drive takes to write its capacity once,
 and a run of it that ends in an error stops the workflow.
+
+The kernel on the host
+----------------------
+
+On the host itself the kernel under test is installed, and each kernel
+needs a reboot: all of one kernel's samples come before the other's,
+and what drifts between counts for one side. Take each kernel's numbers
+as its own, and the change between them from the machines.
+
+A guest's kernel does not boot a host, which needs the drivers of its
+own hardware. ``kernel-host`` builds a tree with ``make
+localmodconfig``: the configuration of the kernel the host runs,
+reduced to the modules it has loaded. It writes ``build/`` of the tree,
+where the machines' kernel was, so it comes after the runs in the
+machines. Root installs the build, as :src:`tasks/kernel/install` does,
+and boots it (:ref:`requirements-fio-device`):
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ dagu --config engines/dagu/config.yaml start kernel-host -- \
+       directory=~/base
+
+Once the host runs it, ``fio`` with ``machine=.host`` preconditions the
+drive and takes the samples, and files them as the host's, with no
+shape:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ dagu --config engines/dagu/config.yaml start fio -- \
+       machine=.host directory=~/base job=atomic-write \
+       device=/dev/disk/by-id/nvme-eui.0123456789abcdef \
+       precondition=true 'samples=[1,2,3,4,5,6,7,8,9,10]'
+
+Then the same for ``~/series``.
+
+On the machine with the device
+------------------------------
+
+The whole run on the host that has the drive, in order, each step on
+this page or the one it links:
+
+#. Clone kdevops-ng, `kresults`_, your Linux tree and fio, install
+   the requirements of each (:doc:`/getting-started/requirements`),
+   and name your lab (:doc:`/records`).
+#. Root's setup, once: the drive bound to ``vfio-pci`` for the
+   machines, and the udev rule for bare metal
+   (:ref:`requirements-fio-device`).
+#. Read the drive's atomic limits, ``atomic_write_unit_max_bytes`` and
+   ``atomic_write_boundary_bytes`` of its ``queue/`` in sysfs, and its
+   ``nawun``, ``nabsn`` and ``mdts``, and check the jobs' 16k fits
+   them. The task refuses a job that does not.
+#. ``fio-install`` with your fio tree, and ``blktests-disk`` with the
+   profile ``blktests+fio``, of your host's distribution and release.
+#. ``prep`` on the series' branch: it builds the series and its base
+   in worktrees of their own (:doc:`/engines/dagu`).
+#. The two machines with ``passthrough``, their shape, and
+   ``fio-series`` with ``alone=true precondition=true``
+   (`A device passed through`_).
+#. Check the first record holds no serial number before any is
+   committed: ``records_commit`` is off by default.
+#. Bare metal: ``kernel-host`` for the base, root installs it and
+   boots it, ``fio`` with ``machine=.host``; then the same for the
+   series (`The kernel on the host`_).
+#. The site's page of the series sets the two kernels against each
+   other (:doc:`/records`).
 
 A machine and the family's lines go as blktests' do:
 :src:`remove <tasks/qemu-system/remove>` takes the machine away, and
@@ -521,9 +585,13 @@ commands from whoever may open the namespace, without
 
 The kernel under test is root's to install too, once for each kernel:
 root runs :src:`tasks/kernel/install` on the host and reboots into it.
+The newest kernel installed is the one the bootloader starts; to boot
+the other of the two, root names it for the next boot, as
+``grub-reboot`` does.
 
 .. _driverctl: https://gitlab.com/driverctl/driverctl
 .. _PCI passthrough: https://github.com/linux-kdevops/qemu-system-generator/blob/main/docs/getting-started/requirements.rst#pci-passthrough
 .. _fio: https://github.com/axboe/fio
+.. _kresults: https://github.com/linux-kdevops/kresults
 .. _UAPI.9: https://uapi-group.org/specifications/specs/linux_file_system_hierarchy/
 .. _fio's example: https://github.com/axboe/fio/blob/master/examples/atomic-verify.fio

@@ -716,7 +716,11 @@ in these.
 - On bare metal, root once gives the developer the namespace with a
   udev rule (`docs/tasks/fio.rst`), and that open is enough for
   `nvme id-ctrl` and `id-ns`. The kernel under test is root's to
-  install, with `tasks/kernel/install`, and a reboot.
+  install, with `tasks/kernel/install`, and a reboot. A profile makes a
+  guest's kernel, which lacks the host's drivers: `kernel-host`
+  configures with `make localmodconfig`, from the running kernel's
+  configuration and loaded modules, the host's own answer to what it
+  boots with.
 - A device passed through is given by its PCI address:
   `tasks/qemu-system/passthrough` writes the drop-in, once it has
   checked what root sets up, the binding to `vfio-pci`, the group's

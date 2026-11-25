@@ -153,6 +153,9 @@ defaults, and Dagu refuses a name it does not declare:
    * - :src:`pynfs <engines/dagu/dags/pynfs.yaml>`
      - Starts a machine, runs pynfs against its guest's own NFS server
        and files its records.
+   * - :src:`kernel-host <engines/dagu/dags/kernel-host.yaml>`
+     - Builds a tree's kernel for this host, from the configuration of
+       the kernel it runs (:doc:`/tasks/fio`).
    * - :src:`fio-precondition <engines/dagu/dags/fio-precondition.yaml>`
      - Brings a device to its random write steady state with fio's
        SPRandom, before the samples of a job.

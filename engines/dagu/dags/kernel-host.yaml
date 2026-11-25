@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+description: >-
+  Build the kernel of a Linux tree for this host, from the configuration
+  of the kernel it runs reduced to the modules it has loaded, for root
+  to install with tasks/kernel/install (docs/tasks/fio.rst).
+working_dir: ../../..
+type: chain
+params:
+  schema:
+    type: object
+    required: [directory]
+    additionalProperties: false
+    properties:
+      directory:
+        type: string
+        description: The Linux tree, which the tasks build in its build/.
+
+# A profile builds a guest's kernel, and a host needs the drivers of its
+# own hardware: localmodconfig takes them from the kernel that runs.
+steps:
+  - id: kernel_kconfig
+    run: tasks/kernel/kconfig --directory ${directory} --target localmodconfig
+
+  - id: kernel_build
+    run: tasks/kernel/build --directory ${directory}
