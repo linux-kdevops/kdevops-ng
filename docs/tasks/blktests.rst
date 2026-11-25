@@ -480,6 +480,8 @@ those kept here:
 ``30-nvme-mam-multipath.conf`` adds such a namespace that the two
 controllers of one subsystem share, so the guest has a multipath head
 over two paths.
+``20-nvme-mam-16k-2m.conf`` is the first with an atomic boundary of
+16k, on a controller that takes 2 MiB in a command.
 
 :src:`remove <tasks/qemu-system/remove>` takes a machine away again,
 with its disk and what its guest left. A workflow takes away all that

@@ -48,6 +48,10 @@ file says in its first lines what it shows.
    one batch: the job to set a series against its base with, where
    ``atomic-merge`` only shows that writes merge.
 
+``atomic-write-2m``
+   ``atomic-write`` with 128 writes in a batch, 2 MiB, for a device
+   that takes a command of that size.
+
 ``atomic-verify``
    Ten jobs write random 4k blocks of one range with atomic writes and
    check each block's crc64 as they read it back: a torn write fails
