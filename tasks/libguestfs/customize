@@ -16,6 +16,9 @@
 ssh_inject=$(realpath "$ssh_inject")
 mark=x-kdevops-ng
 ssh=/root/.ssh
+# The suites built in the disk, for the guest's own libraries, at the
+# path a host's install of them has in the home (designs/guests.md, 5).
+lib=/root/.local/lib
 network='[Match]
 Type=ether
 
@@ -31,11 +34,13 @@ MulticastDNS=yes
 transcript
 rm --force --verbose "${stale[@]}"
 mkdir --parents --verbose "$layers"
+# The guest mounts its suites over it, and boots no further without it.
+mkdir --parents --verbose "$HOME/.local/lib"
 virt-customize --add "$directory/work.qcow2" \
 	--hostname "$hostname" \
 	--run-command 'ssh-keygen -A' \
 	--touch /etc/cloud/cloud-init.disabled \
-	--mkdir "$ssh" --chmod "0700:$ssh" \
+	--mkdir "$ssh" --chmod "0700:$ssh" --mkdir "$lib" \
 	--upload "$ssh_inject:$ssh/authorized_keys" \
 	--chown "0:0:$ssh/authorized_keys" --chmod "0600:$ssh/authorized_keys" \
 	--edit "/etc/passwd:s|^(root:[^:]*:0:0:[^:]*):[^:]*:|\$1:$HOME:|" \
@@ -47,6 +52,7 @@ virt-customize --add "$directory/work.qcow2" \
 	--append-line "/etc/fstab:modules /usr/lib/modules virtiofs x-initrd.mount,$mark 0 0" \
 	--append-line "/etc/fstab:home $HOME virtiofs $mark 0 0" \
 	--append-line "/etc/fstab:$ssh $HOME/.ssh none bind,ro,nosuid,nodev,$mark 0 0" \
+	--append-line "/etc/fstab:$lib $HOME/.local/lib none bind,nosuid,nodev,$mark 0 0" \
 	--append-line "/etc/fstab:tmpfs $HOME/.config/systemd tmpfs ro,nosuid,nodev,mode=0555,$mark 0 0" \
 	--append-line "/etc/fstab:tmpfs $HOME/.local/share/systemd tmpfs ro,nosuid,nodev,mode=0555,$mark 0 0"
 cp --verbose /dev/null "$layers/$layer"

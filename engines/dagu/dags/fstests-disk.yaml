@@ -1,9 +1,8 @@
 # SPDX-License-Identifier: copyleft-next-0.3.1
 description: >-
   Make the disk the fstests machines are overlays of, from a
-  distribution's image, its packages and what fstests asks of the
-  guest, and install fstests from your tree in your home, where the
-  guests run it (docs/engines/dagu.rst).
+  distribution's image, its packages and your fstests tree
+  (docs/engines/dagu.rst).
 working_dir: ../../..
 type: chain
 params:
@@ -62,9 +61,4 @@ steps:
     run: >-
       tasks/libguestfs/fstests
       --directory ~/.local/state/machines/fstests-${distribution}
-
-  - id: fstests_build
-    run: tasks/fstests/build --directory ${copy_in}
-
-  - id: fstests_install
-    run: tasks/fstests/install --directory ${copy_in}
+      --copy-in ${copy_in}

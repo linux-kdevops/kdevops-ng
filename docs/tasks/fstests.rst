@@ -7,9 +7,9 @@ fstests
 `fstests`_ tests a file system through its ``check``. It runs in a
 guest that boots the kernel under test (:doc:`/getting-started/guest`),
 as root, since it makes file systems and mounts them. fstests is built
-on your host from your tree and installed for you alone, as
-``~/.local/lib/xfstests``, the name fstests installs itself under; a
-guest mounts your home at the same path and runs that install. The
+from your tree in the guest's disk and installed as root's
+``~/.local/lib/xfstests`` there, the name fstests installs itself
+under, which the guest mounts over your home's (:doc:`libguestfs`). The
 sections here are
 of NFS: the guest mounts two file systems its own NFS server exports,
 over loopback, so one machine a kernel tests both the client and
@@ -27,13 +27,11 @@ The disk
 
 The workflow installs the ``fstests`` and ``nfs`` package profiles
 (:doc:`libguestfs`) and runs :src:`tasks/libguestfs/fstests`, which
-makes the users ``fsgqa`` and ``fsgqa2`` that tests run as. Then
-:src:`tasks/fstests/build` and :src:`tasks/fstests/install` build your
-tree on the host and install it, with the commit as
+copies your tree into the disk, builds it there with the guest's own
+compiler and installs it. The task writes the commit as
 ``~/.local/lib/xfstests/version`` and where it can be read as ``url``
-beside it, for a record to name. The host builds against its own
-libraries, so it needs the packages of the profile's build, and the
-guest runs your host's distribution and release.
+beside it, for a record to name, and makes the users ``fsgqa`` and
+``fsgqa2`` that tests run as.
 
 The ``fstests`` profile is what fstests' README lists, with what its
 ``configure`` stops without and the README leaves out, the XFS headers
@@ -170,42 +168,5 @@ The ``fstests`` workflow starts a machine, runs and files, and
    $ dagu --config engines/dagu/config.yaml start fstests -- \
        machine=fstests-nfs-v42-series directory=~/linux shape=HEX \
        'group=["generic/001"]'
-
-.. _requirements-fstests:
-
-Requirements
-============
-
-The host builds fstests: it needs :cmd:`make`, a compiler, the
-autotools its ``configure`` is made with, and the headers its programs
-use, those of XFS among them. The guest's disk needs what the
-:doc:`libguestfs` tasks list.
-
-.. tab-set::
-   :sync-group: distro
-
-   .. tab-item:: Debian
-      :sync: debian
-
-      .. code-block:: console
-         :class: cmd-host
-
-         $ sudo apt install make gcc automake libtool libtool-bin pkgconf xfslibs-dev libacl1-dev libaio-dev libcap-dev libgdbm-dev libgdbm-compat-dev liburing-dev uuid-dev
-
-   .. tab-item:: Fedora
-      :sync: fedora
-
-      .. code-block:: console
-         :class: cmd-host
-
-         $ sudo dnf install make gcc automake libtool pkgconf xfsprogs-devel libacl-devel libaio-devel libcap-devel gdbm-devel liburing-devel libuuid-devel
-
-   .. tab-item:: Ubuntu
-      :sync: ubuntu
-
-      .. code-block:: console
-         :class: cmd-host
-
-         $ sudo apt install make gcc automake libtool libtool-bin pkgconf xfslibs-dev libacl1-dev libaio-dev libcap-dev libgdbm-dev libgdbm-compat-dev liburing-dev uuid-dev
 
 .. _fstests: https://git.kernel.org/pub/scm/fs/xfs/xfstests-dev.git/about/

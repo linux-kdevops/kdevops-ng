@@ -8,34 +8,31 @@ blktests
 that boots the kernel under test (:doc:`/getting-started/guest`), built
 with the ``blktests`` :term:`profile <Profile>`, and runs as root there:
 it loads modules and makes devices, which no user on a host may do
-(:doc:`/getting-started/requirements`). blktests is built on your host
-from your tree and installed for you alone, as ``~/.local/lib/blktests``.
-A guest mounts your home at the same path, so it runs that install, of
-the commit you have checked out, with nothing of it in the disk:
+(:doc:`/getting-started/requirements`). It is built from your tree in
+the guest's disk, with the guest's own compiler and libraries, and
+installed as root's ``~/.local/lib/blktests`` there, which the guest
+mounts over your home's (:doc:`libguestfs`):
 
 .. code-block:: console
    :caption: host
    :class: cmd-host
 
-   $ tasks/blktests/build --directory ~/blktests
-   $ tasks/blktests/install --directory ~/blktests
    $ tasks/kernel/merge_config --directory ~/linux \
        --profile guest+blktests+block-layer
    $ tasks/libguestfs/install --directory ~/.local/state/qemu-system/guest \
        --distribution debian-14 --profile blktests
-   $ tasks/libguestfs/blktests --directory ~/.local/state/qemu-system/guest
+   $ tasks/libguestfs/blktests --directory ~/.local/state/qemu-system/guest \
+       --copy-in ~/blktests
 
-:src:`tasks/blktests/install` writes the commit as
+:src:`tasks/libguestfs/blktests` writes the commit as
 ``~/.local/lib/blktests/version``, and its address on the first remote
 of the tree that has the commit and an ``https`` address as ``url``
 beside it, for a record to name. The install replaces the one before
-whole, so a test your tree removed is gone from it.
-:src:`tasks/libguestfs/blktests` sets the disk up for blktests: the user
-``blktests`` a few tests run commands as, and the units that make the
-devices a few tests ask for. The ``blktests`` profile holds what
-blktests and its tests need of the guest, among them the libraries your
-host's build links, so the guest runs your host's distribution and
-release.
+whole, so a test your tree removed is gone from it. The task also sets
+the disk up for blktests: the user ``blktests`` a few tests run commands
+as, and the units that make the devices a few tests ask for. The
+``blktests`` profile holds what blktests builds with and what its tests
+call.
 
 Running a group
 ===============
@@ -239,8 +236,8 @@ and prints ``found=yes`` with the ``record=``, ``run=``, ``started=``,
        --qemu /usr/bin/qemu-system-x86_64
    found=no
 
-``--copy-in`` is the blktests tree you install, whose commit the run
-names, and ``--qemu`` is the QEMU program the machine will run,
+``--copy-in`` is the blktests tree the disk is made from, whose commit
+the run names, and ``--qemu`` is the QEMU program the machine will run,
 which the records name too, and which
 :src:`binary <tasks/qemu-system/binary>` prints for a machine that is
 made (:doc:`qemu-system`). A tree with changes not committed never
@@ -379,9 +376,8 @@ run ran, as ``start`` says above.
 No machine downloads or installs anything. Three
 :term:`workflows <Workflow>` that Dagu runs (:doc:`/engines/dagu`) do
 the work, and none needs a file changed by hand. The first makes one
-disk of a distribution's image, with the packages and the setup blktests
-asks of a guest, which no machine starts, and builds and installs
-blktests from your tree in your home:
+disk of a distribution's image, with the packages and blktests from
+your tree in it, which no machine starts:
 
 .. code-block:: console
    :caption: host
@@ -396,7 +392,7 @@ with ``overlay``, ``customize`` and ``install`` of :doc:`libguestfs`,
 and ``blktests-debian-14``, an overlay of that one with ``blktests``.
 Root takes the key ``ssh_inject`` names, ``~/.ssh/guests.pub``
 without it, and the packages are those of ``profile``, ``blktests``
-without it: ``blktests+fio`` for the fio family's machines.
+without it, with ``+fio`` added where ``fio`` names your fio tree.
 Making the disk again
 leaves the machines' disks without what they are made of.
 The second makes a machine from its name, its tree and its
@@ -559,42 +555,6 @@ tree's ``.config``, failed and the base's passed, or passed and the
 base's failed. One that turned on a transport the machine does not run
 is left out. The ``series`` workflow runs each of them again on both
 kernels, ten times unless ``confirm`` says otherwise.
-
-.. _requirements-blktests:
-
-Requirements
-============
-
-The host builds blktests' helpers: it needs :cmd:`make`, a C and a C++
-compiler and liburing's headers. The guest's disk needs what the
-:doc:`libguestfs` tasks list.
-
-.. tab-set::
-   :sync-group: distro
-
-   .. tab-item:: Debian
-      :sync: debian
-
-      .. code-block:: console
-         :class: cmd-host
-
-         $ sudo apt install make gcc g++ liburing-dev
-
-   .. tab-item:: Fedora
-      :sync: fedora
-
-      .. code-block:: console
-         :class: cmd-host
-
-         $ sudo dnf install make gcc gcc-c++ liburing-devel
-
-   .. tab-item:: Ubuntu
-      :sync: ubuntu
-
-      .. code-block:: console
-         :class: cmd-host
-
-         $ sudo apt install make gcc g++ liburing-dev
 
 .. _blktests: https://github.com/linux-blktests/blktests
 .. _blktests' own page: https://github.com/linux-blktests/blktests/blob/master/Documentation/running-tests.md

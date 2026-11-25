@@ -117,8 +117,8 @@ defaults, and Dagu refuses a name it does not declare:
        look at in a series.
    * - :src:`blktests-disk <engines/dagu/dags/blktests-disk.yaml>`
      - Makes the disk the machines are overlays of, from a
-       distribution's image, and installs your blktests tree in your
-       home.
+       distribution's image and your blktests tree, and your fio tree
+       where ``fio`` names one.
    * - :src:`blktests-machine <engines/dagu/dags/blktests-machine.yaml>`
      - Makes one machine of the blktests or the fio family for a tree.
    * - :src:`blktests <engines/dagu/dags/blktests.yaml>`

@@ -11,7 +11,7 @@ TEST_DEVS=()
 case $dev_group in
 zbd)
 	# zbd/007 asks for a dm device, which
-	# tasks/libguestfs/files/units/blktests-zoned.service makes.
+	# tasks/libguestfs/files/blktests/units/blktests-zoned.service makes.
 	for zdev in /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme2_1 /dev/mapper/blktests-zoned; do
 		[[ ! -e $zdev ]] || TEST_DEVS+=("$zdev")
 	done

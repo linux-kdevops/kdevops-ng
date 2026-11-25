@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# fio's configure options for a build on the host, tasks/fio/build, and
+# in a guest's disk, tasks/libguestfs/fio, one a line: the two builds
+# differ by the libraries they link alone. No build is tuned to the
+# processor it is made on, and none takes an engine because its
+# library happens to be there.
+--disable-native
+--disable-numa
+--disable-rdma
+--disable-rados
+--disable-rbd
+--disable-http
+--disable-gfapi
+--disable-libnfs
+--disable-pmem
+--disable-xnvme
+--disable-isal
+--disable-isal64
+--disable-libblkio
+--disable-libzbc
+--disable-tcmalloc
+--disable-dfs

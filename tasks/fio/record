@@ -19,7 +19,6 @@
 : "${machine:?} ${job:?} ${shape?}"
 settings+=(--property=StateDirectory=krecords)
 . "$(dirname "$0")/../common/unit"
-. "$(dirname "$0")/../common/prefix"
 files=$(realpath "$(dirname "$0")")/files
 sample=$build/logs/fio-start/$job
 kept=$sample/device
@@ -56,7 +55,7 @@ jq --raw-output --rawfile before "$sample/stat.before" \
 "${unit[@]}" krecord sample --command "fio $job.fio" \
 	--output "fio/$model/$job.json" --exit "$exit_status" \
 	--started "$started" --seconds "$seconds" \
-	--machine "$sample/machine" --install "$prefix" "${virtual[@]}" \
+	--machine "$sample/machine" --install "$sample/install" "${virtual[@]}" \
 	--device "$log/device.json" --resources "$sample/cgroup" \
 	--metrics "$log/metrics" --job "$files/jobs/$job.fio" \
 	--line "$sample/unit" \

@@ -10,10 +10,13 @@ runs on the kernel under test: in a guest that boots it
 device of its own. The same fio, the same tasks and the same files
 serve both, and nothing of fio needs root.
 
-Your host builds fio from your tree and installs it for you alone, in
-``~/.local/lib/fio`` with a link in ``~/.local/bin``, where `UAPI.9`_
-puts a user's files. A guest mounts your home at the same path, so it
-runs that same build, of the commit you have checked out:
+fio lies in ``~/.local/lib/fio``, where `UAPI.9`_ puts a user's files,
+built from your tree where it runs. On your host the two tasks below
+build it and install it for you alone, with a link in ``~/.local/bin``.
+A guest's disk has its own build, made with the guest's compiler and
+libraries by :src:`tasks/libguestfs/fio`, which the guest mounts over
+your home's ``~/.local/lib`` (:doc:`libguestfs`). So the path is one,
+and each machine runs the build made for it:
 
 .. code-block:: console
    :caption: host
@@ -22,16 +25,16 @@ runs that same build, of the commit you have checked out:
    $ tasks/fio/build --directory ~/fio
    $ tasks/fio/install --directory ~/fio
 
-:src:`tasks/fio/build` configures with ``--disable-native``, which keeps
-the build from being tuned to your host's processor, and leaves out
-every optional engine whose library your host happens to have: the
-build links libaio and zlib alone, which the ``fio`` profile puts in a
-guest's disk (:doc:`libguestfs`). The guest must run your host's
-distribution and release, whose libraries the build links.
+Both builds take the options of :src:`tasks/fio/files/configure`, so
+they differ by their libraries alone: ``--disable-native`` keeps a
+build from being tuned to the processor it is made on, and the rest
+leave out every optional engine whose library happens to be there.
 :src:`tasks/fio/install` writes the commit as
 ``~/.local/lib/fio/version`` and its address on the first remote of the
 tree that has the commit and an ``https`` address as ``url`` beside it,
-for a record to name. :src:`tasks/fio/uninstall` removes both.
+and the disk's task does the same in the disk. A record names the
+commit of the build that ran. :src:`tasks/fio/uninstall` removes the
+host's.
 
 The jobs
 ========
@@ -216,8 +219,9 @@ Several samples
 One sample is one run of a job, and a number that varies needs several.
 Four workflows that Dagu runs do the work, and none needs a file
 changed by hand (:doc:`/engines/dagu`). The first builds and installs
-fio from your tree. The second makes the disk of a distribution for
-the blktests and fio families, which no machine starts, and the third
+fio from your tree on your host, for a run there. The second makes the
+disk of a distribution for the blktests and fio families, which no
+machine starts, with fio from the same tree built in it, and the third
 the machine, from its name and its family:
 
 .. code-block:: console
@@ -227,7 +231,7 @@ the machine, from its name and its family:
    $ dagu --config engines/dagu/config.yaml start fio-install -- \
        directory=~/fio
    $ dagu --config engines/dagu/config.yaml start blktests-disk -- \
-       copy_in=~/blktests profile=blktests+fio
+       copy_in=~/blktests fio=~/fio
    $ dagu --config engines/dagu/config.yaml start blktests-machine -- \
        machine=fio-atomic-series family=fio directory=~/linux
 
@@ -458,8 +462,8 @@ this page or the one it links:
    ``atomic_write_boundary_bytes`` of its ``queue/`` in sysfs, and its
    ``nawun``, ``nabsn`` and ``mdts``, and check the jobs' 16k fits
    them. The task refuses a job that does not.
-#. ``fio-install`` with your fio tree, and ``blktests-disk`` with the
-   profile ``blktests+fio``, of your host's distribution and release.
+#. ``fio-install`` with your fio tree, for bare metal, and
+   ``blktests-disk`` with ``fio`` naming the same tree, for the machines.
 #. ``prep`` on the series' branch: it builds the series and its base
    in worktrees of their own (:doc:`/engines/dagu`).
 #. The two machines with ``passthrough``, their shape, and

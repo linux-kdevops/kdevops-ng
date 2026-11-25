@@ -98,8 +98,11 @@ layer is not done.
   ``~/.config/systemd`` and ``~/.local/share/systemd`` in the guest,
   read-only: its root could otherwise read your keys, add one your
   :cmd:`ssh` trusts, or a unit your service manager starts. Over
-  ``~/.ssh`` lies the one key that opens the guest. The rest of your
-  home is the guest's root's to read and write, as it is yours.
+  ``~/.ssh`` lies the one key that opens the guest. Over
+  ``~/.local/lib`` lies the disk's ``/root/.local/lib``, where the tasks
+  below build the suites for the guest's own libraries, at the path your
+  host's builds have in your home. The rest of your home is the guest's
+  root's to read and write, as it is yours.
 
 :src:`remove <tasks/libguestfs/remove>` deletes a disk with its
 directory with its ``layers/``, as one no machine is an overlay of any
@@ -133,20 +136,34 @@ added, since an image's root holds no second kernel. On Fedora it sets
 SELinux to permissive too: root's home is yours, on a share without
 labels, and sshd refuses the key there.
 
-:src:`blktests <tasks/libguestfs/blktests>` sets the disk up for
-`blktests`_, after the ``blktests`` profile of ``install``, which holds
-what its test groups call and the libraries your host's build of it
-links. It makes the user ``blktests``, with systemd-sysusers, from
+:src:`blktests <tasks/libguestfs/blktests>` installs `blktests`_ from a
+tree of yours, so the guest runs the tests you have checked out. The
+``blktests`` profile of ``install`` comes first, once: it holds what the
+suite builds with and what its test groups call. The task then copies
+the tree into the disk, builds it there with the guest's own compiler,
+installs it as root's ``~/.local/lib/blktests``, and deletes the copy.
+It writes the commit there, and the address of it on the first remote
+of the tree that has the commit and an ``https`` address, for a record
+to name. Run it alone to take a newer blktests: the packages are in the
+disk already. It also makes the user ``blktests``, with
+systemd-sysusers, from
 :src:`blktests.conf <tasks/libguestfs/files/sysusers/blktests.conf>`:
 a few tests run a command as a user without privileges, and are not run
-where the config names none. It installs the units of
+where the config names none. And it installs the units of
 :src:`tasks/libguestfs/files/blktests/units`, which make the devices a
-few tests ask for. blktests itself is not in the disk: the guest runs
-the one your host installed in your home (:doc:`/tasks/blktests`).
+few tests ask for (:doc:`/tasks/blktests`).
 
-fio is not built in the disk: the guest runs the one your host
-installed in your home (:doc:`/tasks/fio`), and the ``fio`` profile
-puts in the disk the libraries that build links.
+:src:`fio <tasks/libguestfs/fio>` installs fio from a tree of yours as
+``blktests`` does blktests, after the ``fio`` profile of ``install``
+has put what fio builds with in the disk, as root's
+``~/.local/lib/fio``, with the configure options of your host's own
+build (:doc:`/tasks/fio`). :src:`fstests <tasks/libguestfs/fstests>`
+does the same for fstests (:doc:`/tasks/fstests`).
+
+A suite built in the disk lies under ``/root/.local/lib``, which the
+guest mounts over ``~/.local/lib`` of your home, as ``customize`` above
+says: a task names the suite by its path in your home, and the guest
+runs its own build there, whatever your host's distribution.
 
 .. _requirements-libguestfs:
 

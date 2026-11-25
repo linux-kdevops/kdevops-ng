@@ -29,13 +29,15 @@ fail() {
 }
 [ "$(uname --kernel-release)" = "$release" ] ||
 	fail "the kernel running is $(uname --kernel-release), not $release"
-# A guest runs the host's build, which needs the host's libraries.
-"$fio" --version || fail "$fio does not run here: is this the host's distribution?"
-rm --recursive --force --verbose "$log/machine" "$log/device" "$log/cgroup" \
+# A build runs where its libraries are.
+"$fio" --version || fail "$fio does not run here"
+rm --recursive --force --verbose "$log/machine" "$log/device" "$log/cgroup" "$log/install" \
 	"$log/exit" "$log/unit" "$log/stat.before" "$log/stat.after" \
 	"$log/environment"
-mkdir --verbose "$log/machine" "$log/device"
+mkdir --verbose "$log/machine" "$log/device" "$log/install"
 cp --verbose /proc/cpuinfo /proc/meminfo /proc/sys/kernel/arch "$log/machine"
+# The commit of the fio that runs: a guest's own build, not the host's.
+cp --verbose "$(dirname "$(dirname "$fio")")"/{version,url} "$log/install"
 name=$(basename "$(readlink --canonicalize "$device")")
 [ -b "/dev/$name" ] || fail "$device is no block device"
 echo "$name" >"$log/device/name"

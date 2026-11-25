@@ -1,18 +1,26 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/libguestfs/fstests --directory DIR
+## Usage: tasks/libguestfs/fstests --directory DIR --copy-in TREE
 ##
-## Set up the disk DIR/work.qcow2 for fstests, a layer over the packages
-## tasks/libguestfs/install put there: the NFS server and the file
-## systems it exports, and the users fstests' tests run as. fstests
-## itself is the one tasks/fstests/install put in your home:
+## Build your fstests tree TREE in the disk DIR/work.qcow2, a layer over
+## the packages tasks/libguestfs/install put there, and install it as
+## root's ~/.local/lib/xfstests there, which the guest mounts over your
+## home's. Set the disk up for it: the NFS server and the file systems
+## it exports, and the users fstests' tests run as:
 ##
-##   tasks/libguestfs/fstests --directory ~/.local/state/machines/fstests-debian-14
+##   tasks/libguestfs/fstests --directory ~/.local/state/machines/fstests-debian-14 \
+##       --copy-in ~/src/fstests
 ##
 ## virt-customize prints what it does.
 . "$(dirname "$0")/../common/task"
-: "${directory:?}"
+: "${directory:?} ${copy_in:?}"
 . "$(dirname "$0")/../common/layer"
+copy_in=$(realpath "$copy_in")
+tree=/work/$(basename "$copy_in")
+jobs=$(nproc)
+checkout=$copy_in
+. "$(dirname "$0")/../common/origin"
+lib=/root/.local/lib
 files=$(realpath "$(dirname "$0")")/files
 users=/usr/lib/sysusers.d/fstests.conf
 exports=/etc/exports.d/fstests.exports
@@ -27,7 +35,20 @@ done
 transcript
 rm --force --verbose "${stale[@]}"
 mkdir --parents --verbose "$layers"
+# A host build of the tree left objects of other libraries there, and
+# clean removes the configuration too, so it comes first. fstests'
+# VERSION is of no release: the version file names the commit.
 virt-customize --format qcow2 --add "$directory/work.qcow2" \
+	--memsize 4096 --smp "$jobs" \
+	--mkdir /work --copy-in "$copy_in:/work" \
+	--run-command "make --directory=$tree clean" \
+	--run-command "cd $tree && make configure && ./configure --prefix=$lib --exec-prefix=$lib" \
+	--run-command "make --directory=$tree --jobs=$jobs" \
+	--run-command "rm --recursive --force $lib/xfstests" \
+	--run-command "make --directory=$tree install" \
+	--delete /work \
+	--write "$lib/xfstests/version:$version" \
+	--write "$lib/xfstests/url:$url" \
 	--mkdir /etc/exports.d --mkdir /etc/nfs.conf.d \
 	--mkdir /export/test --mkdir /export/scratch \
 	--mkdir /media/test --mkdir /media/scratch \

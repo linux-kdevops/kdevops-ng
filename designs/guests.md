@@ -169,6 +169,14 @@ boot.
   setting of sshd cannot name another place: for a connection over
   vsock systemd starts sshd with `AuthorizedKeysFile` on its command
   line, which a file under `/etc/ssh` does not override.
+- Over `~/.local/lib` the disk's `/root/.local/lib` is mounted, where
+  the suites are built for the guest (section 7). A task names a suite
+  by its path in the home, which is then the host's build on the host
+  and the guest's in the guest. The host's builds link the host's
+  libraries, and UAPI.9 warns of binaries in a home that several hosts
+  share. `customize` makes the directory on the host: a mount point
+  that is not there fails the guest's boot, where a missing mount
+  would run the host's build in its place.
 - A file for systemd-networkd asks for DHCP on every Ethernet card.
   Debian's and Ubuntu's images run networkd with no configuration once
   cloud-init is off. Fedora's runs NetworkManager, which asks by itself,
@@ -208,33 +216,35 @@ name, the part before its release. A profile is repeated where the
 three agree: a file that reads the same is clearer than a rule for
 when they share one.
 
-## 7. A suite is installed for the developer, and runs from their home
+## 7. A suite lies in the user's ~/.local/lib, built where it runs
 
-A test suite, as fio, blktests or fstests, is built on the host from
-the developer's tree and installed for that user alone, under
-`~/.local/lib/SUITE`, where UAPI.9 puts a user's files (principle 2).
-Nothing of it goes to a system directory and no step needs root. A
-guest mounts the developer's home at the same path (section 5), so the
-one install serves the host, a guest and bare metal at one path, and
-no task tells them apart.
+A test suite, as fio, blktests or fstests, is built from the
+developer's tree and installed under `~/.local/lib/SUITE`, where UAPI.9
+puts a user's files: nothing of it goes to a system directory, and the
+host's install needs no root (principle 2). Each machine has a build of
+its own, linked against its own libraries, at that one path:
 
+- A guest's is built in its disk by `virt-customize`, with the guest's
+  compiler and libraries, into root's `/root/.local/lib/SUITE`, which
+  the guest mounts over the shared home's `~/.local/lib` (section 5).
+  It serves any distribution of guest, whatever the host runs.
+- A host's is built on the host by a task, `tasks/fio/build` and
+  `tasks/fio/install`, for a suite that runs there: fio on bare metal.
+  blktests and fstests need root to run and stay in guests
+  (principle 1), so no task builds them on a host.
+- A task names a suite by its path in the home, which is the host's
+  build on the host and the guest's in the guest, and no task tells
+  them apart. A record names the commit of the build that ran, from
+  that machine's copy of it.
 - The tree is the developer's, given to the task, so the guest runs the
   commit they have checked out, and a test under review is tested
-  before it is merged.
-- The build links the host's libraries, and a guest has them only where
-  it runs the host's distribution and release. A build turns off each
-  optional library the suite would take wherever the host has it, and
-  the suite's profile in the disk installs the rest. A guest of another
-  distribution needs a build of its own, which no task makes yet.
-- The suite's own files, its jobs or tests, stay in the checkout or the
-  suite's tree, which the guest sees at the same path too.
+  before it is merged. The disk's build cleans first: a build of the
+  tree on the host leaves objects of other libraries in it.
+- The suite's own files, its jobs, stay in the checkout, which the
+  guest sees at the same path.
 - What a run prints and keeps goes to `build/logs/` of the Linux tree
   whose kernel ran (`designs/output.md`): the results belong to that
   build, and the tree is at one path on every machine.
-
-fio, blktests and fstests follow it (sections 8 to 10, 9b). pynfs is
-still built in the disk, with its units and its share there, and is to
-move to it.
 
 What the disk keeps is the guest's own setup for a suite, which is no
 suite's code: the users its tests run as, the units that make a device
@@ -634,18 +644,21 @@ goes in and records come out, and every other input has a default
   to each: Dagu gives a step an input's value over the environment's,
   so a workflow cannot leave it to the shell that started the run.
 
-## 9b. fio runs from the developer's home
+## 9b. fio runs on a guest and on bare metal alike
 
-fio is the first suite to follow section 7, and differs from blktests
-in these.
+fio is the one suite that runs on a host as well as in a guest, and
+differs from blktests in these.
 
-- `tasks/fio/build` and `tasks/fio/install` build it from the
-  developer's tree into `~/.local/lib/fio`, with a link in
-  `~/.local/bin`, and write the commit and its address beside it for a
-  record to name. `--disable-native` keeps the build from being tuned
-  to the host's processor, which QEMU may model otherwise.
-- Nothing of fio is in the disk: the `fio` profile installs the
-  libraries the build links, libaio and zlib, and no unit.
+- `tasks/fio/build` and `tasks/fio/install` build it on the host from
+  the developer's tree into `~/.local/lib/fio`, with a link in
+  `~/.local/bin`, and `tasks/libguestfs/fio` builds it in the disk, as
+  section 7 says. Both write the commit and its address beside it for
+  a record to name, and take the options of `tasks/fio/files/configure`,
+  so the two builds differ by their libraries alone: no build is tuned
+  to the processor it is made on, which QEMU may model otherwise, and
+  none takes an engine because its library happens to be there. On
+  QEMU's 1 GiB namespace the host's build linked 75 libraries before
+  the options and three after.
 - `tasks/fio/start` runs fio as one transient unit, as U1 has every
   task do. A guest's system manager runs it as root, reached with
   `systemd-run --host`; on bare metal the developer's own manager does,
@@ -721,14 +734,15 @@ in these.
 ## 10. Where a suite's files go
 
 UAPI.9 gives a user's package `~/.local/lib/<package>/` for what is its
-alone, and the suites lie there, in the home a guest shares (section
-7). Neither the guest's disk nor a system directory of it holds a suite.
+alone, and the suites lie there (section 7): in a guest under root's
+own home in the disk, which the guest mounts at the path of the
+developer's.
 
 - blktests is one directory of scripts, tests and helpers that run from
   where they lie: `make install` with the prefix `~/.local/lib` puts it
   in `~/.local/lib/blktests`. Its install copies over what is there, so
-  `tasks/blktests/install` removes the one before first: a test the
-  tree removed would stay.
+  the disk's task removes the one before first: a test the tree removed
+  would stay.
 - fstests installs itself as `xfstests` under its prefix, so it lies in
   `~/.local/lib/xfstests`, under the name its own install gives it.
 - Each takes its config from the checkout with `--config` or
