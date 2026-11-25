@@ -2,8 +2,11 @@
 ;
 ; Atomic writes racing with the reads that verify them: a torn write
 ; fails the crc64 check. The jobs share one range on purpose, so
-; verify_write_sequence is off (fio's examples/atomic-verify.fio).
-; size is a quarter of a 1 GiB namespace. metrics.jq needs
+; verify_write_sequence is off (fio's examples/atomic-verify.fio), and
+; so is verify_header_seed: a block holds the seed of the job that wrote
+; it last, which another job's read takes for corruption.
+; The range is the device's first 256 MiB, which keeps a run to
+; seconds and fits QEMU's namespace of 1 GiB. metrics.jq needs
 ; group_reporting.
 
 [atomic-verify]
@@ -19,5 +22,8 @@ iodepth=16
 verify=crc64
 atomic=1
 verify_write_sequence=0
+verify_header_seed=0
+; A run is one sample, and resumes no verify from a state file.
+verify_state_save=0
 numjobs=10
 group_reporting

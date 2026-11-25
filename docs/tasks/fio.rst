@@ -58,7 +58,9 @@ job. Each file says in its first lines what it shows.
 ``atomic-verify``
    Ten jobs write random 4k blocks of one range with atomic writes and
    check each block's crc64 as they read it back: a torn write fails
-   the check. It is `fio's example`_, sized for a namespace of 1 GiB.
+   the check. It is `fio's example`_, sized for a namespace of 1 GiB,
+   with fio's check of each block's seed off, since the jobs overwrite
+   each other's blocks.
 
 The device is not in a job file. Each names ``filename=${DEVICE}``, which
 fio expands from its environment, so the device is chosen when the job
