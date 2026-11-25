@@ -1,17 +1,38 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/fio/start --machine NAME --job JOB
+## Usage: tasks/fio/start --directory DIR --machine NAME --job JOB --device PATH
 ##
-## Run the fio job JOB once in the guest of the machine NAME, as the
-## guest's unit fio@JOB.service, and return when it is done, with its
-## verdict. Its files replace those of the run before:
+## Run the fio job JOB once on the device PATH, in the machine NAME that
+## boots the kernel the Linux tree in DIR built, or on this host, booted
+## into it, where NAME is .host. Return when it is done, with its
+## verdict. What fio printed and what the run depended on go to
+## build/logs/fio-start/JOB/ of DIR, in place of the run before:
 ##
-##   tasks/fio/start --machine fio-atomic-series --job atomic-merge
-##
-## It runs on the host and reaches the guest as systemctl does with
-## --host. In the guest, systemctl starts the same unit.
+##   tasks/fio/start --directory ~/linux --machine fio-mam-series \
+##       --job atomic-write --device /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme0_1
 . "$(dirname "$0")/../common/task"
-: "${machine:?} ${job:?}"
+: "${machine:?} ${job:?} ${device:?}"
+. "$(dirname "$0")/../common/kbuild"
+. "$(dirname "$0")/../common/prefix"
+object=$job
+[ "$machine" = .host ] || host=$machine
+# What the kernel counts of the unit, which after keeps for the record.
+settings+=(--property=CPUAccounting=yes --property=IOAccounting=yes
+	--property=MemoryAccounting=yes)
+. "$(dirname "$0")/../common/unit"
+files=$(realpath "$(dirname "$0")")/files
+release=$(<"$build/include/config/kernel.release")
+user=${manager[0]}
+[ "$user" = --user ] || user=
 
 transcript
-systemctl --host "$machine" start "fio@$job.service"
+status=0
+# The job files expand ${DEVICE}.
+"${unit[@]}" --setenv=DEVICE="$device" \
+	--property=ExecStartPre="$files/before $directory/$log $device $release" \
+	--property=ExecStopPost="$files/after $directory/$log $name $user" \
+	"$prefix/bin/fio" --output-format=json "$files/jobs/$job.fio" || status=$?
+# fio exits 1 for a job that found an error and for a job file it could
+# not read alike: it ran where its document names jobs (designs/tasks.md,
+# U7).
+[ "$status" -eq 0 ] || grep --quiet '"jobs"' "$log/stdout" || exit "$status"

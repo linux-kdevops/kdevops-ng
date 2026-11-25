@@ -1,21 +1,30 @@
 # SPDX-License-Identifier: copyleft-next-0.3.1
 description: >-
-  Run a fio job once in a machine and file the run as a sample of the
-  tree (docs/engines/dagu.rst).
+  Run a fio job once in a machine, or on this host, and file the run as
+  a sample of the tree (docs/engines/dagu.rst).
 working_dir: ../../..
 type: chain
 params:
   schema:
     type: object
-    required: [machine, directory, job, shape]
+    required: [machine, directory, job]
     additionalProperties: false
     properties:
-      machine: {type: string, description: The machine.}
+      machine: {type: string, description: "The machine, or .host for this host."}
       directory: {type: string, description: The Linux tree whose kernel it boots.}
       job: {type: string, description: A job under tasks/fio/files/jobs.}
       shape:
         type: string
-        description: The machine's shape, as tasks/qemu-system/shape prints it.
+        default: ""
+        description: >-
+          The machine's shape, as tasks/qemu-system/shape prints it, or
+          empty for this host.
+      device:
+        type: string
+        default: /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme0_1
+        description: >-
+          The device the job writes to, and overwrites: by default the
+          first namespace of QEMU's NVMe controller.
       sample:
         type: integer
         default: 1
@@ -26,7 +35,9 @@ params:
 steps:
   # A job that fails is filed too.
   - id: fio_start
-    run: tasks/fio/start --machine "${machine}" --job "${job}"
+    run: >-
+      tasks/fio/start --directory ${directory} --machine "${machine}"
+      --job "${job}" --device "${device}"
     continue_on:
       failed: true
 

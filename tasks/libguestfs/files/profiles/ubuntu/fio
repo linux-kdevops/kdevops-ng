@@ -1,3 +1,4 @@
 # SPDX-License-Identifier: copyleft-next-0.3.1
-# The libraries are those of the engines and options the jobs name.
-install gcc,make,libaio-dev,liburing-dev,zlib1g-dev
+# What the build of tasks/fio/build links, for a guest to run it from
+# the home it shares with the host (docs/tasks/fio.rst).
+install libaio1t64,zlib1g

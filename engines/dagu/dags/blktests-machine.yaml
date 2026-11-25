@@ -62,8 +62,14 @@ steps:
     continue_on:
       skipped: true
 
+  # fio's job names its device when it runs, and needs no config.
   - id: config
-    run: tasks/${family}/config --machine "${machine}"
+    run: tasks/blktests/config --machine "${machine}"
+    preconditions:
+      - condition: "${family}"
+        expected: blktests
+    continue_on:
+      skipped: true
 
   - id: libguestfs_overlay
     run: >-

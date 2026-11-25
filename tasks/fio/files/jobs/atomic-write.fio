@@ -17,6 +17,8 @@ iodepth_batch_submit=32
 iodepth_batch_complete_min=32
 atomic=1
 direct=1
+; Direct I/O passes the page cache, whose flush needs CAP_SYS_ADMIN.
+invalidate=0
 time_based
 ramp_time=10
 runtime=120

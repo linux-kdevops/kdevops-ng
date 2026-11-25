@@ -69,8 +69,8 @@ disk again starts the guest over. Stop the guest first.
 
 A disk is made in layers, each of these tasks changing ``work.qcow2`` in
 place. A layer is done when its file is in ``layers/`` of the directory,
-``overlay``, ``resize``, ``customize``, ``install``, ``disk``,
-``blktests`` or ``fio``. A task removes its own file and those of the
+``overlay``, ``resize``, ``customize``, ``install``, ``disk`` or
+``blktests``. A task removes its own file and those of the
 layers after it when it starts and writes its own when it ends, so a
 task that was killed leaves its layer not done, and ``overlay``, the
 first, removes them all. Make the disk again from ``overlay`` where a
@@ -155,15 +155,9 @@ It also makes the user ``blktests``, with systemd-sysusers, from
 a few tests run a command as a user without privileges, and are not run
 where the config names none.
 
-:src:`fio <tasks/libguestfs/fio>` installs `fio`_ from a tree of yours
-as ``blktests`` does blktests, after the ``fio`` profile of ``install``
-has put what fio builds with in the disk: the tree is copied in, built
-with the guest's compiler, installed as ``/usr/lib/fio``, and the copy
-deleted. The jobs of :src:`tasks/fio/files/jobs` go to
-``/usr/lib/fio/jobs``, and the units that run one and mount the share
-for its results go in the disk. The commit and its address are written
-there as for blktests (:doc:`/tasks/fio`). Both suites install into one
-disk, and the units they share go in with either.
+fio is not built in the disk: the guest runs the one your host
+installed in your home (:doc:`/tasks/fio`), and the ``fio`` profile
+puts in the disk the libraries that build links.
 
 .. _requirements-libguestfs:
 
@@ -202,4 +196,3 @@ Requirements
 
 .. _libguestfs: https://libguestfs.org
 .. _blktests: https://github.com/linux-blktests/blktests
-.. _fio: https://github.com/axboe/fio

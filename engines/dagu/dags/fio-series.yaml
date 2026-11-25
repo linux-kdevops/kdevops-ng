@@ -22,6 +22,12 @@ params:
       shape:
         type: string
         description: The machines' shape, as tasks/qemu-system/shape prints it.
+      device:
+        type: string
+        default: /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme0_1
+        description: >-
+          The device the job writes to, and overwrites: by default the
+          first namespace of QEMU's NVMe controller.
       samples:
         type: array
         items: {type: integer}
@@ -85,6 +91,7 @@ steps:
               directory: ${base}
               job: ${job}
               shape: ${shape}
+              device: ${device}
               sample: ${foreach.sample}
         - id: fio_sample_series
           depends: [fio_sample_base]
@@ -96,6 +103,7 @@ steps:
               directory: ${series}
               job: ${job}
               shape: ${shape}
+              device: ${device}
               sample: ${foreach.sample}
 
   - id: stop_base

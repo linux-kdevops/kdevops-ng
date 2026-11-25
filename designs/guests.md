@@ -184,7 +184,7 @@ boot.
   the first.
 
 A disk is made by layers (`tasks/common/layer`): `overlay`, `customize`,
-`install`, `blktests`, `fio`, each changing `work.qcow2` in place, which
+`install`, `blktests`, each changing `work.qcow2` in place, which
 a kill leaves half made and a timestamp cannot tell from a whole one.
 Each task writes `layers/NAME` of the disk's directory last. It removes
 its own file and the later ones first, and `overlay`, which makes the
@@ -208,23 +208,34 @@ name, the part before its release. A profile is repeated where the
 three agree: a file that reads the same is clearer than a rule for
 when they share one.
 
-## 7. A suite is built in the disk, from the developer's tree
+## 7. A suite is installed for the developer, and runs from their home
 
-A test suite the distribution does not package, as blktests, is
-installed the way libguestfs installs anything built from source:
-`virt-customize` installs the build's packages, copies the tree in,
-builds and installs it with the guest's own compiler, and deletes the
-copy. The packages are a profile of the install task and the build a
-task of its own, so a newer tree of the suite is taken without the
-package manager running again. The suite is thus built against the guest's
-libraries, on any of the three distributions, and the host needs none
-of them.
+A test suite, as fio, blktests or fstests, is built on the host from
+the developer's tree and installed for that user alone, under
+`~/.local/lib/SUITE`, where UAPI.9 puts a user's files (principle 2).
+Nothing of it goes to a system directory and no step needs root. A
+guest mounts the developer's home at the same path (section 5), so the
+one install serves the host, a guest and bare metal at one path, and
+no task tells them apart.
 
-The tree is the developer's, given to the task, so the guest runs the
-tests of the commit they have checked out, and a test under review is
-tested before it is merged. Running a suite straight from the home
-share would save the copy, but it would write the suite's results and
-its built files into the developer's tree.
+- The tree is the developer's, given to the task, so the guest runs the
+  commit they have checked out, and a test under review is tested
+  before it is merged.
+- The build links the host's libraries, and a guest has them only where
+  it runs the host's distribution and release. A build turns off each
+  optional library the suite would take wherever the host has it, and
+  the suite's profile in the disk installs the rest. A guest of another
+  distribution needs a build of its own, which no task makes yet.
+- The suite's own files, its jobs or tests, stay in the checkout or the
+  suite's tree, which the guest sees at the same path too.
+- What a run prints and keeps goes to `build/logs/` of the Linux tree
+  whose kernel ran (`designs/output.md`): the results belong to that
+  build, and the tree is at one path on every machine.
+
+fio follows this (9b). blktests and fstests are still built in the
+disk by `virt-customize`, with their units installed there and their
+results on a share of their own (sections 9 and 10), and are to move
+to it.
 
 ## 8. A suite's task runs where the suite is
 
@@ -638,63 +649,59 @@ goes in and records come out, and every other input has a default
   to each: Dagu gives a step an input's value over the environment's,
   so a workflow cannot leave it to the shell that started the run.
 
-## 9b. fio is a suite on the same disk
+## 9b. fio runs from the developer's home
 
-fio is installed and run as a suite is (sections 7 to 10), and the
-parts that differ are these.
+fio is the first suite to follow section 7, and differs from blktests
+in these.
 
-- fio comes from a tree the developer gives, built in the disk and
-  installed with `--prefix=/usr/lib/fio`, which puts its own tree, with
-  `bin/fio`, in the one directory a package has under `/usr/lib`.
-  `--disable-native` keeps the build from being tuned to the processor
-  of virt-customize's appliance, which is not the guest's.
-- The jobs are data of the repository, `tasks/fio/files/jobs`, and every
-  guest gets all of them: a guest is not made for a job, and a job is
-  chosen when it runs. A job names no device: fio expands `${DEVICE}`
-  from the environment, and the unit gets it from the machine's config.
-- The config is a file of the share in the form `EnvironmentFile=` reads,
-  so the unit needs no program to parse it.
-- A start of `fio@JOB.service` is one sample: fio runs the job once,
-  its standard output is the results' `fio.json`, its standard error
-  `stderr`, and both replace the files of the start before. Repeating
-  is the workflow's (T5). The job's directory is made by a unit of its
-  own, `fio-job@.service`, for the reason in section 9: systemd opens
-  the output files before any command of the unit that writes them.
-- The unit that makes the build's directory and `machine/` is the same
-  one blktests uses, `suite-machine@SUITE.service`: the suite is its
-  instance, so the two suites do not keep two copies of the script.
-  Each suite's install uploads every unit of `files/units`, since the
-  template belongs to neither.
-- The numbers are not extracted in the guest. The guest runs fio and
-  keeps its JSON, and `tasks/fio/record` on the host reads it with
-  `jq`, so the guest has none of the project's code and a change to the
-  metrics needs no new disk. The jobs of a file that starts several set
+- `tasks/fio/build` and `tasks/fio/install` build it from the
+  developer's tree into `~/.local/lib/fio`, with a link in
+  `~/.local/bin`, and write the commit and its address beside it for a
+  record to name. `--disable-native` keeps the build from being tuned
+  to the host's processor, which QEMU may model otherwise.
+- Nothing of fio is in the disk: the `fio` profile installs the
+  libraries the build links, libaio and zlib, and no unit.
+- `tasks/fio/start` runs fio as one transient unit, as U1 has every
+  task do. A guest's system manager runs it as root, reached with
+  `systemd-run --host`; on bare metal the developer's own manager does,
+  named by the machine `.host`, systemd's name for the local host.
+  `tasks/common/unit` takes the guest as `$host`, so the line is the
+  same but for that option.
+- The unit's `ExecStartPre=` and `ExecStopPost=` are two scripts of
+  `tasks/fio/files`, which the guest reads from the checkout. Before
+  fio: the machine's processors and memory, what the device is and its
+  counters. After: fio's exit status, the counters again, the line the
+  manager ran and the unit's cgroup counters. `ExecStartPre=` fails
+  where the running kernel is not of the tree's release, so a host
+  that did not boot the kernel under test files nothing as its.
+- The job is a file of `tasks/fio/files/jobs` and names no device: fio
+  expands `${DEVICE}`, which the task sets from its `--device`. The
+  device is chosen when the job runs, so a machine has no config.
+- A start is one sample. Its files go to `build/logs/fio-start/JOB/`
+  of the Linux tree and replace the start before. Repeating is the
+  workflow's (T5).
+- The numbers are not extracted in the guest: `tasks/fio/record` on
+  the host reads fio's JSON with `jq`, so a change to the metrics needs
+  no new disk. The jobs of a file that starts several set
   `group_reporting`, which gives fio one entry in `jobs[]`, and the
-  write direction of that entry is what the metrics are. The device of
-  `disk_util` is the one the share's config names, since fio lists each
-  device of a stack. A sample starts at `job_start`: `timestamp_ms` is
-  when fio wrote the document, 117 ms later in a test run.
+  write direction of that entry is what the metrics are. The counts of
+  writes and merges come from the device's `stat`, since fio gives no
+  `disk_util` for a device named by a link. A sample starts at
+  `job_start`: `timestamp_ms` is when fio wrote the document.
 - A pass means the job ran to the end. Whether its numbers are good is
   for the records to say, against another build's.
-- The machine is the blktests one with another share, so what any suite's
-  machine has is stored once, `families/10-machine.conf` with
-  `template.qemu`, and the task copies it into each family's directory
-  beside the family's own `05-share.conf`. The share's name sorts before
-  the common file, which keeps the share ahead of the home share in the
-  generated unit, as it was before the split. A family directory made
-  before the split has the whole file in `10-machine.conf`: remove it
-  with `remove-family` before the next machine of that family.
-- A machine's name is its guest's host name: `template.qemu` puts
-  `systemd.hostname=%i` on the kernel's command line, which systemd
-  takes over the disk's `/etc/hostname`. A machine's disk is thus an
-  overlay of its family's and nothing more, and no task opens it to
-  name it.
+- The machine's record names its QEMU and its shape, and the host's
+  neither: `krecord` writes it as not virtual. The device's facts then
+  say what the shape did.
+- On bare metal, root once gives the developer the namespace with a
+  udev rule (`docs/tasks/fio.rst`), and that open is enough for
+  `nvme id-ctrl` and `id-ns`. The kernel under test is root's to
+  install, with `tasks/kernel/install`, and a reboot.
 - The drop-ins kept for a namespace, as the MAM one, are in
   `tasks/qemu-system/files/drop-ins`, for the machines of any family.
-- One disk serves both suites: `engines/dagu/dags/blktests-disk.yaml`
-  takes `fio` to put fio in it beside blktests, and `blktests-machine`
-  takes the suite's config task from `family`.
-  A fio-only disk would repeat the disk's tasks for two more.
+- The fio family's machines are blktests machines with their processors
+  pinned, on the same disk: `blktests-disk` makes it with the profile
+  `blktests+fio`.
 
 ## 10. Where a suite's files go in the guest
 

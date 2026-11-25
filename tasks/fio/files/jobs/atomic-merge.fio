@@ -13,3 +13,5 @@ iodepth=4
 iodepth_batch_submit=4
 atomic=1
 direct=1
+; Direct I/O passes the page cache, whose flush needs CAP_SYS_ADMIN.
+invalidate=0

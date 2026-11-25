@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# Usage: before LOG DEVICE RELEASE
+#
+# The ExecStartPre= of tasks/fio/start's unit, on the machine under test:
+# what a sample depends on, kept in LOG before fio starts. The machine's
+# processors and memory in machine/; what the device DEVICE is in
+# device/, its block layer's view in sysfs and for NVMe what Identify
+# reports, and no serial number among them (tasks/fio/record picks the
+# fields); and its counters in stat.before. It fails where the kernel
+# running is not of the release RELEASE, the one a record would name.
+set -o errexit -o nounset -o pipefail
+log=$1 device=$2 release=$3
+# Its standard output is fio's document's.
+exec >&2
+if [ "$(uname --kernel-release)" != "$release" ]; then
+	echo "$0: the kernel running is $(uname --kernel-release), not $release" >&2
+	exit 1
+fi
+rm --recursive --force --verbose "$log/machine" "$log/device" "$log/cgroup" \
+	"$log/exit" "$log/unit" "$log/stat.before" "$log/stat.after"
+mkdir --verbose "$log/machine" "$log/device"
+cp --verbose /proc/cpuinfo /proc/meminfo /proc/sys/kernel/arch "$log/machine"
+name=$(basename "$(readlink --canonicalize "$device")")
+echo "$name" >"$log/device/name"
+cd "/sys/class/block/$name"
+cp --verbose size "$log/device"
+find queue -maxdepth 1 -type f -exec grep --with-filename "" {} + >"$log/device/queue"
+cat device/model >"$log/device/model"
+cat device/firmware_rev device/rev >"$log/device/firmware" 2>/dev/null || :
+cat device/transport device/nvme*/transport 2>/dev/null | sort --unique >"$log/device/transport" || :
+nvme id-ctrl --output-format=json "$device" >"$log/device/id-ctrl.json" || :
+nvme id-ns --output-format=json "$device" >"$log/device/id-ns.json" || :
+cp --verbose stat "$log/stat.before"

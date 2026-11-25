@@ -2,7 +2,8 @@
 description: >-
   Make the disk that the machines of the blktests and fio families are
   overlays of: the distribution's image with its packages, then blktests
-  from your tree (docs/engines/dagu.rst).
+  from your tree (docs/engines/dagu.rst). The fio family's takes the
+  profile blktests+fio.
 working_dir: ../../..
 type: chain
 params:
@@ -22,10 +23,6 @@ params:
         type: string
         default: blktests
         description: The package profiles, joined by +.
-      fio:
-        type: string
-        default: ""
-        description: Your fio tree, for a disk of the fio family too, or none.
       ssh_inject:
         type: string
         default: ~/.ssh/guests.pub
@@ -54,22 +51,6 @@ steps:
       tasks/libguestfs/install
       --directory ~/.local/state/machines/blktests-${distribution}-packages
       --distribution "${distribution}" --profile "${profile}"
-    preconditions:
-      - condition: "${fio}"
-        expected: "re:^$"
-    continue_on:
-      skipped: true
-
-  - id: libguestfs_install_fio
-    run: >-
-      tasks/libguestfs/install
-      --directory ~/.local/state/machines/blktests-${distribution}-packages
-      --distribution "${distribution}" --profile "${profile}+fio"
-    preconditions:
-      - condition: "${fio}"
-        expected: "re:."
-    continue_on:
-      skipped: true
 
   - id: libguestfs_overlay
     run: >-
@@ -82,14 +63,3 @@ steps:
       tasks/libguestfs/blktests
       --directory ~/.local/state/machines/blktests-${distribution}
       --copy-in ${copy_in}
-
-  - id: libguestfs_fio
-    run: >-
-      tasks/libguestfs/fio
-      --directory ~/.local/state/machines/blktests-${distribution}
-      --copy-in ${fio}
-    preconditions:
-      - condition: "${fio}"
-        expected: "re:."
-    continue_on:
-      skipped: true

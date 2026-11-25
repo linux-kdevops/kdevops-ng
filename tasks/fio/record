@@ -2,33 +2,42 @@
 # SPDX-License-Identifier: copyleft-next-0.3.1
 ## Usage: tasks/fio/record --directory DIR --machine NAME --job JOB --shape HEX
 ##
-## File the sample that the fio job JOB left in the guest of the running
-## machine NAME, on the kernel the Linux tree in DIR built, as a record
-## of that build under the device's model and the machine's shape HEX
-## (tasks/qemu-system/shape):
+## File the sample tasks/fio/start left of the job JOB, as a record of
+## the build in the Linux tree in DIR under the device's model. NAME is
+## the running machine it ran in and HEX its shape, or .host and an
+## empty HEX where it ran on this host:
 ##
-##   tasks/fio/record --directory ~/linux --machine fio-atomic-series \
-##       --job atomic-merge --shape HEX
+##   tasks/fio/record --directory ~/linux --machine fio-mam-series \
+##       --job atomic-write --shape HEX
+##   tasks/fio/record --directory ~/linux --machine .host \
+##       --job atomic-write --shape ''
 ##
 ## Its tool's output, the metrics and the device go to
 ## build/logs/fio-record/ of DIR.
 . "$(dirname "$0")/../common/task"
 . "$(dirname "$0")/../common/kbuild"
-: "${machine:?} ${job:?} ${shape:?}"
+: "${machine:?} ${job:?} ${shape?}"
 settings+=(--property=StateDirectory=krecords)
 . "$(dirname "$0")/../common/unit"
+. "$(dirname "$0")/../common/prefix"
 files=$(realpath "$(dirname "$0")")/files
-sum=$(sha256sum <"$build/.config")
-share=${XDG_STATE_HOME:-$HOME/.local/state}/qemu-system/$machine/fio
-results=$share/$(<"$build/include/config/kernel.release")-${sum::12}
-kept=$results/$job/device
-exit_status=$(<"$results/$job/exit")
-pid=$(machinectl --user show "$machine" --property=Leader --value)
-qemu=$(readlink "/proc/$pid/exe")
+sample=$build/logs/fio-start/$job
+kept=$sample/device
+exit_status=$(<"$sample/exit")
+# A machine's record names its QEMU and its shape, and the host's none.
+virtual=()
+if [ "$machine" != .host ]; then
+	: "${shape:?}"
+	pid=$(machinectl --user show "$machine" --property=Leader --value)
+	virtual=(--qemu "$(readlink "/proc/$pid/exe")" --shape "$shape")
+elif [ -n "$shape" ]; then
+	echo "$0: a run on this host has no shape: give --shape ''" >&2
+	exit 2
+fi
 
 transcript
 # fio prints a job's error before the document, on the same stream.
-sed --quiet '/^{$/,$p' "$results/$job/fio.json" >"$log/fio.json"
+sed --quiet '/^{$/,$p' "$sample/stdout" >"$log/fio.json"
 IFS=$'\t' read -r started seconds \
 	< <(jq --raw-output --from-file "$files/sample.jq" "$log/fio.json")
 jq --null-input --rawfile model "$kept/model" --rawfile size "$kept/size" \
@@ -41,16 +50,14 @@ jq --null-input --rawfile model "$kept/model" --rawfile size "$kept/size" \
 model=$(jq --raw-output \
 	'.model | ascii_downcase | gsub("[^a-z0-9]+"; "-") | gsub("^-|-$"; "")' \
 	"$log/device.json")
-jq --raw-output --rawfile before "$results/$job/stat.before" \
-	--rawfile after "$results/$job/stat.after" \
+jq --raw-output --rawfile before "$sample/stat.before" \
+	--rawfile after "$sample/stat.after" \
 	--from-file "$files/metrics.jq" "$log/fio.json" >"$log/metrics"
-# The install put this tree's job file in the guest.
 "${unit[@]}" krecord sample --command "fio $job.fio" \
 	--output "fio/$model/$job.json" --exit "$exit_status" \
 	--started "$started" --seconds "$seconds" \
-	--machine "$results/machine" --install "$results/machine" \
-	--qemu "$qemu" --shape "$shape" --device "$log/device.json" \
-	--resources "$results/$job/cgroup" \
+	--machine "$sample/machine" --install "$prefix" "${virtual[@]}" \
+	--device "$log/device.json" --resources "$sample/cgroup" \
 	--metrics "$log/metrics" --job "$files/jobs/$job.fio" \
-	--line "$results/$job/unit" \
-	--output-file "$results/$job/stderr" "${config[@]}" "${producer[@]}"
+	--line "$sample/unit" \
+	--output-file "$sample/stderr" "${config[@]}" "${producer[@]}"

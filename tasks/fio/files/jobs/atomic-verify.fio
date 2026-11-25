@@ -12,6 +12,8 @@ rw=randwrite
 bs=4k
 size=256m
 direct=1
+; Direct I/O passes the page cache, whose flush needs CAP_SYS_ADMIN.
+invalidate=0
 ioengine=libaio
 iodepth=16
 verify=crc64

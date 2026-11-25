@@ -1,5 +1,0 @@
-# SPDX-License-Identifier: copyleft-next-0.3.1
-# The jobs' ${DEVICE}, read as systemd's EnvironmentFile=. A job
-# overwrites it. Linked by id for the reason in
-# tasks/blktests/files/config.
-DEVICE=/dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme0_1

@@ -1,22 +1,33 @@
 # SPDX-License-Identifier: copyleft-next-0.3.1
 description: >-
   Run a fio job a number of times in a machine, which boots the kernel
-  of a Linux tree, and file each run as a sample of that tree
-  (docs/engines/dagu.rst).
+  of a Linux tree, or on this host booted into it, and file each run as
+  a sample of that tree (docs/engines/dagu.rst).
 working_dir: ../../..
 type: chain
 params:
   schema:
     type: object
-    required: [machine, directory, job, shape]
+    required: [machine, directory, job]
     additionalProperties: false
     properties:
-      machine: {type: string, description: "The machine, which blktests-machine made."}
+      machine:
+        type: string
+        description: "The machine, which blktests-machine made, or .host for this host."
       directory: {type: string, description: The Linux tree whose kernel it boots.}
       job: {type: string, description: A job under tasks/fio/files/jobs.}
       shape:
         type: string
-        description: The machine's shape, as tasks/qemu-system/shape prints it.
+        default: ""
+        description: >-
+          The machine's shape, as tasks/qemu-system/shape prints it, or
+          empty for this host.
+      device:
+        type: string
+        default: /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme0_1
+        description: >-
+          The device the job writes to, and overwrites: by default the
+          first namespace of QEMU's NVMe controller.
       samples:
         type: array
         items: {type: integer}
@@ -45,9 +56,21 @@ handler_on:
 steps:
   - id: qemu_system_start
     run: tasks/qemu-system/start --machine "${machine}"
+    preconditions:
+      - condition: "${machine}"
+        expected: .host
+        negate: true
+    continue_on:
+      skipped: true
 
   - id: qemu_system_is_active
     run: tasks/qemu-system/is-active --machine "${machine}"
+    preconditions:
+      - condition: "${machine}"
+        expected: .host
+        negate: true
+    continue_on:
+      skipped: true
     retry_policy:
       limit: 60
       interval_sec: 2
@@ -67,4 +90,5 @@ steps:
               directory: ${directory}
               job: ${job}
               shape: ${shape}
+              device: ${device}
               sample: ${foreach.sample}

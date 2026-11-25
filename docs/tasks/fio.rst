@@ -4,39 +4,41 @@
 fio
 ===
 
-`fio`_ runs a job against a device and reports what it measured. It runs
-in a guest that boots the kernel under test
-(:doc:`/getting-started/guest`), with fio in its disk. The disk is the
-one blktests runs from, with fio beside it, so a guest runs either:
+`fio`_ runs a job against a device and reports what it measured. It
+runs on the kernel under test: in a guest that boots it
+(:doc:`/getting-started/guest`), or on a host booted into it, with a
+device of its own. The same fio, the same tasks and the same files
+serve both, and nothing of fio needs root.
+
+Your host builds fio from your tree and installs it for you alone, in
+``~/.local/lib/fio`` with a link in ``~/.local/bin``, where `UAPI.9`_
+puts a user's files. A guest mounts your home at the same path, so it
+runs that same build, of the commit you have checked out:
 
 .. code-block:: console
    :caption: host
    :class: cmd-host
 
-   $ tasks/libguestfs/install --directory ~/.local/state/qemu-system/guest \
-       --distribution debian-14 --profile fio
-   $ tasks/libguestfs/fio --directory ~/.local/state/qemu-system/guest \
-       --copy-in ~/fio
+   $ tasks/fio/build --directory ~/fio
+   $ tasks/fio/install --directory ~/fio
 
-:src:`tasks/libguestfs/fio` builds fio from your tree in the disk, so
-the guest runs the commit you have checked out. It configures with
-``--prefix=/usr/lib/fio``: fio gets one directory under ``/usr/lib``,
-where `UAPI.9`_ keeps what is a package's alone, with ``bin/fio`` in it,
-as blktests has ``/usr/lib/blktests``. ``--disable-native`` keeps
-configure from tuning the build to the processor of
-:cmd:`virt-customize`'s appliance, which is not the guest's. The task
-writes the commit as ``/usr/lib/fio/version`` and the address of it on
-the first remote of the tree that has the commit and an ``https``
-address as ``/usr/lib/fio/url``, for a record to name. The ``fio``
-profile holds what fio builds with: a compiler, :cmd:`make`, libaio,
-liburing and zlib (:doc:`libguestfs`).
+:src:`tasks/fio/build` configures with ``--disable-native``, which keeps
+the build from being tuned to your host's processor, and leaves out
+every optional engine whose library your host happens to have: the
+build links libaio and zlib alone, which the ``fio`` profile puts in a
+guest's disk (:doc:`libguestfs`). The guest must run your host's
+distribution and release, whose libraries the build links.
+:src:`tasks/fio/install` writes the commit as
+``~/.local/lib/fio/version`` and its address on the first remote of the
+tree that has the commit and an ``https`` address as ``url`` beside it,
+for a record to name. :src:`tasks/fio/uninstall` removes both.
 
 The jobs
 ========
 
-A job is a file of :src:`tasks/fio/files/jobs`, and every guest gets all
-of them, in ``/usr/lib/fio/jobs``: a guest is not made for a job. Each
-file says in its first lines what it shows.
+A job is a file of :src:`tasks/fio/files/jobs`, which fio reads from
+your checkout, at the same path in a guest: a machine is not made for a
+job. Each file says in its first lines what it shows.
 
 ``atomic-merge``
    Four sequential atomic writes of 16k, submitted in one batch with
@@ -59,127 +61,76 @@ file says in its first lines what it shows.
    the check. It is `fio's example`_, sized for a namespace of 1 GiB.
 
 The device is not in a job file. Each names ``filename=${DEVICE}``, which
-fio expands from its environment, and the unit gives it ``DEVICE`` from
-the machine's config below.
+fio expands from its environment, and the task sets ``DEVICE`` from its
+``--device``, so the device is chosen when the job runs. A job writes to
+it and overwrites what it holds.
 
-The config and the results
-==========================
+Running a job
+=============
 
-The guest reads its config from ``/var/lib/fio`` and keeps what fio
-prints there. The directory is a share of the host, ``fio/`` of the
-machine's state directory, under the tag ``fio``, and the results lie
-under the build of the kernel the guest ran, named as blktests'
-(:doc:`blktests`): its release, and the first twelve digits of the
-sha256 of its ``.config``:
+:src:`tasks/fio/start` runs a job once on the kernel a Linux tree built,
+in the machine that boots it or, with ``--machine .host``, on this host
+booted into it:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ tasks/fio/start --directory ~/linux --machine fio-atomic-series \
+       --job atomic-merge --device /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme0_1
+   $ tasks/fio/start --directory ~/linux --machine .host \
+       --job atomic-write --device /dev/disk/by-id/nvme-eui.0123456789abcdef
+
+The device is a link of ``/dev/disk/by-id``, which names the same
+namespace whatever number the kernel gives it at boot. The first is the
+first namespace of QEMU's NVMe controller, the device of the fio
+family's machines.
+
+The task runs fio as one unit that systemd starts and removes: a guest's
+system manager runs it as root, reached as :cmd:`systemctl` reaches it
+with ``--host``, and on this host your own service manager runs it as
+you. It returns when the job is done, and succeeds where fio ran, as it
+did where a verify found a torn block: the error is the job's result, in
+the record. A job file fio could not read, which leaves no JSON, fails
+it. So does a kernel that is not the tree's: the unit checks the release
+first, so a host that did not boot the kernel under test runs nothing.
+
+A start is one sample, and its files go to ``build/logs/fio-start/JOB/``
+of the tree, in place of the start before, beside the logs of every
+other task (:doc:`/tasks/index`):
 
 .. code-block:: text
 
-   ~/.local/state/qemu-system/fio-atomic-series/fio/
-   ├── config                  the device the jobs run on
-   └── 7.3.0-c159a85d968d/     the kernel's release and .config
-       ├── machine/            the guest's processors and memory, and fio's commit
-       └── atomic-merge/       the job
-           ├── fio.json        what fio printed
-           ├── exit            fio's exit status
-           ├── unit            the line the unit ran, as the guest shows it
-           ├── stderr
-           ├── device/         the device the job ran on
-           └── cgroup/         what the kernel counted of the unit
+   ~/linux/build/logs/fio-start/atomic-merge/
+   ├── stdout       what fio printed, its JSON document
+   ├── stderr       its warnings and errors
+   ├── exit         fio's exit status
+   ├── unit         the line the service manager ran
+   ├── machine/     the processors and memory of the machine
+   ├── device/      the device the job ran on
+   ├── stat.before  the device's counters before the job
+   ├── stat.after   and after it
+   └── cgroup/      what the kernel counted of the unit
 
-:src:`tasks/fio/files/config` is in the form systemd's
-``EnvironmentFile=`` reads. It names the first NVMe namespace of the
-machine, which a job writes to and overwrites. Change it on the host,
-with the guest running or not: the next start reads it. A diff of the
-file to run on the second namespace, which has metadata:
-
-.. code-block:: diff
-   :caption: ~/.local/state/qemu-system/fio-atomic-series/fio/config
-
-   --- a/config
-   +++ b/config
-   @@ -4,4 +4,4 @@
-    # reads. fio@.service gives it to fio, whose job files name it
-    # ${DEVICE}. tasks/fio/config puts this file in the machine's share.
-    # A job writes to the device and overwrites what it holds.
-   -DEVICE=/dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme0_1
-   +DEVICE=/dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme0_2
-
-:src:`tasks/fio/config` puts the file in the machine's share before the
-machine starts, and leaves one that is there as it is:
-
-.. code-block:: console
-   :caption: host
-   :class: cmd-host
-
-   $ tasks/fio/config --machine fio-atomic-series
-
-Nothing mounts the share as the guest boots. The unit below asks for
-it, and on a machine without the share it fails before fio starts.
-
-The guest's unit
-================
-
-:src:`tasks/libguestfs/fio` installs the unit
-:src:`fio@.service <tasks/libguestfs/files/units/fio@.service>` with
-fio. Its instance is the job, and a start runs it once:
-
-.. code-block:: console
-   :caption: host
-   :class: cmd-host
-
-   $ systemctl --host guest start fio@atomic-merge.service
-   $ systemctl --host guest status fio@atomic-merge.service
-
-``start`` returns when the job is done, and succeeds where fio ran, as
-it did where a verify found a torn block: the error is the job's result,
-in the record. A job file fio could not read, which leaves no JSON,
-fails it. In the guest the lines
-are the same without ``--host guest``. fio prints one JSON document,
-``--output-format=json``, which goes to ``fio.json`` under the build, and
-its warnings and errors to ``stderr`` there, on the host as they come
-and not in the guest's journal, which drops lines of a unit that prints
-fast.
-
-A start is one sample. It empties the job's directory first, so each
-start replaces the files of the one before: the host records a sample
-after the run, and one is as good as the last. Two more units do what
-the first cannot, since systemd opens a unit's output files before it
-runs a command of that unit: ``fio-job@.service`` makes the job's
-directory, and ``suite-machine@fio.service``, from the template
-blktests uses as ``suite-machine@blktests.service``, makes the
-directory of the build and keeps ``machine/`` in it. ``fio-job@.service``
-also keeps what the device is, in ``device/``: its model, firmware,
-transport and size and every attribute of its ``queue/`` from sysfs,
-and for NVMe what :cmd:`nvme` ``id-ctrl`` and ``id-ns`` print. The mount of the
-share is
-:src:`var-lib-fio.mount <tasks/libguestfs/files/units/var-lib-fio.mount>`.
-
-The tasks
-=========
-
-:src:`tasks/fio/start` starts the unit from the host, with
-``systemctl --host``, and returns whether the job ran:
-
-.. code-block:: console
-   :caption: host
-   :class: cmd-host
-
-   $ tasks/fio/start --machine fio-atomic-series --job atomic-merge
-
-There is no task that runs the job inside the guest, as
-:src:`tasks/blktests/check` runs a group: the unit holds the one
-command, and ``systemctl start`` in the guest is how a developer runs it
-there.
+Before fio starts, :src:`tasks/fio/files/before` keeps what the device
+is in ``device/``: its model, firmware, transport and size and every
+attribute of its ``queue/`` from sysfs, and for NVMe what :cmd:`nvme`
+``id-ctrl`` and ``id-ns`` print. After it ends,
+:src:`tasks/fio/files/after` keeps the rest. Both run in the unit, read
+from your checkout. fio's output goes to the files as it comes, so a
+run is followed with :cmd:`tail` on either side.
 
 The record
 ==========
 
 :src:`tasks/fio/record` files the sample that the job left, as a
-:term:`record <Record>` of the build the guest ran, with kresults'
-:cmd:`krecord` ``sample``. The machine has to be running, since the
+:term:`record <Record>` of the build that ran it, with kresults'
+:cmd:`krecord` ``sample``. A machine has to be running, since the
 record names its QEMU. The machine's shape, which
 :src:`tasks/qemu-system/shape` prints, keeps the samples of two
-machines made of different files apart, as with and without a drop-in:
+machines made of different files apart, as with and without a drop-in.
+A sample of this host names neither, and takes ``--machine .host
+--shape ''``:
 
 .. code-block:: console
    :caption: host
@@ -189,6 +140,8 @@ machines made of different files apart, as with and without a drop-in:
    shape=HEX
    $ tasks/fio/record --directory ~/linux --machine fio-atomic-series \
        --job atomic-merge --shape HEX
+   $ tasks/fio/record --directory ~/linux --machine .host \
+       --job atomic-write --shape ''
 
 The record is named for the device's model,
 ``fio/qemu-nvme-ctrl/atomic-merge.json`` for QEMU's NVMe controller,
@@ -223,15 +176,15 @@ The last field of a line is the way the number improves, ``higher``
 or ``lower``: it says how to read a difference between two builds, and
 nothing of the one sample.
 ``write_ios`` and ``write_merges`` are of the device's ``stat`` in
-sysfs, which the guest's units read before and after the job: the
+sysfs, which the unit reads before and after the job: the
 writes the device completed and the ones the block layer merged, so
 ``atomic-merge`` shows a change in merging as a change
 in these two. A job file that starts several jobs sets
 ``group_reporting``, so fio gives them one entry and the task reads the
 first.
 
-The record's exit status is fio's own, which the guest's unit writes
-beside the JSON. Its start is the job's own, and its length runs to the
+The record's exit status is fio's own, which the unit writes beside the
+JSON. Its start is the job's own, and its length runs to the
 time fio wrote the document. A pass means the job ran to the end, and says
 nothing of the numbers: they are what a record sets against the same
 job on another build.
@@ -240,27 +193,30 @@ Several samples
 ===============
 
 One sample is one run of a job, and a number that varies needs several.
-Three workflows that Dagu runs do the work, and none needs a file
-changed by hand (:doc:`/engines/dagu`). The first
-makes the disk of a distribution with fio from your tree in it beside
-blktests, which no machine starts. The second makes the machine, from
-its name and its family:
+Four workflows that Dagu runs do the work, and none needs a file
+changed by hand (:doc:`/engines/dagu`). The first builds and installs
+fio from your tree. The second makes the disk of a distribution for
+the blktests and fio families, which no machine starts, and the third
+the machine, from its name and its family:
 
 .. code-block:: console
    :caption: host
    :class: cmd-host
 
+   $ dagu --config engines/dagu/config.yaml start fio-install -- \
+       directory=~/fio
    $ dagu --config engines/dagu/config.yaml start blktests-disk -- \
-       copy_in=~/blktests fio=~/fio
+       copy_in=~/blktests profile=blktests+fio
    $ dagu --config engines/dagu/config.yaml start blktests-machine -- \
        machine=fio-atomic-series family=fio directory=~/linux
 
 The machines of the family are
 :src:`fio-* <tasks/qemu-system/files/families/fio>`: the lines every
-suite's machines share
-(:doc:`/tasks/qemu-system`), and the share of fio's results. The third
-starts the machine, waits for the guest to boot, and runs the job and
-records it, once for each number of ``samples``, three without it:
+suite's machines share (:doc:`/tasks/qemu-system`), on four processors
+of the host. The fourth starts the machine, waits for the guest to boot,
+and runs the job and records it, once for each number of ``samples``,
+three without it. ``device`` is the first namespace of QEMU's NVMe
+controller without it:
 
 .. code-block:: console
    :caption: host
@@ -269,6 +225,18 @@ records it, once for each number of ``samples``, three without it:
    $ dagu --config engines/dagu/config.yaml start fio -- \
        machine=fio-atomic-series directory=~/linux job=atomic-merge \
        shape=HEX 'samples=[1,2,3,4,5]'
+
+On a host booted into the kernel under test, ``machine=.host`` runs the
+same loop there, with no machine to start and no shape:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ dagu --config engines/dagu/config.yaml start fio -- \
+       machine=.host directory=~/linux job=atomic-write \
+       device=/dev/disk/by-id/nvme-eui.0123456789abcdef \
+       'samples=[1,2,3,4,5,6,7,8,9,10]'
 
 It returns after the last sample, with status 0 where every run of the
 job ran, whatever it found, and records each run.
@@ -344,6 +312,13 @@ come out the same in every run, and show what the series does to the
 commands a device receives. Throughput and latency are for a run on
 the hardware the series is for.
 
+On that hardware, a device passed through to the two machines keeps
+the runs in turn: the device goes to one guest at a time, and the host
+keeps its own kernel. On bare metal each kernel needs a reboot, so all
+of one kernel's samples come before the other's, and what drifts in
+between counts for one side: take its numbers as each kernel's own, and
+the change between them from the machines.
+
 A machine and the family's lines go as blktests' do:
 :src:`remove <tasks/qemu-system/remove>` takes the machine away, and
 :src:`remove-family <tasks/qemu-system/remove-family>` with
@@ -355,8 +330,11 @@ left (:doc:`qemu-system`).
 Requirements
 ============
 
-The host needs :cmd:`jq` for the record, and what the
-:doc:`libguestfs` tasks list for the disk.
+The host needs :cmd:`jq` for the record, :cmd:`make`, a compiler and
+the headers of libaio and zlib to build fio, and :cmd:`nvme` to read a
+device of its own. Debian and Ubuntu install :cmd:`nvme` in
+``/usr/sbin``, which has to be on your ``PATH``. The disk needs what the
+:doc:`libguestfs` tasks list.
 
 .. tab-set::
    :sync-group: distro
@@ -367,7 +345,7 @@ The host needs :cmd:`jq` for the record, and what the
       .. code-block:: console
          :class: cmd-host
 
-         $ sudo apt install jq
+         $ sudo apt install jq make gcc libaio-dev zlib1g-dev nvme-cli
 
    .. tab-item:: Fedora
       :sync: fedora
@@ -375,7 +353,7 @@ The host needs :cmd:`jq` for the record, and what the
       .. code-block:: console
          :class: cmd-host
 
-         $ sudo dnf install jq
+         $ sudo dnf install jq make gcc libaio-devel zlib-ng-compat-devel nvme-cli
 
    .. tab-item:: Ubuntu
       :sync: ubuntu
@@ -383,7 +361,7 @@ The host needs :cmd:`jq` for the record, and what the
       .. code-block:: console
          :class: cmd-host
 
-         $ sudo apt install jq
+         $ sudo apt install jq make gcc libaio-dev zlib1g-dev nvme-cli
 
 .. _fio: https://github.com/axboe/fio
 .. _UAPI.9: https://uapi-group.org/specifications/specs/linux_file_system_hierarchy/

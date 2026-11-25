@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: copyleft-next-0.3.1
-# The device under test as a record names it, from what fio-job@.service
-# kept. sysfs counts size in sectors of 512 bytes. queue is the block
-# layer's view, each attribute as sysfs prints it. nvme is what Identify
+# The device under test as a record names it, from what before kept.
+# sysfs counts size in sectors of 512 bytes. queue is the block layer's
+# view, each attribute as sysfs prints it. nvme is what Identify
 # reports of the controller and the namespace that sysfs does not show.
 # No field identifies one device: no serial number, NQN or GUID.
 def text: gsub("^\\s+|\\s+$"; "");

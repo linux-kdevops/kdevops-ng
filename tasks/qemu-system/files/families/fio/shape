@@ -2,8 +2,6 @@
 # The files that make a machine of the family, from the top of the
 # checkout: tasks/qemu-system/shape hashes them, and a record keeps the
 # samples of two shapes apart.
-tasks/fio/config
-tasks/fio/files/config
 tasks/libguestfs/files/images/*
 tasks/libguestfs/files/profiles/*/blktests
 tasks/libguestfs/files/profiles/*/fio
