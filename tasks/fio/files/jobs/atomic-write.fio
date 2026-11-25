@@ -1,0 +1,20 @@
+; SPDX-License-Identifier: copyleft-next-0.3.1
+;
+; Thirty seconds of sequential atomic writes, 32 submitted at a time:
+; what merging them is worth in commands, throughput and latency. fio
+; waits for all 32 before it submits again: with the default it refills
+; the queue a write at a time, and a write alone merges with none. The
+; writes wrap at the end of the device.
+
+[atomic-write]
+filename=${DEVICE}
+rw=write
+bs=16k
+ioengine=io_uring
+iodepth=32
+iodepth_batch_submit=32
+iodepth_batch_complete_min=32
+atomic=1
+direct=1
+time_based
+runtime=30

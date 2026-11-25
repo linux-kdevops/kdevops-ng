@@ -43,6 +43,11 @@ file says in its first lines what it shows.
    ``io_uring``, which the block layer can merge into fewer requests
    for the device.
 
+``atomic-write``
+   Thirty seconds of sequential atomic writes of 16k, 32 submitted in
+   one batch: the job to set a series against its base with, where
+   ``atomic-merge`` only shows that writes merge.
+
 ``atomic-verify``
    Ten jobs write random 4k blocks of one range with atomic writes and
    check each block's crc64 as they read it back: a torn write fails
