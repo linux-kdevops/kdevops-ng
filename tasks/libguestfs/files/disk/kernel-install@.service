@@ -11,4 +11,7 @@ RequiresMountsFor=%f
 [Service]
 Type=oneshot
 WorkingDirectory=%f
+# Where UEFI firmware booted this machine, its bootloader takes only a
+# kernel with the EFI stub: Fedora's GRUB loads no other.
+ExecStartPre=sh -c '! test -d /sys/firmware/efi || grep --quiet --line-regexp CONFIG_EFI_STUB=y build/.config || { echo "%f: UEFI booted this machine and the kernel has no EFI stub: build it with the uefi profile" >&2; exit 1; }'
 ExecStart=make O=build INSTALL_MOD_STRIP=1 modules_install install

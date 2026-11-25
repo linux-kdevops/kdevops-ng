@@ -15,4 +15,10 @@
 transcript
 # shellcheck disable=SC2164 # errexit ends the task where cd fails
 cd "$directory"
+# Where UEFI firmware booted this machine, its bootloader takes only a
+# kernel with the EFI stub.
+if [ -d /sys/firmware/efi ] && ! grep --quiet --line-regexp CONFIG_EFI_STUB=y build/.config; then
+	echo "$directory: UEFI booted this machine and the kernel has no EFI stub: build it with the uefi profile" >&2
+	exit 1
+fi
 make O=build INSTALL_MOD_STRIP=1 modules_install install

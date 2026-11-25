@@ -67,7 +67,9 @@ reset.
   With the drop-in `20-uefi.conf` the firmware is OVMF, and the kernel
   needs the `uefi` profile: without the EFI stub and x86's handover
   protocol Fedora's GRUB loads no kernel, and Debian's and Ubuntu's
-  boot it the BIOS way, with no `/sys/firmware/efi`.
+  boot it the BIOS way, with no `/sys/firmware/efi`. The install
+  refuses a kernel without the stub where UEFI booted the machine: the
+  other way to learn it is a machine that waits at GRUB's menu.
 - Fedora's installkernel does not make a release with `rt`, `auto`,
   `uki` or `64k` in its name the default, and `dirty` has `rt`: a
   build of a tree with changes not committed installs and the old

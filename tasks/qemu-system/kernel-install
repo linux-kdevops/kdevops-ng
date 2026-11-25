@@ -14,4 +14,9 @@
 instance=$(systemd-escape --path "$(realpath "$directory")")
 
 transcript
-systemctl --host "$machine" start "kernel-install@$instance.service"
+systemctl --host "$machine" start "kernel-install@$instance.service" || {
+	# The guest's journal has why, and this shows its last lines.
+	systemctl --host "$machine" status --no-pager --lines=20 \
+		"kernel-install@$instance.service" >&2 || true
+	exit 1
+}
