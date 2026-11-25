@@ -44,7 +44,9 @@ Debian, Fedora and Ubuntu
 -------------------------
 
 Root installs the packages, once. Nothing in kdevops-ng runs :cmd:`sudo`:
-each list is a command for you to run.
+each list is a command for you to run. Every task reaches your service
+manager over the D-Bus of your session, which Debian and Ubuntu give a
+host without a desktop only with ``dbus-user-session``.
 
 .. tab-set::
    :sync-group: distro
@@ -55,7 +57,7 @@ each list is a command for you to run.
       .. code-block:: console
          :class: cmd-host
 
-         $ sudo apt install git
+         $ sudo apt install git dbus-user-session
 
    .. tab-item:: Fedora
       :sync: fedora
@@ -71,7 +73,7 @@ each list is a command for you to run.
       .. code-block:: console
          :class: cmd-host
 
-         $ sudo apt install git
+         $ sudo apt install git dbus-user-session
 
 .. _requirements-io:
 
