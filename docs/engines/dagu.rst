@@ -287,10 +287,16 @@ filed with the branch as its ref. Run again after an amend or a rebase,
 the worktrees move to the new commits, :cmd:`make` builds what changed,
 and a check of a commit the records hold already is skipped.
 
+A branch not posted is yours alone, so ``prep``, ``prep-kernel`` and
+``fio`` file their records and commit none of them in the tree of
+records. ``records_commit=true`` has a run commit what it filed, as
+``series`` does for a series from a list.
+
 Between two runs, ``prep-kernel`` builds the branch's last commit in
 the series' worktree and runs no check and no test. Each machine of
 ``machines`` boots that build from its next start
-(:doc:`/tasks/qemu-system`):
+(:doc:`/tasks/qemu-system`). It files the branch as the series its
+build's records, and a suite's after them, are of:
 
 .. code-block:: console
    :caption: host

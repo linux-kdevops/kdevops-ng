@@ -46,6 +46,12 @@ params:
         description: >-
           How many times each test that turned runs again on both
           kernels. 0 runs none again.
+      records_commit:
+        type: boolean
+        default: true
+        description: >-
+          Whether the records filed are committed in the tree of
+          records.
 
 steps:
   - id: blktests_group
@@ -162,6 +168,7 @@ steps:
         family: ${family}
         shape: ${shape}
         retries: ${retries}
+        records_commit: ${records_commit}
     repeat_policy:
       repeat: while
       condition: "true"

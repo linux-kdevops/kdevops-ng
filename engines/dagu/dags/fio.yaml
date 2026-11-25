@@ -22,6 +22,25 @@ params:
         items: {type: integer}
         default: [1, 2, 3]
         description: One number for each run.
+      records_commit:
+        type: boolean
+        default: false
+        description: >-
+          Whether the samples filed are committed in the tree of
+          records.
+
+# The samples filed are committed however the run ends.
+handler_on:
+  exit:
+    action: dag.run
+    with:
+      dag: records-commit
+      params:
+        since: ${context.attempt.started_at}
+        ran: fio ${job} in ${machine}
+    preconditions:
+      - condition: "${records_commit}"
+        expected: "true"
 
 steps:
   - id: qemu_system_start

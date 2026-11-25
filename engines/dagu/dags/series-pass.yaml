@@ -32,6 +32,12 @@ params:
         type: integer
         default: 2
         description: How many times a test that a guest cut short is run again.
+      records_commit:
+        type: boolean
+        default: true
+        description: >-
+          Whether the records filed are committed in the tree of
+          records.
 
 # A pass is a sample the records hold from the moment it ends.
 handler_on:
@@ -42,6 +48,9 @@ handler_on:
       params:
         since: ${context.attempt.started_at}
         ran: a pass of the tests that turned on ${machine}-base and ${machine}-series
+    preconditions:
+      - condition: "${records_commit}"
+        expected: "true"
 
 steps:
   - id: blktests_turned

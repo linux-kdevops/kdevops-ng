@@ -30,13 +30,34 @@ params:
         type: string
         default: debian-14
         description: The distribution of the disks of the machines QEMU loads a kernel for.
+      records_commit:
+        type: boolean
+        default: false
+        description: >-
+          Whether the records filed are committed in the tree of
+          records. A branch not posted is yours alone until then.
+
+# The records filed are committed however the run ends.
+handler_on:
+  exit:
+    action: dag.run
+    with:
+      dag: records-commit
+      params:
+        since: ${context.attempt.started_at}
+        ran: the kernel of the b4 prep branch in ${directory}
+    preconditions:
+      - condition: "${records_commit}"
+        expected: "true"
 
 steps:
   - id: b4_prep
     run: >-
-      engines/dagu/facts end_commit change_id -- tasks/b4/prep
-      --directory ${directory}
+      engines/dagu/facts branch base_commit end_commit change_id --
+      tasks/b4/prep --directory ${directory}
     outputs:
+      - name: branch
+      - name: base_commit
       - name: end_commit
       - name: change_id
 
@@ -51,6 +72,13 @@ steps:
       tasks/git/switch
       --directory ~/.local/state/b4/${steps.b4_prep.outputs.change_id}/series
       --commit-ish "${steps.b4_prep.outputs.end_commit}"
+
+  # The build's records, and a suite's after it, are of this series.
+  - id: kernel_series
+    run: >-
+      tasks/kernel/series
+      --directory ~/.local/state/b4/${steps.b4_prep.outputs.change_id}/series
+      --range "${steps.b4_prep.outputs.base_commit}..${steps.b4_prep.outputs.branch}"
 
   - id: kernel
     action: dag.run

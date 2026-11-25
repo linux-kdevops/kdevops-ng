@@ -79,6 +79,12 @@ params:
         description: >-
           How many times each test whose verdict the series turned runs
           again on both kernels. 0 runs none again.
+      records_commit:
+        type: boolean
+        default: true
+        description: >-
+          Whether the records filed are committed in the tree of
+          records.
 
 steps:
   - id: git_worktree_series
@@ -178,6 +184,7 @@ steps:
               drop_in: ${drop_in}
               retries: ${retries}
               confirm: ${confirm}
+              records_commit: ${records_commit}
 
   - id: pynfs_disk
     action: dag.run
@@ -220,6 +227,7 @@ steps:
               drop_in: ${drop_in}
               retries: ${retries}
               confirm: ${confirm}
+              records_commit: ${records_commit}
 
   - id: fstests_disk
     action: dag.run
@@ -262,3 +270,4 @@ steps:
               drop_in: ${drop_in}
               retries: ${retries}
               confirm: ${confirm}
+              records_commit: ${records_commit}
