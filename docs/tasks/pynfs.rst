@@ -31,10 +31,11 @@ The disk
 The ``pynfs`` profile holds what pynfs' README lists to build it, the
 distribution's NFS server, and ``xfsprogs`` (:doc:`libguestfs`).
 :src:`tasks/libguestfs/pynfs` copies your tree into the disk and builds
-it there with its ``setup.py``, as ``/usr/lib/pynfs``: pynfs runs from
+it there with its ``setup.py``, as root's ``~/.local/lib/pynfs``, which
+the guest mounts over your home's (:doc:`libguestfs`): pynfs runs from
 the tree it was built in. The task writes the commit as
-``/usr/lib/pynfs/version`` and where it can be read as
-``/usr/lib/pynfs/url``, for a record to name. It also gives the guest:
+``~/.local/lib/pynfs/version`` and where it can be read as ``url``
+beside it, for a record to name. It also gives the guest:
 
 ``/etc/exports.d/pynfs.exports``
    One export, ``/export/pynfs``, with ``rw,insecure,no_root_squash``:
@@ -48,9 +49,6 @@ the tree it was built in. The task writes the commit as
    controller, made at each boot and mounted at ``/export/pynfs``. The
    namespace is a new file at each start of the machine, so every run
    starts from an empty export.
-
-``pynfs@.service``
-   The unit that runs the tests, below.
 
 The kernel
 ==========
@@ -83,9 +81,8 @@ pattern beside the others' (:ref:`guest-ssh`): ``Host ... pynfs-*``.
    $ dagu --config engines/dagu/config.yaml start pynfs-machine -- \
        machine=pynfs-v41-series directory=~/linux
 
-:src:`tasks/pynfs/config` makes the machine's share, ``pynfs/`` of its
-state directory, which the guest mounts at ``/var/lib/pynfs``. pynfs
-takes no file of settings.
+pynfs takes no file of settings: its flags are on the line
+:src:`start <tasks/pynfs/start>` runs.
 
 The run
 =======
@@ -94,20 +91,22 @@ The run
    :caption: host
    :class: cmd-host
 
-   $ tasks/pynfs/start --machine pynfs-v41-series --group all
+   $ tasks/pynfs/start --directory ~/linux --machine pynfs-v41-series \
+       --group all
    $ tasks/pynfs/record --directory ~/linux --machine pynfs-v41-series \
        --shape HEX
 
-With ``--group all``, :src:`start <tasks/pynfs/start>` starts the guest's
-unit ``pynfs@4.1.service`` and returns when it is done. The unit exports the
-file system, waits until the server's grace period ends, which
-``/proc/fs/nfsd/v4_end_grace`` says, and runs:
+With ``--group all``, :src:`start <tasks/pynfs/start>` runs the tests
+as one unit of the guest's service manager, as root, and returns when
+it is done; a run of them still going there is joined. The unit exports
+the file system, waits until the server's grace period ends, which
+``/proc/fs/nfsd/v4_end_grace`` says, and runs, from
+``~/.local/lib/pynfs/nfs4.1``:
 
 .. code-block:: console
    :caption: guest
 
-   # cd /usr/lib/pynfs/nfs4.1
-   # ./testserver.py --json=/run/pynfs/4.1.json --maketree --showomit \
+   # ./testserver.py --json=RESULTS/4.1.json --maketree --showomit \
        --uid=0 --gid=0 localhost:/export/pynfs all deleg xattr
 
 ``nfs4.0`` takes ``all`` alone: ``deleg`` and ``xattr`` name tests of
@@ -117,9 +116,8 @@ did not happen. :src:`is-active <tasks/pynfs/is-active>` says whether
 the unit is running.
 
 ``--group`` also takes the code of one test, as ``EID4``, which runs
-alone as ``pynfs-4.1-test@EID4.service`` and leaves its files as
-``4.1-EID4.json`` and so on: a test whose verdict differs from the
-base's is run again that way.
+alone and leaves its files as ``4.1-EID4.json`` and so on: a test whose
+verdict differs from the base's is run again that way.
 
 pynfs has no pass that says what a test needs without running it: a
 test asks the server and ends as ``UNSUPPORTED`` where the server lacks
@@ -127,8 +125,9 @@ what it tests. ``--showomit`` prints each test pynfs left out since one
 it depends on did not pass, with that reason, and both are filed as
 skips. A test that ``all`` does not ask for is in no output.
 
-The results lie in the share, under the kernel's release and the first
-twelve digits of the SHA-256 of its ``.config``: ``4.1.json``, what
+The results go to ``build/logs/pynfs-start/NAME/`` of the tree, as
+RESULTS above, beside ``machine/``, whose ``kernel`` names the build
+that ran, as blktests' do (:doc:`blktests`): ``4.1.json``, what
 ``testserver.py`` wrote, ``4.1.stdout`` and ``4.1.stderr``, what it
 printed, and ``4.1.done``, what the guest's service manager shows of the
 unit once it ended, with its line, its stamps and its exit status.

@@ -1,19 +1,56 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/pynfs/start --machine NAME --group WORD
+## Usage: tasks/pynfs/start --directory DIR --machine NAME --group WORD
 ##
-## Run pynfs in the guest of the machine NAME, against the guest's own
-## NFS server, for the version its name says, and return when it is
-## done. WORD is all, every test the version's flags ask for, or the
-## code of one test (docs/tasks/pynfs.rst):
+## Run pynfs in the guest of the machine NAME, which boots the kernel the
+## Linux tree in DIR built, against the guest's own NFS server, for the
+## version its name says, and return when it is done. WORD is all, every
+## test the version's flags ask for, or the code of one test
+## (docs/tasks/pynfs.rst). Its results go to build/logs/pynfs-start/NAME/:
 ##
-##   tasks/pynfs/start --machine pynfs-v41-series --group all
-##   tasks/pynfs/start --machine pynfs-v41-series --group EID4
+##   tasks/pynfs/start --directory ~/linux --machine pynfs-v41-series --group all
 . "$(dirname "$0")/../common/task"
-: "${group:?}"
+: "${machine:?} ${group:?}"
+. "$(dirname "$0")/../common/kbuild"
 . "$(dirname "$0")/../common/pynfs"
-unit=pynfs@$version.service
-[ "$group" = all ] || unit=pynfs-$version-test@$group.service
+instance=$version
+[ "$group" = all ] || instance=$version-$group
+object=$machine
+host=$machine
+# pynfs runs as root against the server, and the server's grace period
+# is read from nfsd's own files.
+privileged=yes
+# A later run joins this one by its name.
+unit_name=pynfs-start-$instance.service
+# testserver.py runs from its version's directory.
+working_directory=$HOME/.local/lib/pynfs/nfs$version
+. "$(dirname "$0")/../common/unit"
+common=$(realpath "$(dirname "$0")/../common")
+results=$directory/$log
+# nfs4.1 leaves the tests of delegations and of extended attributes out
+# of all.
+tests=("$group")
+[ "$group:$version" != all:4.1 ] || tests=(all deleg xattr)
 
 transcript
-systemctl --host "$machine" start "$unit"
+if state=$(systemctl "${manager[@]}" show --property=ActiveState --value "$name") &&
+	[[ $state == activating || $state == active ]]; then
+	systemctl "${manager[@]}" start "$name"
+	exit
+fi
+# The host filed what the run before left.
+rm --force --verbose "${results:?}/$instance".{stdout,stderr,json,done}
+# The server started before the file system was mounted, and in its
+# grace period it refuses what the tests open. --showomit prints each
+# test left out for one it depends on, with why.
+"${unit[@]}" --property=Type=oneshot \
+	--property=Requires="export-pynfs.mount nfs-server.service" \
+	--property=After="export-pynfs.mount nfs-server.service" \
+	--property=StandardOutput="append:$results/$instance.stdout" \
+	--property=StandardError="append:$results/$instance.stderr" \
+	--property=ExecStartPre="$common/facts $results $HOME/.local/lib/pynfs" \
+	--property=ExecStartPre="exportfs -ra" \
+	--property=ExecStartPre="sh -c 'until grep --quiet Y /proc/fs/nfsd/v4_end_grace; do sleep 1; done'" \
+	--property=ExecStopPost="$common/done $results/$instance.done $name" \
+	"$working_directory/testserver.py" --json="$results/$instance.json" \
+	--maketree --showomit --uid=0 --gid=0 localhost:/export/pynfs "${tests[@]}"

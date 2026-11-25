@@ -218,7 +218,7 @@ when they share one.
 
 ## 7. A suite lies in the user's ~/.local/lib, built where it runs
 
-A test suite, as fio, blktests or fstests, is built from the
+A test suite, as fio, blktests, fstests or pynfs, is built from the
 developer's tree and installed under `~/.local/lib/SUITE`, where UAPI.9
 puts a user's files: nothing of it goes to a system directory, and the
 host's install needs no root (principle 2). Each machine has a build of
@@ -230,7 +230,7 @@ its own, linked against its own libraries, at that one path:
   It serves any distribution of guest, whatever the host runs.
 - A host's is built on the host by a task, `tasks/fio/build` and
   `tasks/fio/install`, for a suite that runs there: fio on bare metal.
-  blktests and fstests need root to run and stay in guests
+  blktests, fstests and pynfs need root to run and stay in guests
   (principle 1), so no task builds them on a host.
 - A task names a suite by its path in the home, which is the host's
   build on the host and the guest's in the guest, and no task tells
@@ -253,8 +253,8 @@ exports.
 
 ## 8. A suite's task runs a suite as a unit of the guest
 
-`tasks/blktests/start` and `tasks/fstests/start` run the suite's
-`check` as a transient unit of the guest's system manager, reached with
+`tasks/blktests/start`, `tasks/fstests/start` and `tasks/pynfs/start`
+run the suite as a transient unit of the guest's system manager, reached with
 `systemd-run --host`, as `tasks/fio/start` runs fio (9b). Nothing is
 installed in the guest to run it, and the line the task logs is the
 whole of what ran (U4). In the guest the same task runs as root with
@@ -745,10 +745,12 @@ developer's.
   would stay.
 - fstests installs itself as `xfstests` under its prefix, so it lies in
   `~/.local/lib/xfstests`, under the name its own install gives it.
-- Each takes its config from the checkout with `--config` or
-  `HOST_OPTIONS`, and writes its results where `--output` or
-  `RESULT_BASE` says (section 9): their defaults lie inside the
-  install.
+- pynfs runs from the tree it was built in, which lies as
+  `~/.local/lib/pynfs`.
+- Each takes its config from the checkout with `--config`,
+  `HOST_OPTIONS` or its flags, and writes its results where `--output`,
+  `RESULT_BASE` or `--json` says (section 9): their defaults lie inside
+  the install.
 
 ## 11. The console is a log
 

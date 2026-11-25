@@ -4,8 +4,9 @@
 ##
 ## Copy your pynfs tree TREE into the disk DIR/work.qcow2, a layer over
 ## the packages tasks/libguestfs/install put there, build it in place
-## with its setup.py, as /usr/lib/pynfs, and give the guest the export
-## and the units that run it against the guest's own NFS server:
+## with its setup.py, as root's ~/.local/lib/pynfs there, which the guest
+## mounts over your home's, and give the guest the export pynfs tests
+## its own NFS server on:
 ##
 ##   tasks/libguestfs/pynfs --directory ~/.local/state/machines/pynfs-debian-14 \
 ##       --copy-in ~/src/pynfs
@@ -19,14 +20,11 @@ tree=/work/$(basename "$copy_in")
 checkout=$copy_in
 . "$(dirname "$0")/../common/origin"
 files=$(realpath "$(dirname "$0")")/files/pynfs
-# suite-machine@.service is every suite's. The others are pynfs' own,
-# apart from the ones a blktests machine's shape is made of.
+lib=/root/.local/lib
 system=/usr/lib/systemd/system
-units=(--mkdir "$system/pynfs@4.1.service.d")
-for unit in "$files/../units/suite-machine@.service" "$files"/units/*.service \
-	"$files"/units/*.mount "$files"/units/*.d/*.conf; do
-	file=$system/${unit#"$files/units/"}
-	[[ $unit != */../* ]] || file=$system/$(basename "$unit")
+units=()
+for unit in "$files"/units/*; do
+	file=$system/$(basename "$unit")
 	units+=(--upload "$unit:$file" --chown "0:0:$file" --chmod "0644:$file")
 done
 exports=/etc/exports.d/pynfs.exports
@@ -41,10 +39,11 @@ virt-customize --format qcow2 --add "$directory/work.qcow2" \
 	--memsize 4096 \
 	--mkdir /work --copy-in "$copy_in:/work" \
 	--run-command "cd $tree && ./setup.py build" \
-	--move "$tree:/usr/lib/pynfs" --delete /work \
-	--run-command "chown --recursive 0:0 /usr/lib/pynfs" \
-	--write "/usr/lib/pynfs/version:$version" \
-	--write "/usr/lib/pynfs/url:$url" \
+	--run-command "rm --recursive --force $lib/pynfs" \
+	--move "$tree:$lib/pynfs" --delete /work \
+	--run-command "chown --recursive 0:0 $lib/pynfs" \
+	--write "$lib/pynfs/version:$version" \
+	--write "$lib/pynfs/url:$url" \
 	--mkdir /etc/exports.d --mkdir /etc/nfs.conf.d --mkdir /export/pynfs \
 	--upload "$files/exports:$exports" --chown "0:0:$exports" --chmod "0644:$exports" \
 	--upload "$files/nfs.conf:$conf" --chown "0:0:$conf" --chmod "0644:$conf" \

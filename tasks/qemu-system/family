@@ -14,6 +14,10 @@ config=${XDG_CONFIG_HOME:-$HOME/.config}/qemu/systemd
 transcript
 mkdir --parents --verbose "$config"
 rm --recursive --force --verbose "$config/$family-.qemu.d"
-cp --recursive --verbose "$files/$family/$family-.qemu.d" "$config"
+mkdir --verbose "$config/$family-.qemu.d"
+# A family may have no lines of its own, and git keeps no empty directory.
+if [ -d "$files/$family/$family-.qemu.d" ]; then
+	cp --recursive --verbose "$files/$family/$family-.qemu.d/." "$config/$family-.qemu.d"
+fi
 cp --verbose "$files/10-machine.conf" "$config/$family-.qemu.d"
 systemctl --user start qemu-system-generator.service

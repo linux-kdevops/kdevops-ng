@@ -54,7 +54,9 @@ steps:
       max_concurrent: 1
       steps:
         - id: pynfs_start
-          run: tasks/pynfs/start --machine "${machine}" --group "${foreach.word}"
+          run: >-
+            tasks/pynfs/start --directory ${directory}
+            --machine "${machine}" --group "${foreach.word}"
         - id: pynfs_record
           depends: [pynfs_start]
           run: >-

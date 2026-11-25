@@ -2,8 +2,7 @@
 # SPDX-License-Identifier: copyleft-next-0.3.1
 # What the name of the machine $machine says: pynfs-vMN-..., the minor
 # version of NFSv4 whose tests it runs, v40 or v41, as $version, 4.0 or
-# 4.1, and $share, the directory its guest mounts at /var/lib/pynfs. A
-# machine's name is a host's, and takes no dot.
+# 4.1. A machine's name is a host's, and takes no dot.
 : "${machine:?}"
 case $machine in
 pynfs-v40 | pynfs-v40-*) version=4.0 ;;
@@ -13,4 +12,3 @@ pynfs-v41 | pynfs-v41-*) version=4.1 ;;
 	exit 2
 	;;
 esac
-share=${XDG_STATE_HOME:-$HOME/.local/state}/qemu-system/$machine/pynfs

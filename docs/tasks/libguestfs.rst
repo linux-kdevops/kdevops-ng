@@ -158,7 +158,8 @@ few tests ask for (:doc:`/tasks/blktests`).
 has put what fio builds with in the disk, as root's
 ``~/.local/lib/fio``, with the configure options of your host's own
 build (:doc:`/tasks/fio`). :src:`fstests <tasks/libguestfs/fstests>`
-does the same for fstests (:doc:`/tasks/fstests`).
+and :src:`pynfs <tasks/libguestfs/pynfs>` do the same for their suites
+(:doc:`/tasks/fstests`, :doc:`/tasks/pynfs`).
 
 A suite built in the disk lies under ``/root/.local/lib``, which the
 guest mounts over ``~/.local/lib`` of your home, as ``customize`` above
