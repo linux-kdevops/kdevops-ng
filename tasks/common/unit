@@ -3,16 +3,33 @@
 # "${unit[@]}" goes before a tool's command (designs/tasks.md, 6, and
 # designs/output.md). $settings is what of $directory the tool may write.
 # $host, where a task sets it, names the guest whose system manager runs
-# the unit, as root, at the same paths: your user's manager does without.
+# the unit, as root, at the same paths: your user's manager does without,
+# and root's own in a guest, where a developer runs a task as root.
+# $privileged keeps root's capabilities, which a suite that loads modules
+# and makes devices needs, for a unit of a guest's manager alone. A task
+# whose unit another run joins names it in $unit_name, and one whose
+# tool runs from its own directory names that in $working_directory.
 : "${directory:?} ${settings[*]:?}"
 task=$(basename "$(dirname "$0")")-$(basename "$0")
-name=$task-$$.service
+name=${unit_name:-$task-$$.service}
 log=build/logs/$task${object:+/$object}${file:+/$file}
 manager=(--user)
-[ -z "${host-}" ] || manager=(--host="$host")
+if [ -n "${host-}" ]; then
+	manager=(--host="$host")
+elif [ "$EUID" -eq 0 ]; then
+	manager=()
+fi
+users=yes
+if [ -n "${privileged-}" ]; then
+	if [ "${manager[0]-}" = --user ]; then
+		echo "$0: your own service manager runs no unit as root" >&2
+		exit 2
+	fi
+	users=no
+fi
 unit=(systemd-run "${manager[@]}" --unit="$name" --wait --collect
-	--working-directory="$directory"
-	--property=PrivateUsers=yes --property=ProtectHome=read-only
+	--working-directory="${working_directory:-$directory}"
+	--property=PrivateUsers="$users" --property=ProtectHome=read-only
 	"${settings[@]}" --property=ReadWritePaths="$directory/$log"
 	--property=StandardOutput="append:$directory/$log/stdout"
 	--property=StandardError="append:$directory/$log/stderr")

@@ -22,7 +22,7 @@ settings+=(--property=CPUAccounting=yes --property=IOAccounting=yes
 . "$(dirname "$0")/../common/unit"
 files=$(realpath "$(dirname "$0")")/files
 release=$(<"$build/include/config/kernel.release")
-user=${manager[0]}
+user=${manager[0]-}
 [ "$user" = --user ] || user=
 
 transcript
