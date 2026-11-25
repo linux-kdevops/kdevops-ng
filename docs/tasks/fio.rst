@@ -483,6 +483,24 @@ A machine and the family's lines go as blktests' do:
 ``--family fio`` the lines the family shares, once no machine of it is
 left (:doc:`qemu-system`).
 
+udev and the device
+-------------------
+
+udev watches a disk it knows, and probes it each time a program that
+opened it for writing closes it: it reads its partition table and its
+signatures. fio opens the device and closes it once in its setup, so
+with the watch on, udev's reads come at the start of every job: 113
+reads in a guest around a job of four writes, and fio's writes 100 ms
+later, through io_uring's workers. Stopping ``systemd-udevd`` and its
+two sockets ends them too, for every device of the machine.
+
+The unit stops the watch for the device under test alone. In a guest
+it gives the device ``nowatch`` in a rule of ``/run/udev/rules.d``,
+which takes one last probe before the job, and the guest's other
+devices keep theirs. On bare metal root's udev rule gives it, and the
+unit stops with the reason where udev still watches the device.
+``/run/udev/watch`` lists what udev watches.
+
 .. _requirements-fio:
 
 Requirements
@@ -577,13 +595,13 @@ On bare metal
 ~~~~~~~~~~~~~
 
 fio runs as you, and opens the namespace for direct I/O. A udev rule
-gives you that one namespace, by its ``wwid``. Put your user name in
-place of ``YOU``:
+gives you that one namespace, by its ``wwid``, and stops udev watching
+it (`udev and the device`_). Put your user name in place of ``YOU``:
 
 .. code-block:: text
    :caption: /etc/udev/rules.d/70-kdevops-ng-fio.rules
 
-   SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", ATTR{wwid}=="eui.0123456789abcdef", OWNER="YOU", MODE="0600"
+   SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", ATTR{wwid}=="eui.0123456789abcdef", OWNER="YOU", MODE="0600", OPTIONS+="nowatch"
 
 .. code-block:: console
    :class: cmd-host

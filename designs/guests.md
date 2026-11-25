@@ -719,6 +719,18 @@ differs from blktests in these.
   configures with `make localmodconfig`, from the running kernel's
   configuration and loaded modules, the host's own answer to what it
   boots with.
+- udev's `60-block.rules` watches NVMe and SCSI disks with inotify,
+  and probes one, reading its partition table and signatures, each
+  time a writer closes it. fio closes the device once in its setup, so
+  udev's reads land at the start of every job: blktrace in a guest
+  showed 113 of them around a job of four writes, and fio's writes
+  issued 100 ms later by io_uring's workers. Stopping `systemd-udevd`
+  ends it for every device, which is how the same workaround appears in
+  a report to linux-block,
+  <20220422054224.19527-1-matthew.ruffell@canonical.com>. `nowatch` for
+  the device under test alone ends it and leaves the others to udev,
+  as blktests on the same disk needs. `udevadm lock`, systemd's
+  documented lock, only delays the probe to the end of the run.
 - A device passed through is given by its PCI address:
   `tasks/qemu-system/passthrough` writes the drop-in, once it has
   checked what root sets up, the binding to `vfio-pci`, the group's

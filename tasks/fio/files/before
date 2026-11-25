@@ -52,6 +52,29 @@ nvme id-ns --output-format=json "/dev/$name" >"$log/device/id-ns.json" || :
 iu=$(<queue/optimal_io_size)
 [ "$iu" -ne 0 ] || iu=$(<queue/physical_block_size)
 printf 'DEVICE=/dev/%s\nIU=%s\n' "$name" "$iu" >"$log/environment"
+# udev reads a device it watches each time a writer closes it, and fio
+# closes it in its setup. Root in a guest stops the watch with one last
+# probe; on bare metal root's rule gives the device nowatch.
+dev=$(<dev)
+# systemd 263 watches with fanotify, which leaves no /run/udev/watch.
+watched() {
+	if [ -d /run/udev/watch ]; then
+		find /run/udev/watch -lname "b$dev" -print -quit | grep --quiet .
+	else
+		udevadm test --json=short --action=change "/sys/class/block/$name" 2>/dev/null |
+			grep --quiet '"inotifyWatch":true'
+	fi
+}
+if watched; then
+	[ "$EUID" -eq 0 ] ||
+		fail "udev watches $name and reads it each time fio closes it: give it OPTIONS+=\"nowatch\" (docs/getting-started/bare-metal.rst)"
+	mkdir --parents /run/udev/rules.d
+	echo "ACTION!=\"remove\", SUBSYSTEM==\"block\", KERNEL==\"$name\", OPTIONS+=\"nowatch\"" \
+		>/run/udev/rules.d/90-kdevops-ng-fio.rules
+	udevadm control --reload
+	udevadm trigger --action=change --settle "/dev/$name"
+	! watched || fail "udev still watches $name"
+fi
 # An atomic write larger than the device takes fails with EINVAL, which
 # says nothing of why.
 bs=$(sed --quiet 's/^bs=//p' "$job")
