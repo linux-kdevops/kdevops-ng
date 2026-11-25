@@ -82,7 +82,8 @@ sha256 of its ``.config``:
            ├── exit            fio's exit status
            ├── unit            the line the unit ran, as the guest shows it
            ├── stderr
-           └── device/         the device the job ran on
+           ├── device/         the device the job ran on
+           └── cgroup/         what the kernel counted of the unit
 
 :src:`tasks/fio/files/config` is in the form systemd's
 ``EnvironmentFile=`` reads. It names the first NVMe namespace of the
@@ -270,6 +271,77 @@ records it, once for each number of ``samples``, three without it:
 
 It returns after the last sample, with status 0 where every run of the
 job ran, whatever it found, and records each run.
+
+.. _fio-series:
+
+A series against its base
+=========================
+
+Whether a series changes a number is a question for two kernels on the
+same machine: the series' and its base's. Make a machine for each, of
+one name, from the two trees a ``prep`` or a ``series`` run built, with
+the same QEMU and the same drop-in, so that only the kernel differs:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ dagu --config engines/dagu/config.yaml start blktests-machine -- \
+       machine=fio-mam-base family=fio directory=~/base \
+       qemu=~/qemu drop_in=tasks/qemu-system/files/drop-ins/20-nvme-mam.conf
+   $ dagu --config engines/dagu/config.yaml start blktests-machine -- \
+       machine=fio-mam-series family=fio directory=~/series \
+       qemu=~/qemu drop_in=tasks/qemu-system/files/drop-ins/20-nvme-mam.conf
+   $ tasks/qemu-system/shape --family fio \
+       --drop-in tasks/qemu-system/files/drop-ins/20-nvme-mam.conf
+   shape=HEX
+
+``fio-series`` starts both, runs the job on the base, then on the
+series, and so on in turn, ten times each without ``samples``, files
+every run and stops both:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ dagu --config engines/dagu/config.yaml start fio-series -- \
+       machine=fio-mam series=~/series base=~/base job=atomic-write \
+       shape=HEX
+
+The series' page of the site then has a table for the job: each metric
+with the base's samples, the series', and the change between them.
+
+What makes the numbers comparable
+---------------------------------
+
+Two runs of one kernel never measure the same number, so a difference
+means something only beside how much the runs of each side differ among
+themselves. Four things keep that small, or keep it from passing for a
+change:
+
+- The runs take turns. A host warms up, another program wakes, a cache
+  fills: where all the base's runs come first, whatever changed in those
+  minutes counts for the series. In turn, it falls on both.
+- QEMU stays on four processors of the host, by the family's
+  :src:`tasks/qemu-system/files/families/fio/fio-.qemu.d/20-cpus.conf`,
+  so the scheduler does not move a guest's processors in
+  the middle of a sample. Change the numbers there for a host laid out
+  otherwise, and run nothing else heavy while samples are taken.
+- Ten samples a side. With five the site can tell a clear change from
+  none, and with fewer it gives no verdict.
+- The record keeps what the samples depend on. Samples are set against
+  each other only where the machine is the same: its shape, its
+  processors and memory, and the device's model, firmware, size and
+  Identify fields. The device's ``queue`` attributes are shown and not
+  compared, since they are the kernel's own view of the device and a
+  series may change them.
+
+A number from QEMU says how the kernel's path behaves, and little of a
+device: the namespace is a file, written with ``cache=unsafe``. The
+counts are the part to trust there. ``write_ios`` and ``write_merges``
+come out the same in every run, and show what the series does to the
+commands a device receives. Throughput and latency are for a run on
+the hardware the series is for.
 
 A machine and the family's lines go as blktests' do:
 :src:`remove <tasks/qemu-system/remove>` takes the machine away, and

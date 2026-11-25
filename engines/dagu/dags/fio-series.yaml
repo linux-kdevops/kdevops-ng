@@ -1,0 +1,105 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+description: >-
+  Run a fio job a number of times on the two machines of one name, one
+  that boots a series' kernel and one its base's, a run on each in
+  turn, and file each run as a sample of its tree
+  (docs/engines/dagu.rst).
+working_dir: ../../..
+type: chain
+params:
+  schema:
+    type: object
+    required: [machine, series, base, job, shape]
+    additionalProperties: false
+    properties:
+      machine:
+        type: string
+        pattern: "^fio-[a-z0-9-]+$"
+        description: "The machines' name without the kernel: fio-..."
+      series: {type: string, description: "The Linux tree of the series, built."}
+      base: {type: string, description: "The Linux tree of the series' base, built."}
+      job: {type: string, description: A job under tasks/fio/files/jobs.}
+      shape:
+        type: string
+        description: The machines' shape, as tasks/qemu-system/shape prints it.
+      samples:
+        type: array
+        items: {type: integer}
+        default: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        description: One number for each run on each machine.
+      records_commit:
+        type: boolean
+        default: false
+        description: >-
+          Whether the samples filed are committed in the tree of
+          records.
+
+# The samples filed are committed however the run ends.
+handler_on:
+  exit:
+    action: dag.run
+    with:
+      dag: records-commit
+      params:
+        since: ${context.attempt.started_at}
+        ran: fio ${job} in ${machine}-base and ${machine}-series
+    preconditions:
+      - condition: "${records_commit}"
+        expected: "true"
+
+steps:
+  - id: start_base
+    run: tasks/qemu-system/start --machine "${machine}-base"
+
+  - id: start_series
+    run: tasks/qemu-system/start --machine "${machine}-series"
+
+  - id: is_active_base
+    run: tasks/qemu-system/is-active --machine "${machine}-base"
+    retry_policy:
+      limit: 60
+      interval_sec: 2
+
+  - id: is_active_series
+    run: tasks/qemu-system/is-active --machine "${machine}-series"
+    retry_policy:
+      limit: 60
+      interval_sec: 2
+
+  # A run on each kernel in turn: what changes on the host over the
+  # minutes of a run then falls on both alike.
+  - id: each_sample
+    foreach:
+      items: ${samples}
+      as: sample
+      max_concurrent: 1
+      # The steps of one sample run in parallel unless each names the
+      # one before.
+      steps:
+        - id: fio_sample_base
+          action: dag.run
+          with:
+            dag: fio-sample
+            params:
+              machine: ${machine}-base
+              directory: ${base}
+              job: ${job}
+              shape: ${shape}
+              sample: ${foreach.sample}
+        - id: fio_sample_series
+          depends: [fio_sample_base]
+          action: dag.run
+          with:
+            dag: fio-sample
+            params:
+              machine: ${machine}-series
+              directory: ${series}
+              job: ${job}
+              shape: ${shape}
+              sample: ${foreach.sample}
+
+  - id: stop_base
+    run: tasks/qemu-system/stop --machine "${machine}-base"
+
+  - id: stop_series
+    run: tasks/qemu-system/stop --machine "${machine}-series"
