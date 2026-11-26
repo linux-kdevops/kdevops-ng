@@ -30,6 +30,7 @@ virt-customize --format qcow2 --add "$directory/work.qcow2" \
 	--mkdir /work --copy-in "$copy_in:/work" \
 	--run-command "cd $tree && make clean && ./configure --prefix=$prefix $options" \
 	--run-command "make --directory=$tree --jobs=$jobs" \
+	--run-command "rm --recursive --force $prefix" \
 	--run-command "make --directory=$tree install" \
 	--delete /work \
 	--write "$prefix/version:$version" \
