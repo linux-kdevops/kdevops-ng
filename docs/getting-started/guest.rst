@@ -55,25 +55,53 @@ alone:
 One file tells :cmd:`ssh` how to reach every guest by the name of its
 machine, with that key:
 
-.. code-block:: text
-   :caption: ~/.ssh/guests.conf
+.. tab-set::
 
-   Host guest guest-* blktests-* fio-* pynfs-* fstests-* disk-*
-       ProxyCommand /usr/lib/systemd/systemd-ssh-proxy machine/%n %p
-       ProxyUseFdpass yes
-       User root
-       IdentityFile ~/.ssh/guests
-       IdentitiesOnly yes
-       CheckHostIP no
-       StrictHostKeyChecking no
-       UserKnownHostsFile /dev/null
-       ConnectTimeout 30
-       ServerAliveInterval 30
-       ServerAliveCountMax 12
+   .. tab-item:: systemd 259.2 or later
 
-:cmd:`systemd-ssh-proxy` asks your service manager for the machine of
-that name and connects to the machine over vsock. The host therefore
-opens no port, and the file names no address.
+      .. code-block:: text
+         :caption: ~/.ssh/guests.conf
+
+         Host guest guest-* blktests-* fio-* pynfs-* fstests-* disk-*
+             ProxyCommand /usr/lib/systemd/systemd-ssh-proxy machine/%n %p
+             ProxyUseFdpass yes
+             User root
+             IdentityFile ~/.ssh/guests
+             IdentitiesOnly yes
+             CheckHostIP no
+             StrictHostKeyChecking no
+             UserKnownHostsFile /dev/null
+             ConnectTimeout 30
+             ServerAliveInterval 30
+             ServerAliveCountMax 12
+
+      :cmd:`systemd-ssh-proxy` asks your service manager for the machine
+      of that name.
+
+   .. tab-item:: Earlier systemd, with Nix
+
+      .. code-block:: text
+         :caption: ~/.ssh/guests.conf
+
+         Host guest guest-* blktests-* fio-* pynfs-* fstests-* disk-*
+             ProxyCommand bash -c 'exec systemd-ssh-proxy vsock/$((16#$(printf %%s %n | sha256sum | cut --characters=1-7) + 3)) %p'
+             ProxyUseFdpass yes
+             User root
+             IdentityFile ~/.ssh/guests
+             IdentitiesOnly yes
+             CheckHostIP no
+             StrictHostKeyChecking no
+             UserKnownHostsFile /dev/null
+             ConnectTimeout 30
+             ServerAliveInterval 30
+             ServerAliveCountMax 12
+
+      The flake's shell has :cmd:`systemd-ssh-proxy` on ``PATH``. The
+      command works out the machine's vsock number from its name, as the
+      tasks do.
+
+:cmd:`systemd-ssh-proxy` connects to the machine over vsock. The host
+therefore opens no port, and the file names no address.
 
 The last three lines end the connection to a guest that hangs without a
 panic, as a guest waiting on a wedged device does. Such a guest answers

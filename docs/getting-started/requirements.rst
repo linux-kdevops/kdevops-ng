@@ -4,23 +4,30 @@
 Requirements
 ============
 
-kdevops-ng needs `Linux`_ with `systemd`_ 258 or later, and `Git`_ to clone it.
-A :term:`task <Task>` calls every other :term:`tool <Tool>` by its name. The
+kdevops-ng needs `Linux`_ with `systemd`_, and `Git`_ to clone it. A
+:term:`task <Task>` calls every other :term:`tool <Tool>` by its name. The
 :term:`host <Host>`'s :term:`distribution <Distribution>` provides those tools.
 
 Distributions
 =============
 
-kdevops-ng runs on any distribution that has systemd 258: `Debian`_ from
-release 14, which is now testing, `Fedora`_ from release 43 and `Ubuntu`_
-from release 26.04 LTS. It provides the list of packages to install on
-each of the three, and a flake for `Nix`_. Nix is recommended because it
-pins the version of every tool. Two hosts then use identical builds of
-each tool, and every :doc:`record </records>` identifies those builds.
+kdevops-ng runs on any distribution that has systemd 259.2. `Debian`_ has
+it from release 14, which is now testing, `Fedora`_ from release 44 and
+`Ubuntu`_ from release 26.04 LTS. kdevops-ng provides the list of
+packages to install on each of the three, and a flake for `Nix`_.
 
-No task installs a package or runs :cmd:`sudo`. You install the tools
-once, and tasks and :term:`workflows <Workflow>` are then the same on
-every distribution.
+An earlier release runs kdevops-ng with Nix, down to systemd 255, which
+Ubuntu 24.04 LTS has. The flake's shell has the newer programs that the
+tasks call, and :cmd:`ssh` reaches a guest by its vsock number
+(:ref:`guest-ssh`).
+
+Nix is recommended because the flake pins the version of each tool that
+it provides. Two hosts then use identical builds of those tools, and
+every :doc:`record </records>` identifies the builds.
+
+No task installs a package of a distribution or runs :cmd:`sudo`. You
+install the tools once, and tasks and :term:`workflows <Workflow>` are
+then the same on every distribution.
 
 Nix
 ---
@@ -77,11 +84,12 @@ Nix reads ``/etc/nix/nix.conf`` first, for every user, and then this file.
 Tools
 ~~~~~
 
-With Nix, the flake of kdevops-ng replaces every package list on these
-pages. The flake follows the ``nixos-unstable`` branch of `nixpkgs`_, and
-:src:`flake.lock` pins the commit of nixpkgs that Nix builds every
-tool from. In the
-:term:`checkout <Checkout>`, one command opens a shell that has all the
+With Nix, the flake of kdevops-ng replaces the package lists on these
+pages, apart from what root installs for the host: the keys of the
+distributions' images (:ref:`requirements-libguestfs`) and driverctl.
+The flake follows the ``nixos-unstable`` branch of `nixpkgs`_, and
+:src:`flake.lock` pins each commit that Nix builds a tool from. In the
+:term:`checkout <Checkout>`, one command opens a shell that has the
 tools:
 
 .. code-block:: console
@@ -230,6 +238,15 @@ of the host.
 ``make install enable`` and :cmd:`systemctl` enable run the generator at
 login and whenever ``~/.config/qemu/systemd/`` changes.
 
+A machine opens ``/dev/kvm`` and ``/dev/vhost-vsock``, which belong to the
+``kvm`` group. Join the group, and log in again:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ sudo usermod --append --groups kvm "$USER"
+
 .. _requirements-fio-device:
 
 NVMe device
@@ -246,11 +263,12 @@ names the namespace whatever number the kernel gives it at boot:
    :caption: host
    :class: cmd-host
 
-   $ nvme list-subsys /dev/nvme1n1
-   nvme-subsys1 - NQN=nqn.2014-08.org.nvmexpress:uuid:0123456789abcdef
-                  hostnqn=nqn.2014-08.org.nvmexpress:uuid:fedcba9876543210
-   \
-    +- nvme1 pcie 0000:41:00.0 live
+   $ nvme list --verbose
+   ...
+   Device  Cntlid SN       MN       FR       TxPort Address       Subsystem    Namespaces
+   ------- ------ -------- -------- -------- ------ ------------- ------------ ----------
+   nvme1   0      S0000000 MODEL    FW000000 pcie   0000:41:00.0  nvme-subsys1 nvme1n1
+   ...
    $ cat /sys/class/block/nvme1n1/wwid
    eui.0123456789abcdef
 
@@ -284,10 +302,24 @@ VFIO, as a guest takes an NVMe controller for fio (:ref:`fio-passthrough`).
 The host's kernel then never drives the device. Root sets the host up
 once. qemu-system-generator's `requirements`_ page has the details.
 
+Find the device's address. For an NVMe controller, :cmd:`nvme`
+``list --verbose`` prints the address beside the controller's model, its
+serial number and its namespaces (:ref:`requirements-fio-device`). For
+any other device, ``lspci`` prints the address in its first column, and
+``-D`` adds the domain:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ lspci -D -nn
+   0000:41:00.0 Non-Volatile memory controller [0108]: Samsung ... [144d:a80a]
+
 The IOMMU has to be on. AMD's IOMMU is on by default. Intel's IOMMU is on
 where the kernel's command line has ``intel_iommu=on``, or where the
-distribution builds the kernel with it on. The device also has to be alone
-in its IOMMU group. The device is alone where the group lists one address:
+distribution builds the kernel with it on, as Ubuntu does. With the IOMMU
+off, the device has no ``iommu_group``. The device also has to be alone in
+its IOMMU group. The device is alone where the group lists one address:
 
 .. code-block:: console
    :caption: host
@@ -296,18 +328,80 @@ in its IOMMU group. The device is alone where the group lists one address:
    $ ls /sys/bus/pci/devices/0000:41:00.0/iommu_group/devices
    0000:41:00.0
 
-Root binds the device to ``vfio-pci`` with `driverctl`_, which keeps the
-binding across boots:
+Root binds the device to ``vfio-pci``, and the binding holds across
+boots. `driverctl`_ does both:
+
+.. tab-set::
+   :sync-group: distro
+
+   .. tab-item:: Debian
+      :sync: debian
+
+      .. code-block:: console
+         :class: cmd-host
+
+         $ sudo apt install driverctl
+         $ sudo driverctl --verbose set-override 0000:41:00.0 vfio-pci
+
+   .. tab-item:: Fedora
+      :sync: fedora
+
+      .. code-block:: console
+         :class: cmd-host
+
+         $ sudo dnf install driverctl
+         $ sudo driverctl --verbose set-override 0000:41:00.0 vfio-pci
+
+   .. tab-item:: Ubuntu
+      :sync: ubuntu
+
+      .. code-block:: console
+         :class: cmd-host
+
+         $ sudo apt install driverctl
+         $ sudo driverctl --verbose set-override 0000:41:00.0 vfio-pci
+
+   .. tab-item:: Nix
+      :sync: nix
+
+      nixpkgs has no driverctl. Load ``vfio-pci`` at boot, and have a udev
+      rule name it as the device's driver:
+
+      .. code-block:: text
+         :caption: /etc/modules-load.d/vfio-pci.conf
+
+         vfio-pci
+
+      .. code-block:: text
+         :caption: /etc/udev/rules.d/10-vfio-pci.rules
+
+         ACTION=="add", SUBSYSTEM=="pci", KERNEL=="0000:41:00.0", ATTR{driver_override}="vfio-pci"
+
+      The rule binds the device at the next boot. To move the device
+      now, load the module, replay the device's ``add`` event, unbind
+      the device and have the kernel probe it again:
+
+      .. code-block:: console
+         :class: cmd-host
+
+         $ sudo modprobe --verbose vfio-pci
+         $ sudo udevadm control --reload-rules
+         $ sudo udevadm trigger --verbose --action=add \
+             /sys/bus/pci/devices/0000:41:00.0
+         $ echo 0000:41:00.0 |
+             sudo tee /sys/bus/pci/devices/0000:41:00.0/driver/unbind
+         $ echo 0000:41:00.0 | sudo tee /sys/bus/pci/drivers_probe
+
+Check the binding:
 
 .. code-block:: console
    :caption: host
    :class: cmd-host
 
-   $ sudo apt install driverctl
-   $ sudo driverctl set-override 0000:41:00.0 vfio-pci
+   $ basename "$(readlink /sys/bus/pci/devices/0000:41:00.0/driver)"
+   vfio-pci
 
-On Fedora, the install command is ``sudo dnf install driverctl``. A udev
-rule then gives the VFIO nodes to the ``kvm`` group:
+A udev rule then gives the VFIO nodes to the ``kvm`` group:
 
 .. code-block:: text
    :caption: /etc/udev/rules.d/10-vfio-kvm.rules
@@ -364,7 +458,9 @@ Before the runs on bare metal, root gives the device back to its driver:
    :caption: host
    :class: cmd-host
 
-   $ sudo driverctl unset-override 0000:41:00.0
+   $ sudo driverctl --verbose unset-override 0000:41:00.0
+
+Without driverctl, remove the rule of the device and reboot.
 
 Requirements of each part
 =========================
