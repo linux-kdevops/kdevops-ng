@@ -9,8 +9,10 @@
 . "$(dirname "$0")/../common/task"
 : "${directory:?}"
 directory=$(realpath "$directory")
-checkout=$directory
-. "$(dirname "$0")/../common/origin"
+# Dagu's release tags are v*, most not annotated, among those of its
+# Helm chart.
+version=$(git -C "$directory" describe --tags --match 'v*' --always --dirty \
+	--abbrev=12)
 
 transcript
 go build -C "$directory" -ldflags "-X main.version=$version" -o build/dagu ./cmd
