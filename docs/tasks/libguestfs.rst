@@ -25,7 +25,8 @@ boot, and one installs packages in it:
        --distribution debian-13 --profile block-layer+nvm-express-driver
    $ tasks/libguestfs/install --directory ~/.local/state/qemu-system/guest \
        --distribution debian-13 --profile blktests
-   $ tasks/libguestfs/blktests --directory ~/.local/state/qemu-system/guest
+   $ tasks/libguestfs/blktests --directory ~/.local/state/qemu-system/guest \
+       --copy-in ~/blktests
 
 :src:`download_image <tasks/libguestfs/download_image>` takes the image and
 its checksums with :cmd:`curl`, checks the one against the other, and
@@ -68,8 +69,9 @@ disk again starts the guest over. Stop the guest first.
 
 A disk is made in layers, each of these tasks changing ``work.qcow2`` in
 place. A layer is done when its file is in ``layers/`` of the directory,
-``overlay``, ``resize``, ``customize``, ``install``, ``disk`` or
-``blktests``. A task removes its own file and those of the
+``overlay``, ``resize``, ``customize``, ``install``, ``disk``, and a
+suite's own after them, in the order ``blktests``, ``fio``, ``pynfs``,
+``fstests``. A task removes its own file and those of the
 layers after it when it starts and writes its own when it ends, so a
 task that was killed leaves its layer not done, and ``overlay``, the
 first, removes them all. Make the disk again from ``overlay`` where a
@@ -99,10 +101,9 @@ layer is not done.
   read-only: its root could otherwise read your keys, add one your
   :cmd:`ssh` trusts, or a unit your service manager starts. Over
   ``~/.ssh`` lies the one key that opens the guest. Over
-  ``~/.local/lib`` lies the disk's ``/root/.local/lib``, where the tasks
-  below build the suites for the guest's own libraries, at the path your
-  host's builds have in your home. The guest's root reads and writes the
-  rest of your home, as you do.
+  ``~/.local/lib`` lies the disk's ``/root/.local/lib``, which holds the
+  disk's builds of the suites (`Test suites`_). The guest's root reads
+  and writes the rest of your home, as you do.
 
 :src:`remove <tasks/libguestfs/remove>` deletes a disk with its
 directory with its ``layers/``, as one no machine is an overlay of any
@@ -136,36 +137,84 @@ added, since an image's root holds no second kernel. On Fedora it sets
 SELinux to permissive too: root's home is yours, on a share without
 labels, and sshd refuses the key there.
 
-:src:`blktests <tasks/libguestfs/blktests>` installs `blktests`_ from a
-tree of yours, so the guest runs the tests you have checked out. The
-``blktests`` profile of ``install`` comes first, once: it holds the
-suite's build dependencies and the commands its test groups call. The
-task then copies the tree into the disk, builds it there with the
-guest's own compiler, installs it as root's ``~/.local/lib/blktests``,
-and deletes the copy.
-It writes the commit there, and the address of it on the first remote
-of the tree that has the commit and an ``https`` address, for a record
-to name. Run it alone to take a newer blktests: the packages are in the
-disk already. It also makes the user ``blktests``, with
-systemd-sysusers, from
-:src:`blktests.conf <tasks/libguestfs/files/sysusers/blktests.conf>`:
-a few tests run a command as a user without privileges, and are not run
-where the config names none. And it installs the units of
-:src:`tasks/libguestfs/files/blktests/units`, which make the devices a
-few tests ask for (:doc:`/tasks/blktests`).
+Test suites
+===========
 
-:src:`fio <tasks/libguestfs/fio>` installs fio from a tree of yours as
-``blktests`` does blktests, after the ``fio`` profile of ``install``
-has put fio's build dependencies in the disk, as root's
-``~/.local/lib/fio``, with the configure options of your host's own
-build (:doc:`/tasks/fio`). :src:`fstests <tasks/libguestfs/fstests>`
-and :src:`pynfs <tasks/libguestfs/pynfs>` do the same for their suites
-(:doc:`/tasks/fstests`, :doc:`/tasks/pynfs`).
+A suite's task builds your tree of the suite in the disk, with the
+guest's own compiler and libraries, and installs it as root's
+``~/.local/lib/NAME``. The guest mounts that directory over
+``~/.local/lib`` of your home, so a task names a suite by one path on
+both sides, and each side runs the build made for it: the host its own
+build, where the suite has one, and the guest the disk's.
 
-A suite built in the disk lies under ``/root/.local/lib``, which the
-guest mounts over ``~/.local/lib`` of your home, as ``customize`` above
-says: a task names the suite by its path in your home, and the guest
-runs its own build there, whatever your host's distribution.
+Every suite takes the same two steps. The ``install`` profile named
+for the suite comes first, once, with the suite's build dependencies
+and the commands its tests call. The suite's task comes after it,
+with the disk's directory and your tree:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ tasks/libguestfs/install --directory ~/.local/state/qemu-system/guest \
+       --distribution debian-14 --profile fio
+   $ tasks/libguestfs/fio --directory ~/.local/state/qemu-system/guest \
+       --copy-in ~/fio
+
+The task copies the tree into the disk, removes what a build on the
+host left in it, builds it, replaces the earlier install, and deletes
+the copy. Beside the install it writes ``version``, the commit, and
+``url``, the commit's address on the first remote of the tree that has
+the commit and an ``https`` address, for a record to name. Run the task
+alone to take a newer tree: the packages are in the disk already. The
+guest must be stopped.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 14 18 24 44
+
+   * - Suite
+     - Profiles
+     - Install
+     - Also in the disk
+   * - :src:`blktests <tasks/libguestfs/blktests>`
+     - ``blktests``
+     - ``~/.local/lib/blktests``
+     - The user ``blktests``, from
+       :src:`blktests.conf <tasks/libguestfs/files/sysusers/blktests.conf>`,
+       for the tests that run a command without privileges, and the
+       units of :src:`tasks/libguestfs/files/blktests/units`, which
+       make the devices a few tests ask for (:doc:`/tasks/blktests`).
+   * - :src:`fio <tasks/libguestfs/fio>`
+     - ``fio``
+     - ``~/.local/lib/fio``
+     - Nothing: the build takes the configure options of the host's
+       own, :src:`tasks/fio/files/configure` (:doc:`/tasks/fio`).
+   * - :src:`fstests <tasks/libguestfs/fstests>`
+     - ``fstests``, ``nfs``
+     - ``~/.local/lib/xfstests``
+     - The NFS server's exports, the test and scratch directories, and
+       the users the tests run as, ``fsgqa`` among them
+       (:doc:`/tasks/fstests`).
+   * - :src:`pynfs <tasks/libguestfs/pynfs>`
+     - ``pynfs``
+     - ``~/.local/lib/pynfs``
+     - The export pynfs tests the guest's own NFS server on
+       (:doc:`/tasks/pynfs`).
+
+.. note::
+
+   fstests installs as ``xfstests``, the name its own install gives
+   it. pynfs runs from the tree it builds in, so its install is that
+   tree, built with ``setup.py``. The ``block-layer`` profile installs
+   the distribution's fio as well, which blktests calls by name; the
+   fio tasks run the build of ``~/.local/lib/fio`` alone.
+
+Of the four, only fio also has a build on your host, by
+:src:`tasks/fio/build` and :src:`tasks/fio/install`: blktests, fstests
+and pynfs need root, and run in guests alone
+(:doc:`/getting-started/bare-metal`). A new suite follows the same
+pattern, as :src:`designs/suites.md` sets out.
 
 .. _requirements-libguestfs:
 
