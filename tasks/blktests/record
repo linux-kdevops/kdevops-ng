@@ -28,7 +28,7 @@ if [ -z "$current" ] || [ -z "$(find "$results" -maxdepth 1 -name '*.stdout' -pr
 	echo filed=no
 	exit 0
 fi
-pid=$(machinectl --user show "$machine" --property=Leader --value)
+pid=$(systemctl --user show --property=MainPID --value "qemu-system@$machine.service")
 qemu=$(readlink "/proc/$pid/exe")
 "${unit[@]}" krecord blktests --results "$results" "${config[@]}" \
 	--qemu "$qemu" --console "$console" --shape "$shape" "${producer[@]}"

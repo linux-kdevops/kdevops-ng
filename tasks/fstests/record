@@ -33,7 +33,7 @@ if [ "$(cat "$results/machine/kernel" 2>/dev/null)" != "$built" ] ||
 	echo filed=no
 	exit 0
 fi
-pid=$(machinectl --user show "$machine" --property=Leader --value)
+pid=$(systemctl --user show --property=MainPID --value "qemu-system@$machine.service")
 qemu=$(readlink "/proc/$pid/exe")
 "${unit[@]}" krecord fstests --results "$results" "${config[@]}" \
 	--qemu "$qemu" --shape "$shape" "${producer[@]}"

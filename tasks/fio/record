@@ -27,7 +27,7 @@ exit_status=$(<"$sample/exit")
 virtual=()
 if [ "$machine" != .host ]; then
 	: "${shape:?}"
-	pid=$(machinectl --user show "$machine" --property=Leader --value)
+	pid=$(systemctl --user show --property=MainPID --value "qemu-system@$machine.service")
 	virtual=(--qemu "$(readlink "/proc/$pid/exe")" --shape "$shape")
 elif [ -n "$shape" ]; then
 	echo "$0: a run on this host has no shape: give --shape ''" >&2
