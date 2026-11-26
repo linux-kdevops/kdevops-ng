@@ -11,10 +11,11 @@ A :term:`task <Task>` calls every other :term:`tool <Tool>` by its name, and the
 Distributions
 =============
 
-Four are supported: `Debian`_ testing, `Fedora`_ Rawhide, the development
-release of `Ubuntu`_, and `Nix`_ with `nixpkgs`_' unstable branch. Nix is the
-preferred one, for reproducibility: it pins every tool, so two hosts run the
-same build of each, and a :doc:`record </records>` names that build.
+kdevops-ng supports four host distributions: `Debian`_ testing, `Fedora`_
+Rawhide, the `Ubuntu`_ development release, and `Nix`_ on the `nixpkgs`_
+unstable branch. Nix is recommended because it pins the version of every
+tool. Two hosts then use identical builds of each tool, and every
+:doc:`record </records>` identifies those builds.
 
 Nix
 ---

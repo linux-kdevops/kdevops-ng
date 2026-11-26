@@ -28,15 +28,18 @@ its last lines. The full output of a step is a file under
 Install Dagu
 ============
 
-kdevops-ng runs Dagu with the changes its upstream has not merged yet:
-the running step and its output in ``dagu start``, the tree of a run's
-steps as it ends, and ``dagu status --browse``, which walks a run's
-steps and their logs. They are the branch ``kdevops-ng/main`` of a
-`fork`_ of Dagu. On Nix the flake builds the commit of that branch
-that :src:`nix/dagu/package.nix` pins, and the shell of :cmd:`nix`
-``develop`` has it. No other :term:`distribution <Distribution>` ships
-Dagu. There three tasks build the branch in its :term:`tree <Tree>`,
-install it for you alone, without root, and remove it again:
+kdevops-ng runs its own branch of Dagu, ``kdevops-ng/main`` of a `fork`_.
+The branch carries changes that upstream Dagu has not merged yet:
+
+- ``dagu start`` shows the running step and its output.
+- A run prints the tree of its steps when it ends.
+- ``dagu status --browse`` walks through the steps of a run and their logs.
+
+On Nix, the flake builds the commit of that branch that
+:src:`nix/dagu/package.nix` pins, and the shell of :cmd:`nix` ``develop``
+includes it. No other :term:`distribution <Distribution>` packages Dagu. On
+those distributions, three tasks build the branch in its :term:`tree <Tree>`,
+install it for your user without root, and remove it again:
 
 .. code-block:: console
    :caption: host
@@ -279,11 +282,14 @@ filed, and the workflow runs the group again from the next test, up to
 ``retries`` times, 2 unless you say otherwise. A group that still has
 not run to its end fails the run.
 
-One run of a test on each kernel is one sample of each. Once both
-groups ended, ``series-machine`` asks the records which tests the
-series turned (:doc:`/tasks/blktests`), and runs them all again on both
-kernels, ``confirm`` times, 10 unless you say otherwise. Each pass
-files and commits its records, and ``confirm=0`` runs none.
+Each test runs once on the base kernel and once on the series kernel,
+which gives one sample per kernel. When both groups have finished,
+``series-machine`` asks the records which tests changed verdict between
+the base and the series (:doc:`/tasks/blktests`). A test changes verdict
+when it fails on the base and passes on the series, or the reverse.
+``series-machine`` runs those tests again on both kernels, ``confirm``
+times, which defaults to 10. After each pass it writes the records and
+commits them. With ``confirm=0``, no test runs again.
 
 Then it removes the two machines, with their disks and what the guests
 left in their shares, which the records hold by then. A run that

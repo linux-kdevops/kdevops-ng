@@ -310,10 +310,11 @@ them.
 Comparable samples
 ------------------
 
-Two runs of one kernel never measure the same number, so a difference
-means something only next to the variation among the runs of each side.
-Four things keep that variation small, or keep it from passing for a
-change:
+Two runs of the same kernel never give exactly the same metrics. A
+difference between the base and the series therefore means something only
+when it is larger than the variation between runs of one kernel.
+kdevops-ng takes four measures to keep that variation small, or to keep it
+from being mistaken for a change:
 
 - The runs take turns. A host warms up, another program wakes, a cache
   fills: where all the base's runs come first, whatever changed in those
