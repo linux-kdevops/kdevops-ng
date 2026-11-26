@@ -5,9 +5,10 @@ b4
 ==
 
 Two :term:`tasks <Task>` take a series from a mailing list by its
-Message-ID with `b4`_: one applies it in a worktree you add for it, on
-the base its cover letter names, and one keeps the thread there. With
-``ID`` the Message-ID the series was posted as and ``BASE`` the commit
+Message-ID with `b4`_. One task applies the series in a worktree that you
+add for it, on the base that its cover letter names. The other task keeps
+the thread in the same worktree. In the commands below, ``ID`` is the
+Message-ID the series was posted as, and ``BASE`` is the commit that
 ``mbox`` prints:
 
 .. code-block:: console
@@ -24,45 +25,48 @@ the base its cover letter names, and one keeps the thread there. With
 
 :src:`shazam <tasks/b4/shazam>` runs ``b4 shazam --add-link
 --make-fetch-head``. b4 applies the series in a worktree of its own, at
-the commit the cover letter names as ``base-commit``, and leaves the
-result as ``FETCH_HEAD``, which the task checks out in your worktree as a
-branch named for the Message-ID without its domain, as
-``b4/20260101-topic-v1-0-0123456789ab``, and resets on a rerun. It
-prints ``commit=``, the hash of the branch's tip. Each commit's committer
-date is its author date, the patch's, so a rerun on the same base makes
-the same commits and not new ones. The worktree may be at any commit
-before. It applies the revision posted as ``ID``, which it reads from
-the thread ``mbox`` kept, where b4 alone would take a later revision of
-the series. Each commit ends with a ``Link:`` to its message, and b4
-reads your own configuration, the keys it checks attestation against
-included. A series that names no base, or a base your tree lacks, is
-applied on what the worktree has checked out, so fetch the tree its
-maintainers apply to first. A series that does not apply changes
-nothing in the worktree.
+the commit that the cover letter names as ``base-commit``, and leaves the
+applied series as ``FETCH_HEAD``. The task checks ``FETCH_HEAD`` out in
+your worktree as a branch named for the Message-ID without its domain,
+such as ``b4/20260101-topic-v1-0-0123456789ab``. A rerun resets the
+branch. The task prints ``commit=``, the hash of the branch's tip.
+
+The committer date of each commit is its author date, which comes from the
+patch, so a rerun on the same base makes the same commits and not new
+ones. The worktree may be at any commit before the task runs. The task
+applies the revision posted as ``ID``, which it reads from the thread that
+``mbox`` kept. b4 alone would take a later revision of the series. Each
+commit ends with a ``Link:`` to its message. b4 reads your own
+configuration, including the keys that it checks attestation against. A
+series that names no base, or names a base that your tree lacks, is
+applied on the commit that the worktree has checked out. For such a
+series, first fetch the tree that its maintainers apply patches to. A
+series that does not apply changes nothing in the worktree.
 
 :src:`mbox <tasks/b4/mbox>` runs ``b4 mbox`` and keeps the thread as
 ``build/logs/b4-mbox/thread.mbx`` of the worktree. The series task hands
 that file to :cmd:`krecord` ``series``, which names the series by its
-Message-ID and takes the cover letter from it. A thread left from
-another series is not used: :cmd:`krecord` ``series`` takes it only when
-its patches are the commits of the range.
+Message-ID and takes the cover letter from the thread. :cmd:`krecord`
+``series`` does not use a thread left from another series. It takes the
+thread only when the thread's patches are the commits of the range.
 
-Both leave a record (:doc:`/records`) under the series' Message-ID, not
-under a commit of the worktree: ``b4/shazam.json`` for the series applied
-and ``b4/mbox.json`` for the thread fetched, each holding b4's
-output. From the thread ``mbox`` saved, :cmd:`krecord` also writes
-``series.json`` beside them: the subject, author and date of the series'
-first message, how many patches it has, and its cover letter. The thread
-itself is not kept there. A series that does not apply has these
-alone. ``--project`` names the project of the worktree, ``linux`` or
-``qemu``, which the records lie under.
+Both tasks write a record (:doc:`/records`) under the series' Message-ID,
+not under a commit of the worktree. ``shazam`` writes ``b4/shazam.json``
+for the series it applied, and ``mbox`` writes ``b4/mbox.json`` for the
+thread it fetched. Each record holds b4's output. From the thread that
+``mbox`` saved, :cmd:`krecord` also writes ``series.json`` beside the
+records. The file holds the subject, author and date of the series' first
+message, the number of patches in the series, and its cover letter. The
+thread itself is not kept there. A series that does not apply has only
+these files. ``--project`` names the project of the worktree, ``linux`` or
+``qemu``, under which the records are stored.
 
 Series of a b4 prep branch
 ==========================
 
 A series you prepare with ``b4 prep`` is a branch of your tree, and b4
-knows its commits. :src:`prep <tasks/b4/prep>` prints them for the
-branch the tree has checked out, with ``b4 prep --show-info``:
+knows its commits. :src:`prep <tasks/b4/prep>` prints those commits for
+the branch that the tree has checked out, with ``b4 prep --show-info``:
 
 .. code-block:: console
    :caption: host
@@ -75,22 +79,23 @@ branch the tree has checked out, with ``b4 prep --show-info``:
    end_commit=TIP
    change_id=20260101-topic-0123456789ab
 
-b4 refuses a tree with changes not committed, and the task fails with
-it: commit or stash them first.
+b4 refuses a tree with uncommitted changes, and the task then fails. Commit
+or stash the changes first.
 
-``start_commit`` is the commit b4 keeps the cover letter in, on the
-base and before the first patch, so ``COVER..TIP`` is the patches and
-``BASE..`` what :cmd:`krecord` ``series`` reads the letter from. The
-task starts no unit and leaves no record. The ``prep`` workflow builds,
-checks and tests such a series (:doc:`/engines/dagu`).
+``start_commit`` is the commit that b4 keeps the cover letter in. It sits
+on the base, before the first patch. ``COVER..TIP`` is therefore the
+range of the patches, and ``BASE..`` is the range that :cmd:`krecord`
+``series`` reads the cover letter from. The task starts no unit and writes
+no record. The ``prep`` workflow builds, checks and tests such a series
+(:doc:`/engines/dagu`).
 
 Keyring
 =======
 
-b4 checks each patch's signature with `patatt`_, against the keyrings
-your Git configuration lists. The red marks of a run with no keyring
-mean no key was found, and the series applies all the same. `pgpkeys`_ is the
-kernel.org developers' keyring:
+b4 checks each patch's signature with `patatt`_, against the keyrings that
+your Git configuration lists. In a run with no keyring, the red marks mean
+that no key was found. The series applies all the same. `pgpkeys`_ is the
+keyring of the kernel.org developers:
 
 .. code-block:: console
    :caption: host
@@ -102,11 +107,11 @@ kernel.org developers' keyring:
    $ git config --global --add patatt.keyringsrc ~/.cache/b4/pgpkeys/.keyring
 
 :src:`verify <tasks/pgpkeys/verify>` checks that the clone's commit is
-signed by the key of its maintainer, Konstantin Ryabitsev. The task
-names the key, and :cmd:`gpg` trusts nothing but it, in a home of its
-own that goes with the task. Run it after each pull. The keyring holds
-OpenPGP keys: a patch signed with a patatt ed25519 key shows no key
-until a keyring of yours holds it.
+signed by the key of the keyring's maintainer, Konstantin Ryabitsev. The
+task names the key itself. :cmd:`gpg` trusts only that key, in a home
+directory of its own that the task removes when it ends. Run the task
+after each pull. The keyring holds OpenPGP keys. A patch signed with a
+patatt ed25519 key shows no key until a keyring of yours holds that key.
 
 .. _requirements-b4:
 
