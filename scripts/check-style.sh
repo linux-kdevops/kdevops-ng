@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
 # Style and commit-message checks, run from the top of the checkout
-# (designs/writing.md, "The checks"). LICENSES/ stays byte for byte and the
+# (designs/writing.md, "Checks"). LICENSES/ stays byte for byte and the
 # images are binary, so both are exempt. vendor/ follows the vendored
 # project's own checklist (docs/contributing/vendor.rst).
 set -o errexit -o nounset -o pipefail
