@@ -132,6 +132,10 @@ input that the file does not declare:
    * - :src:`blktests-machine <engines/dagu/dags/blktests-machine.yaml>`
      - Makes one machine of the blktests family or the fio family for a
        tree.
+   * - :src:`knix-machine <engines/dagu/dags/knix-machine.yaml>`
+     - Builds a NixOS system into the Nix store and makes one machine of
+       the fio-knix family for a tree. Only a host with Nix runs it
+       (:doc:`/tasks/knix`).
    * - :src:`blktests <engines/dagu/dags/blktests.yaml>`
      - Starts a machine. When an earlier run was cut short, writes the
        records of what that run left and resumes it. Then runs groups or

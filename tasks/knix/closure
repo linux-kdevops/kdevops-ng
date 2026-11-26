@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/knix/closure --closure NAME --fio TREE
+##
+## Build the system NAME of this checkout's flake into the Nix store,
+## with fio built from your tree TREE, or as knix ships it where TREE is
+## empty, and keep it from the store's garbage collection as
+## ~/.local/state/knix/NAME/closure. Only a host with Nix runs it:
+##
+##   tasks/knix/closure --closure fio --fio ~/fio
+. "$(dirname "$0")/../common/task"
+: "${closure:?} ${fio?}"
+checkout=$(realpath "$(dirname "$0")/../..")
+state=${XDG_STATE_HOME:-$HOME/.local/state}/knix/$closure
+# git+file takes a tree's uncommitted changes to its tracked files too.
+override=()
+[ -z "$fio" ] || override=(--override-input fio-src "git+file://$(realpath "$fio")")
+
+transcript
+mkdir --parents --verbose "$state"
+nix build "$checkout#nixosConfigurations.$closure.config.system.build.toplevel" \
+	"${override[@]}" --out-link "$state/closure"

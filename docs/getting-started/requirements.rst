@@ -471,6 +471,7 @@ Each part of kdevops-ng lists the tools it needs on its own page:
 - :ref:`The git task <requirements-git>`: Git.
 - :ref:`The libguestfs tasks <requirements-libguestfs>`: `curl`_, GnuPG
   and two packages that hold distributions' GPG keys.
+- :ref:`The knix tasks <requirements-knix>`: Nix.
 - :ref:`The dracut task <requirements-dracut>`: `dracut`_.
 - :ref:`The fio tasks <requirements-fio>`: :cmd:`jq`, and for a real
   device :ref:`root's one-time setup of it <requirements-fio-device>`.

@@ -1,0 +1,119 @@
+.. SPDX-License-Identifier: copyleft-next-0.3.1
+
+====
+knix
+====
+
+The :term:`tasks <Task>` of :src:`tasks/knix` make a machine whose
+userspace is a `NixOS`_ system that `Nix`_ builds into its store from the
+flake of the :term:`checkout <Checkout>`, on `knix`_. The machine has no
+disk. Only a :term:`host <Host>` with Nix runs these tasks
+(:doc:`/getting-started/requirements`). The tasks of :doc:`libguestfs`
+make a machine on a :term:`distribution <Distribution>`'s image.
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ tasks/knix/closure --closure fio --fio ~/fio
+   $ tasks/qemu-system/family --family fio
+   $ tasks/knix/family --family fio-knix
+   $ tasks/knix/machine --machine fio-knix-mam-series --directory ~/linux \
+       --closure fio --ssh-inject ~/.ssh/guests.pub
+
+NixOS system
+============
+
+:src:`closure <tasks/knix/closure>` runs :cmd:`nix` ``build`` on the
+system that ``--closure`` names in :src:`flake.nix`. The system is a
+closure: one directory of the store, with every package it needs beside
+it in the store. The task links the system from
+``~/.local/state/knix/NAME/closure``, and that link keeps the store's
+garbage collection from removing it.
+
+The system holds ``init`` and ``initrd`` and nothing of a machine: no
+kernel, no disk and no key. One build therefore serves every
+:term:`tree <Tree>` and every machine.
+
+Boot
+====
+
+:src:`machine <tasks/knix/machine>` writes the machine's file from
+:src:`tasks/knix/files/template.qemu`, and links the system from
+``~/.local/state/knix/NAME/machines/MACHINE``, so each machine keeps the
+system it was made for. The machine boots in these steps:
+
+#. `QEMU`_ loads the kernel of your tree, ``build/arch/x86_64/boot/bzImage``,
+   and the system's ``initrd``. The kernel has virtiofs, virtio-pci and
+   tmpfs built in, which the ``guest`` :term:`profile <Profile>` gives it
+   (:doc:`kernel`).
+#. The kernel's command line names the root and the first program:
+   ``root=tmpfs`` and ``init=PATH/init``, with the system's path.
+#. The initrd makes the root an empty tmpfs. It mounts the host's
+   ``/nix/store`` over virtiofs, read-only, and the kernel's modules,
+   ``build/mod-install/lib/modules`` of the tree, on ``/lib/modules``.
+#. ``init`` fills the root with links into the store and starts systemd.
+#. systemd gives root the public key of ``--ssh-inject``, which the
+   command line holds as a credential. It mounts your home at its own
+   path, where the tasks' files are.
+
+Nothing a guest writes outlasts the machine's stop, except under your
+home.
+
+.. _knix-packages:
+
+Packages from your trees
+========================
+
+The system has the packages that knix ships. ``--fio`` names a fio tree
+of yours to build in place of knix's fio. Nix builds the tree as it
+stands, with the changes to its tracked files that are not committed.
+The tree's commit goes in the package's version:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ tasks/knix/closure --closure fio --fio ~/fio
+   $ readlink --canonicalize ~/.local/state/knix/fio/closure/sw/bin/fio
+   /nix/store/...-fio-3.41+git6288088/bin/fio
+
+With an empty ``--fio``, the system has knix's fio. A
+:term:`record <Record>` names the fio that ran by its path in the store
+(:doc:`fio`).
+
+Each package that a tree may replace has an input in :src:`flake.nix`,
+which is ``fio-src`` for fio.
+
+Machine family
+==============
+
+A machine is of the ``fio-knix`` family, and its name starts with
+``fio-knix-``. It also reads the lines of the ``fio`` family
+(:doc:`qemu-system`). :src:`family <tasks/knix/family>` writes the lines
+that every family shares, without the disk's line. The other tasks of a
+machine are the same: ``qemu``, ``drop-in``, ``passthrough``, ``start``
+and ``stop``. The fio tasks run in the machine as they run in any guest.
+
+The machine's shape is that of its family
+(:ref:`fio-series`):
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ tasks/qemu-system/shape --family fio-knix --drop-in /dev/null
+   shape=HEX
+
+.. _requirements-knix:
+
+Requirements
+============
+
+The tasks need Nix, with the :cmd:`nix` command and flakes enabled, and
+qemu-system-generator (:doc:`/getting-started/requirements`).
+
+.. _knix: https://github.com/linux-kdevops/knix
+.. _Nix: https://nixos.org
+.. _NixOS: https://nixos.org/manual/nixos/stable/
+.. _QEMU: https://www.qemu.org

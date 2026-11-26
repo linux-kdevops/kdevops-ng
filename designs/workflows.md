@@ -120,8 +120,8 @@ none (I3): `tasks/common/task` clears the variables an engine exports
 under the names of options.
 
 Dagu is run from a terminal, `dagu start`, and holds a run's state under
-`~/.local/state/dagu`. No distribution ships it, and the
-branch kdevops-ng runs is built by `tasks/dagu` (principle 2).
+`~/.local/state/dagu`. No distribution but Nix ships it, and elsewhere
+the branch kdevops-ng runs is built by `tasks/dagu` (principle 2).
 
 A run fits a free CI runner: 4 processors, 16G of memory, 6 hours a
 job, and artifacts as the only state between jobs. A series and its

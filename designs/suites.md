@@ -31,6 +31,8 @@ A suite's parts come from these places.
   is first on `PATH`, as `/usr/local/bin/fio`, ahead of the
   distribution's fio that the `blktests` profile installs. blktests'
   own tests then run that build too.
+- In a guest of the Nix store, the packages come from the system of
+  the flake (`designs/guests.md`, 1a).
 
 ## 2. Where a suite is built and lies
 

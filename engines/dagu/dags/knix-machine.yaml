@@ -1,0 +1,104 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+description: >-
+  Make a machine of the fio-knix family, stopped, to boot the kernel of
+  a Linux tree on a NixOS system of this checkout's flake, built into
+  the Nix store. Only a host with Nix runs it (docs/engines/dagu.rst).
+working_dir: ../../..
+type: chain
+params:
+  schema:
+    type: object
+    required: [machine, directory]
+    additionalProperties: false
+    properties:
+      machine:
+        type: string
+        pattern: "^fio-knix-[a-z0-9-]+$"
+        description: "The machine's name: fio-knix-..."
+      directory:
+        type: string
+        description: The Linux tree whose kernel the machine boots.
+      closure:
+        type: string
+        default: fio
+        description: The system of the flake that the machine boots.
+      fio:
+        type: string
+        default: ""
+        description: >-
+          A fio tree of yours to build in the system, or none for the
+          fio that knix ships.
+      ssh_inject:
+        type: string
+        default: ~/.ssh/guests.pub
+        description: The public key of the machine's root.
+      qemu:
+        type: string
+        default: ""
+        description: A QEMU tree whose build the machine runs, or none.
+      drop_in:
+        type: string
+        default: /dev/null
+        description: A file of settings of yours for the machine, /dev/null for none.
+      passthrough:
+        type: string
+        default: ""
+        description: >-
+          The PCI address of a device of the host the machine takes
+          through VFIO, or none.
+
+steps:
+  - id: knix_closure
+    run: tasks/knix/closure --closure "${closure}" --fio ""
+    preconditions:
+      - condition: "${fio}"
+        expected: "re:."
+        negate: true
+    continue_on:
+      skipped: true
+
+  - id: knix_closure_fio
+    run: tasks/knix/closure --closure "${closure}" --fio ${fio}
+    preconditions:
+      - condition: "${fio}"
+        expected: "re:."
+    continue_on:
+      skipped: true
+
+  - id: qemu_system_family
+    run: tasks/qemu-system/family --family fio
+
+  - id: knix_family
+    run: tasks/knix/family --family fio-knix
+
+  - id: knix_machine
+    run: >-
+      tasks/knix/machine --machine "${machine}" --directory ${directory}
+      --closure "${closure}" --ssh-inject ${ssh_inject}
+
+  - id: qemu_system_qemu
+    run: tasks/qemu-system/qemu --machine "${machine}" --directory ${qemu}
+    preconditions:
+      - condition: "${qemu}"
+        expected: "re:."
+    continue_on:
+      skipped: true
+
+  - id: qemu_system_drop_in
+    run: tasks/qemu-system/drop-in --machine "${machine}" --file ${drop_in}
+    preconditions:
+      - condition: "${drop_in}"
+        expected: "re:^(/dev/null)?$"
+        negate: true
+    continue_on:
+      skipped: true
+
+  - id: qemu_system_passthrough
+    run: >-
+      tasks/qemu-system/passthrough --machine "${machine}"
+      --address "${passthrough}"
+    preconditions:
+      - condition: "${passthrough}"
+        expected: "re:."
+    continue_on:
+      skipped: true

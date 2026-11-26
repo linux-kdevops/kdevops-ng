@@ -61,14 +61,18 @@ removes a line that the repository no longer has, so put a machine's own
 lines in with ``drop-in``. :src:`tasks/qemu-system/files/families` holds
 the lines:
 
-- ``10-machine.conf``, the lines that the machines of every family share
+- ``10-machine.conf``, the lines that the machines of every family
+  share. A machine of the Nix store has them without the disk's line
+  (:doc:`knix`).
 - for each family, a directory with the lines that only its machines
   have: the share of its suite
 
 :src:`machine <tasks/qemu-system/machine>` describes a machine of a
 family. Many machines can share the lines of one family, and the first
-word of a machine's name is its family. The task writes the machine's
-file from ``template.qemu`` in the same directory. The file holds:
+word of a machine's name is its family. A machine named ``fio-knix-...``
+is of the ``fio-knix`` family, and reads the lines of ``fio`` as well.
+The task writes the machine's file from ``template.qemu`` in the same
+directory. The file holds:
 
 - a vsock number made from the machine's name
 - the tree whose kernel the machine boots

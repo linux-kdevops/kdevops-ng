@@ -3,20 +3,63 @@
 # Guests
 
 A guest boots the kernel a tree built on a distribution's own
-userspace. This page holds why its parts are as they are, so a change
-starts from the reasons. The tasks are in `tasks/libguestfs`,
-`tasks/dracut` and `tasks/kernel`, and `docs/tasks/` says how to run
-them.
+userspace, or on a system of the Nix store (1a). This page holds why
+its parts are as they are, so a change starts from the reasons. The
+tasks are in `tasks/libguestfs`, `tasks/knix`, `tasks/dracut` and
+`tasks/kernel`, and `docs/tasks/` says how to run them.
 
 ## 1. A directory for each method
 
-`tasks/libguestfs` makes a guest from a distribution's cloud image:
-it downloads the image, makes the guest's disk as an overlay of it,
-and sets the disk up with `virt-customize`. The directory is named for
-the method, so another way to make a guest gets a directory beside it
-and the two share no task. A machine that is no local QEMU guest, as a
-cloud instance, has no task yet. What makes it exist is a directory
-beside `tasks/qemu-system`, written when one is needed.
+`tasks/libguestfs` makes a guest from a distribution's cloud image: it
+downloads the image, makes the guest's disk as an overlay of it, and
+sets the disk up with `virt-customize`. The directory is named for the
+method, so another way to make a guest gets a directory beside it and
+the two share no task of their own. Both use `tasks/qemu-system`. A
+machine that is no local QEMU guest, as a cloud instance, has no task
+yet. What makes it exist is a directory beside `tasks/qemu-system`,
+written when one is needed.
+
+## 1a. Nix store guest
+
+`tasks/knix` is the second method. Its guest has no disk: the userspace
+is a NixOS system of the checkout's flake, on knix's imageless backend,
+which Nix builds into the store. Adding a build to the store is what
+Nix alone can do, so `tasks/knix/closure` is a task of its own and
+`knix-machine` a workflow that only a host with Nix runs (principle 2).
+
+- The system holds no kernel, no key and no path of a host. QEMU loads
+  the tree's kernel, the kernel's command line gives root's key as a
+  systemd credential, and `systemd.mount-extra=` mounts the home. One
+  build then serves every tree, machine and developer.
+- The machine's file names the system by its path in the store, not by
+  the link in `~/.local/state/knix`, which a later build moves.
+  `tasks/knix/machine` makes the machine a link of its own beside it,
+  so the store's garbage collection keeps the system of each machine.
+- The host shares its store read-only. Root in the guest is the
+  developer on the host, who owns the store of a single-user install.
+- A package comes from a tree of the developer's through an input of
+  the flake, which `--override-input` names. Nix builds it the way
+  nixpkgs builds the package, so `tasks/fio/files/configure` does not
+  apply. The input's default is `nix/guest/none`, a directory with a
+  file `none`: a path input inside the checkout has the checkout's
+  revision, so a revision cannot tell a tree from no tree. Another
+  package takes another input, another line of the system's overlays
+  and another option of `tasks/knix/closure`.
+- The machine is of the `fio-knix` family and named `fio-knix-...`. The
+  name starts with `fio-`, so `fio-series`, the ssh file and the fio
+  tasks take it as any fio machine. It reads `fio-.qemu.d` too.
+- A drop-in cannot take a line away, and the lines every family shares
+  name the disk. `tasks/knix/family` writes those lines less the
+  disk's as the family's own `10-machine.conf`, which replaces the
+  file of that name in `fio-.qemu.d`. The lines stay in one file of
+  the checkout.
+- A NixOS manager searches systemd's own directory alone for a unit's
+  command. `tasks/common/unit` therefore gives a guest's unit
+  `ExecSearchPath=`, with the directories of both kinds of guest, which
+  is the unit's `PATH` as well.
+- dracut's initrd and the modules' mount on `/usr/lib/modules` are of
+  the disk's guest. This guest boots the system's own initrd, which
+  mounts the modules on `/lib/modules`.
 
 ## 2. The kernel comes from the build
 
@@ -232,10 +275,10 @@ its own, linked against its own libraries, at that one path:
   `tasks/fio/install`, for a suite that runs there: fio on bare metal.
   blktests, fstests and pynfs need root to run and stay in guests
   (principle 1), so no task builds them on a host.
-- A task names a suite by its path in the home, which is the host's
-  build on the host and the guest's in the guest, and no task tells
-  them apart. A record names the commit of the build that ran, from
-  that machine's copy of it.
+- A task names a suite of tests by its path in the home, which is the
+  host's build on the host and the guest's in the guest, and no task
+  tells them apart. A record names the build that ran, as that machine
+  wrote it when the run started (`designs/suites.md`, 3).
 - The tree is the developer's, given to the task, so the guest runs the
   commit they have checked out, and a test under review is tested
   before it is merged. The disk's build cleans first: a build of the
@@ -652,8 +695,9 @@ differs from blktests in these.
 - `tasks/fio/build` and `tasks/fio/install` build it on the host from
   the developer's tree into `~/.local/lib/fio`, with a link in
   `~/.local/bin`, and `tasks/libguestfs/fio` builds it in the disk, as
-  section 7 says. Both write the commit and its address beside it for
-  a record to name, and take the options of `tasks/fio/files/configure`,
+  section 7 says, with a link in `/usr/local/bin`. Both write the
+  commit and its address beside it, which `tasks/common/tools` reads
+  for a record, and take the options of `tasks/fio/files/configure`,
   so the two builds differ by their libraries alone: no build is tuned
   to the processor it is made on, which QEMU may model otherwise, and
   none takes an engine because its library happens to be there. On
@@ -712,7 +756,8 @@ differs from blktests in these.
   neither: `krecord` writes it as not virtual. The device's facts then
   say what the shape did.
 - On bare metal, root once gives the developer the namespace with a
-  udev rule (`docs/tasks/fio.rst`), and that open is enough for
+  udev rule (`docs/getting-started/requirements.rst`), and that open is
+  enough for
   `nvme id-ctrl` and `id-ns`. The kernel under test is root's to
   install, with `tasks/kernel/install`, and a reboot. A profile makes a
   guest's kernel, which lacks the host's drivers: `kernel-host`
@@ -741,7 +786,7 @@ differs from blktests in these.
   `tasks/qemu-system/files/drop-ins`, for the machines of any family.
 - The fio family's machines are blktests machines with their processors
   pinned, on the same disk: `blktests-disk` makes it with the profile
-  `blktests+fio`.
+  `blktests+fio`. A fio machine of the Nix store has no disk (1a).
 
 ## 10. Where a suite's files go
 

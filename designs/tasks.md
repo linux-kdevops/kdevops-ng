@@ -233,7 +233,8 @@ inputs and values, then the commands.
   run, only commands on files, as `tasks/smatch/uninstall`'s `rm`, starts
   no unit. Nor does one that leaves no record and runs nothing a tree
   holds, as `tasks/pgpkeys/verify`'s `git verify-commit`, the `go build`
-  of `tasks/dagu/build`, which compiles a tree and runs none of it,
+  of `tasks/dagu/build`, which compiles a tree and runs none of it, the
+  `nix build` of `tasks/knix/closure`, which Nix's daemon runs,
   `tasks/libguestfs/download_image`'s `curl` or the `virt-customize` of the
   tasks beside it, whose commands run in its appliance and not on the
   host: a unit would give it nothing to limit, keep or measure.
@@ -319,7 +320,10 @@ format: its `validate` accepts every file a task leaves.
   tree, and `tasks/common/unit` makes them the unit's `ExecStopPost=`.
   `krecord` takes the record's name and the variables to record from
   kresults' `commands.json`, where a command gets its line before a task
-  records it. No shell of a task builds the record.
+  records it. No shell of a task builds the record. The one part a
+  task's script writes is the tools of a machine under test, which
+  `tasks/common/tools` names on that machine as the run starts
+  (`designs/suites.md`, 3): `krecord` runs on another machine, later.
 - R2. systemd runs `krecord` as the tool exits, pass or fail, with the
   exit status. `krecord` reads the unit's `stderr` file, the tool's
   warnings and errors, and writes the record. A tool whose standard

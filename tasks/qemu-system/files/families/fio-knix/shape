@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# The files that make a machine of the family, from the top of the
+# checkout: tasks/qemu-system/shape hashes them, and a record keeps the
+# samples of two shapes apart.
+flake.lock
+flake.nix
+nix/guest/fio.nix
+tasks/knix/closure
+tasks/knix/family
+tasks/knix/files/template.qemu
+tasks/knix/machine
+tasks/qemu-system/files/families/10-machine.conf
+tasks/qemu-system/files/families/fio-knix/shape
+# flake.lock keeps no hash of a path input: these two change with knix.
+vendor/knix/.gitrepo
+vendor/knix/flake.lock
+tasks/qemu-system/files/families/fio/fio-.qemu.d/*

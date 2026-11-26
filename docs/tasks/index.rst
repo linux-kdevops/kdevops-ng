@@ -37,6 +37,7 @@ argument. For example, ``--directory`` is the name :cmd:`make` gives it.
    fstests
    git
    kernel
+   knix
    krecords
    libguestfs
    lorefetch

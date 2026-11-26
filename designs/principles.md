@@ -23,13 +23,17 @@ gives each clone a task works on. The host's distribution provides the
 tools, and the
 developer installs them from the list the documentation gives for it.
 [Nix] is one of the distributions and the preferred one, for
-reproducibility: it pins every tool, so two hosts given the same inputs
-run the same tools and a bug found on one reproduces on the other. The
-others ship what they ship that day.
+reproducibility: its flake pins each tool it provides, so two hosts
+given the same inputs run the same tools and a bug found on one
+reproduces on the other. The others ship what they ship that day. Nix
+also installs beside another distribution, whose kernel, systemd and
+files under `/usr/share` the host then keeps.
 
 What only one distribution can do, such as adding a build to the Nix
-store, is a task of its own, which a workflow runs only there. No host
-takes a tool from a container or from a language's package manager.
+store, is a task of its own, which a workflow runs only there:
+`tasks/knix/closure` has Nix build a guest's system, and what it fetches
+`flake.lock` pins. No host takes a tool from a container or from a
+language's package manager.
 
 A developer who wants a tool newer than the distribution's gives its
 tree to the tasks that build it and install it for that user alone,
@@ -41,7 +45,9 @@ installer, as cargo, pip or rustup, download a crate, a wheel, a module
 or a compiler. A tool whose sources need one the distribution lacks is
 not built. For now one tool is the exception: Dagu, the engine that
 runs the workflows, whose branch has what its own tree has not taken.
-Only Nix ships it, as a package of the flake. On another distribution
+Only Nix ships it, as a package of the flake, beside the tools another
+distribution's developer builds from a tree: krecord, lorefetch and fio.
+On another distribution
 `go build` downloads the modules its tree names, and its compiler still
 comes from the distribution. QEMU's build is the other:
 `tasks/qemu/subprojects` has Meson download the Git subprojects the

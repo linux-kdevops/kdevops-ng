@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# tasks/knix/machine writes a machine's file from this.
+
+[QEMU]
+device=vhost-vsock-pci-non-transitional,guest-cid=@cid@
+kernel=@directory@/build/arch/x86_64/boot/bzImage
+initrd=@system@/initrd
+# The key and the home's path are a machine's, so the system has neither.
+append=console=ttyS0 root=tmpfs init=@system@/init TERM=dumb systemd.hostname=%i systemd.set_credential_binary=ssh.authorized_keys.root:@key@ systemd.mount-extra=home:@home@:virtiofs
+
+[virtiofsd]
+shared-dir=/nix/store
+tag=store
+# Root in the guest is the developer on the host, who may own the store.
+readonly=
+cache=always
+sandbox=namespace
+uid-map=:0:%U:1:
+gid-map=:0:%G:1:
+
+[virtiofsd]
+shared-dir=@directory@/build/mod-install/lib/modules
+tag=modules
+cache=always
+sandbox=namespace
+uid-map=:0:%U:1:
+gid-map=:0:%G:1:
