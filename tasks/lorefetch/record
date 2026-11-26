@@ -11,11 +11,10 @@
 ## build/logs/lorefetch-record/ of DIR.
 . "$(dirname "$0")/../common/task"
 . "$(dirname "$0")/../common/lore"
-. "$(dirname "$0")/../common/prefix"
 settings=(--property=ReadOnlyPaths="$directory"
 	--property=StateDirectory=krecords)
 . "$(dirname "$0")/../common/unit"
 
 transcript
 "${unit[@]}" krecord lore --maildir "$maildir" --query "$query" \
-	--lorefetch "$prefix" "${producer[@]}"
+	--tools build/logs/lorefetch-fetch/tools "${producer[@]}"

@@ -2,15 +2,15 @@
 
 # Suites
 
-A suite is a test program kdevops-ng builds from a developer's tree and
-runs on the kernel under test: fio, blktests, fstests and pynfs today.
+A suite is a test program kdevops-ng runs on the kernel under test,
+built from a developer's tree: fio, blktests, fstests and pynfs today.
 This page is the pattern every suite follows, on a guest and on bare
 metal, and what a new one adds. The reasons are in `designs/guests.md`,
 sections 5 and 7 to 10, and in 9b for fio.
 
 ## 1. Where a suite's parts come from
 
-A suite's parts come from two places.
+A suite's parts come from these places.
 
 - The distribution's packages give what a suite builds with and what
   its tests call: compilers, headers, nvme-cli, xfsprogs, an NFS
@@ -19,19 +19,25 @@ A suite's parts come from two places.
   `tasks/libguestfs/files/profiles/{debian,fedora,ubuntu}/SUITE`. On a
   host, root installs them from the list on the suite's page
   (principles 1 and 2).
-- The suite under test is built from the developer's tree, so a run
-  tests the commit they have checked out and a record names it. A
-  suite under test is never the distribution's package. The two can
-  sit side by side: the `blktests` profile installs the distribution's
-  fio for blktests' own tests, while the fio a job measures is the
-  developer's build.
+- A suite that is a tree of tests, as blktests, fstests and pynfs are,
+  is built from the developer's tree, so a run tests the commit they
+  have checked out and a record names it. It is never the
+  distribution's package.
+- A suite that is one program, as fio is, is run by its name from
+  `PATH`, and no task names the directory of an install. A host takes
+  it from the distribution's package, from the Nix shell or from an
+  install of the developer's tree, and changes among them by `PATH`
+  alone. In a disk that `tasks/libguestfs/fio` built, the tree's build
+  is first on `PATH`, as `/usr/local/bin/fio`, ahead of the
+  distribution's fio that the `blktests` profile installs. blktests'
+  own tests then run that build too.
 
 ## 2. Where a suite is built and lies
 
-Every build lies at `~/.local/lib/PKG`, where UAPI.9 puts a user's
-files, PKG being the name the suite's own install gives it. The path is
-one on every machine, and the build at it is the one made for that
-machine.
+A build of a tree lies at `~/.local/lib/PKG`, where UAPI.9 puts a
+user's files, PKG being the name the suite's own install gives it. The
+path is one on every machine, and the build at it is the one made for
+that machine.
 
 - In a guest: `tasks/libguestfs/SUITE --directory DIR --copy-in TREE`
   builds in the disk with the guest's compiler and libraries, cleaning
@@ -65,7 +71,14 @@ once on the kernel the Linux tree in DIR built, as one transient unit of
   from its own directory sets `working_directory`.
 - `tasks/common/facts`, or a script of the suite's own as fio's
   `before`, is an `ExecStartPre=` that keeps the machine's facts, the
-  install's commit and the kernel's build. `tasks/common/done` is the
+  install's commit and the kernel's build.
+- The machine that runs a job names the job's tools, as the run
+  starts. `tasks/common/tools` writes `machine/tools` from the list in
+  the suite's `files/tools`: each tool as that machine's `PATH` has it,
+  with its build, which is the commit of an install, a path of the Nix
+  store or the distribution's package. A later task has another `PATH`
+  and may run on another machine. `record` therefore hands krecord
+  that file, and krecord looks no tool up. `tasks/common/done` is the
   `ExecStopPost=` that writes `.done` where the run ended having run.
 - A suite that measures a device keeps udev from reading it during a
   run, as fio's `before` does with `nowatch` (`designs/guests.md`, 9b).
@@ -92,7 +105,8 @@ once on the kernel the Linux tree in DIR built, as one transient unit of
 3. `tasks/SUITE/build`, `install` and `uninstall` only where the suite
    runs as a user on bare metal.
 4. `tasks/SUITE/start`, `record` and `is-active`, on
-   `tasks/common/unit`, `facts` and `done`.
+   `tasks/common/unit`, `facts` and `done`, and `files/tools` with the
+   tools whose build changes what the suite reports.
 5. A family under `tasks/qemu-system/files/families/SUITE` with its
    `shape` list, and the workflows `SUITE-disk`, `SUITE-machine` and
    `SUITE`.
@@ -102,6 +116,6 @@ once on the kernel the Linux tree in DIR built, as one transient unit of
 
 ## 6. Open
 
-- A suite run from the distribution's package, for one whose tree is
-  not under review, would need a task to find it outside
-  `~/.local/lib`. No suite does yet.
+- A suite of tests run from the distribution's package, for one whose
+  tree is not under review, would need a task to find it outside
+  `~/.local/lib`. Only fio is found by `PATH` yet.

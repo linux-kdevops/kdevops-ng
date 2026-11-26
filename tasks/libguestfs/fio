@@ -6,7 +6,7 @@
 ## guest whose state directory is DIR, with the guest's own compiler and
 ## libraries, once tasks/libguestfs/install has run its fio profile, and
 ## install it as root's ~/.local/lib/fio there, which the guest mounts
-## over your home's:
+## over your home's, with a link in /usr/local/bin:
 ##
 ##   tasks/libguestfs/fio --directory ~/.local/state/qemu-system/guest \
 ##       --copy-in ~/fio
@@ -32,6 +32,7 @@ virt-customize --format qcow2 --add "$directory/work.qcow2" \
 	--run-command "make --directory=$tree --jobs=$jobs" \
 	--run-command "rm --recursive --force $prefix" \
 	--run-command "make --directory=$tree install" \
+	--link "$prefix/bin/fio:/usr/local/bin/fio" \
 	--delete /work \
 	--write "$prefix/version:$version" \
 	--write "$prefix/url:$url"

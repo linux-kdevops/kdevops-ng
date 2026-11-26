@@ -56,7 +56,7 @@ rm --recursive --force --verbose "${results:?}/$group" "$results/$instance.stdou
 	--property=StandardError="append:$results/$instance.stderr" \
 	--setenv=BLKTESTS_TESTS="$group" --setenv=BLKTESTS_RESULTS="$results" \
 	--setenv=BLKTESTS_TRANSPORTS="$transports" \
-	--property=ExecStartPre="$common/facts $results $prefix" \
+	--property=ExecStartPre="$common/facts $results $prefix $files/tools" \
 	--property=ExecStartPre="-$prefix/check --config=$files/config --config=$files/fallback --output=$results/$group $group" \
 	--property=ExecStopPost="$common/done $results/$instance.done $name $user" \
 	"$prefix/check" --config="$files/config" --output="$results/$group" "$group"

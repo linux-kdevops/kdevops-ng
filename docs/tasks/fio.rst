@@ -7,17 +7,16 @@ fio
 `fio`_ runs a job against a device and reports what it measured. fio runs
 on the kernel under test, in one of two places: in a guest that boots that
 kernel (:doc:`/getting-started/guest`), or on a host booted into it, with a
-device of the host's own. Both places use the same fio, the same tasks and
-the same files. No part of fio needs root.
+device of the host's own. Both places use the same tasks and the same
+files.
 
-fio is installed in ``~/.local/lib/fio``, where `UAPI.9`_ puts a user's
-files. It is built from your tree on the machine where it runs. On your
-host, the two tasks below build fio and install it for you alone, with a
-link in ``~/.local/bin``. A guest's disk has its own build, which
-:src:`tasks/libguestfs/fio` makes with the guest's compiler and libraries.
-The guest mounts that build over ``~/.local/lib`` of your home
-(:doc:`libguestfs`). The path is therefore the same on the host and in the
-guest, and each machine runs the build made for it:
+The tasks run the fio that ``PATH`` has. On your host, that fio is the
+distribution's package, the build in the flake's shell, or a build of
+your tree. The two tasks below build fio from your tree and install it
+for you alone in ``~/.local/lib/fio``, with a link in ``~/.local/bin``. A
+guest's disk has its own build, which :src:`tasks/libguestfs/fio` makes
+with the guest's compiler and libraries and links to
+``/usr/local/bin/fio``, first on the guest's ``PATH`` (:doc:`libguestfs`):
 
 .. code-block:: console
    :caption: host
@@ -35,8 +34,11 @@ happens to be installed.
 :src:`tasks/fio/install` writes the commit to ``~/.local/lib/fio/version``.
 Beside it, the task writes ``url``: the address of the commit on the first
 remote of the tree that contains the commit and has an ``https`` address.
-The disk's task writes the same two files in the disk. A record names the
-commit of the fio build that ran the job. :src:`tasks/fio/uninstall`
+The disk's task writes the same two files in the disk. As a job starts,
+the machine that runs it writes the build of its fio and of its
+:cmd:`nvme` to ``machine/tools`` of the job's log directory. That build
+is the commit of an install, a path of the Nix store or the
+distribution's package, and the record names it. :src:`tasks/fio/uninstall`
 removes the host's build.
 
 Jobs
@@ -493,7 +495,7 @@ The host needs:
 
 - :cmd:`jq`, for the record;
 - :cmd:`make`, a compiler, and the headers of libaio and zlib, to build
-  fio;
+  fio from your tree;
 - :cmd:`nvme`, to read a device of the host's own.
 
 Debian and Ubuntu install :cmd:`nvme` in ``/usr/sbin``, which has to be on

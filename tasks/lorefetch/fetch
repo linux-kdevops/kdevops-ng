@@ -16,6 +16,11 @@ settings=(--property=ReadOnlyPaths="$directory"
 	--property=ReadWritePaths="$maildir")
 . "$(dirname "$0")/../common/unit"
 
+files=$(realpath "$(dirname "$0")")/files
+common=$(realpath "$(dirname "$0")/../common")
+
 transcript
 mkdir --parents --verbose "$maildir"/{cur,new,tmp}
-"${unit[@]}" lorefetch --query "$query" --maildir "$maildir"
+"${unit[@]}" \
+	--property=ExecStartPre="$common/tools $directory/$log/tools $files/tools" \
+	lorefetch --query "$query" --maildir "$maildir"

@@ -55,7 +55,7 @@ jq --raw-output --rawfile before "$sample/stat.before" \
 "${unit[@]}" krecord sample --command "fio $job.fio" \
 	--output "fio/$model/$job.json" --exit "$exit_status" \
 	--started "$started" --seconds "$seconds" \
-	--machine "$sample/machine" --install "$sample/install" "${virtual[@]}" \
+	--machine "$sample/machine" "${virtual[@]}" \
 	--device "$log/device.json" --resources "$sample/cgroup" \
 	--metrics "$log/metrics" --job "$files/jobs/$job.fio" \
 	--line "$sample/unit" \

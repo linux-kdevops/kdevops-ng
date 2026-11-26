@@ -26,6 +26,7 @@ unit_name=fstests-start-$instance.service
 working_directory=$HOME/.local/lib/xfstests
 . "$(dirname "$0")/../common/unit"
 common=$(realpath "$(dirname "$0")/../common")
+files=$(realpath "$(dirname "$0")")/files
 prefix=$working_directory
 results=$directory/$log
 # A group is check's -g, and a test its own word.
@@ -61,7 +62,7 @@ rm --recursive --force --verbose "${results:?}/$instance" "$results/$instance.st
 	--property=StandardError="append:$results/$instance.stderr" \
 	--setenv=HOST_OPTIONS="$results/local.config" \
 	--setenv=RESULT_BASE="$results/$instance" \
-	--property=ExecStartPre="$common/facts $results $prefix" \
+	--property=ExecStartPre="$common/facts $results $prefix $files/tools" \
 	--property=ExecStartPre="-exportfs -ra" \
 	--property=ExecStopPost="$common/done $results/$instance.done $name" \
 	"$prefix/check" -R xunit "${words[@]}"

@@ -50,8 +50,11 @@ Beside the binary, the task writes two files:
 - ``url``, the URL of that commit, which is empty when no remote of the
   tree with an https address has the commit
 
-lorefetch prints no version, so a :term:`record <Record>` names its build
-by these two files.
+The tasks run the lorefetch that ``PATH`` has, which is this install or
+the lorefetch of the flake's shell.
+:src:`fetch <tasks/lorefetch/fetch>` writes that lorefetch's build to
+``build/logs/lorefetch-fetch/tools`` as it starts, and a
+:term:`record <Record>` names it.
 
 Fetch the mail of a MAINTAINERS entry
 =====================================

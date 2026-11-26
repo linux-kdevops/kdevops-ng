@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# The tools whose build changes what a job reports, fio first.
+fio
+-nvme

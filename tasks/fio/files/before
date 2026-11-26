@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-# Usage: before LOG DEVICE RELEASE FIO JOB
+# Usage: before LOG DEVICE RELEASE JOB
 #
 # The ExecStartPre= of tasks/fio/start's unit, on the machine under test:
-# what a sample depends on, kept in LOG before the fio FIO runs the job
-# file JOB. The machine's processors and memory in machine/; what the
+# what a sample depends on, kept in LOG before the fio on PATH runs the
+# job file JOB. The machine's processors and memory in machine/; what the
 # device DEVICE is in device/, its block layer's view in sysfs and for
 # NVMe what Identify reports, and no serial number among them
 # (tasks/fio/record picks the fields); and its counters in stat.before.
@@ -16,10 +16,10 @@
 # else its physical block size.
 #
 # It fails where the kernel running is not of the release RELEASE, the
-# one a record would name, where FIO does not run here, or where JOB
-# writes atomically in blocks larger than the device takes so.
+# one a record would name, where no fio runs here, or where JOB writes
+# atomically in blocks larger than the device takes so.
 set -o errexit -o nounset -o pipefail
-log=$1 device=$2 release=$3 fio=$4 job=$5
+log=$1 device=$2 release=$3 job=$4
 # fio's stdout and stderr are the record's, so this writes to neither but
 # for the reason it stops.
 exec >"$log/before.log" 2>&1
@@ -29,15 +29,16 @@ fail() {
 }
 [ "$(uname --kernel-release)" = "$release" ] ||
 	fail "the kernel running is $(uname --kernel-release), not $release"
+fio=$(command -v fio) || fail "fio is not on PATH"
 # A build runs where its libraries are.
 "$fio" --version || fail "$fio does not run here"
 rm --recursive --force --verbose "$log/machine" "$log/device" "$log/cgroup" "$log/install" \
 	"$log/exit" "$log/unit" "$log/stat.before" "$log/stat.after" \
 	"$log/environment"
-mkdir --verbose "$log/machine" "$log/device" "$log/install"
+mkdir --verbose "$log/machine" "$log/device"
 cp --verbose /proc/cpuinfo /proc/meminfo /proc/sys/kernel/arch "$log/machine"
-# The commit of the fio that runs: a guest's own build, not the host's.
-cp --verbose "$(dirname "$(dirname "$fio")")"/{version,url} "$log/install"
+"$(dirname "$0")/../../common/tools" "$log/machine/tools" "$(dirname "$0")/tools" ||
+	fail "no build of a tool the job runs with, see before.log"
 name=$(basename "$(readlink --canonicalize "$device")")
 [ -b "/dev/$name" ] || fail "$device is no block device"
 echo "$name" >"$log/device/name"

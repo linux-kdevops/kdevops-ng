@@ -3,8 +3,7 @@
 ## Usage: tasks/fio/install --directory DIR
 ##
 ## Install the fio built in its tree in DIR for you alone, under
-## ~/.local/lib/fio with a link in ~/.local/bin, where a guest finds it
-## at the same path in your home:
+## ~/.local/lib/fio with a link in ~/.local/bin:
 ##
 ##   tasks/fio/install --directory ~/fio
 . "$(dirname "$0")/../common/task"

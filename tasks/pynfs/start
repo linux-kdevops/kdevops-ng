@@ -26,6 +26,7 @@ unit_name=pynfs-start-$instance.service
 working_directory=$HOME/.local/lib/pynfs/nfs$version
 . "$(dirname "$0")/../common/unit"
 common=$(realpath "$(dirname "$0")/../common")
+files=$(realpath "$(dirname "$0")")/files
 results=$directory/$log
 # nfs4.1 leaves the tests of delegations and of extended attributes out
 # of all.
@@ -48,7 +49,7 @@ rm --force --verbose "${results:?}/$instance".{stdout,stderr,json,done}
 	--property=After="export-pynfs.mount nfs-server.service" \
 	--property=StandardOutput="append:$results/$instance.stdout" \
 	--property=StandardError="append:$results/$instance.stderr" \
-	--property=ExecStartPre="$common/facts $results $HOME/.local/lib/pynfs" \
+	--property=ExecStartPre="$common/facts $results $HOME/.local/lib/pynfs $files/tools" \
 	--property=ExecStartPre="exportfs -ra" \
 	--property=ExecStartPre="sh -c 'until grep --quiet Y /proc/fs/nfsd/v4_end_grace; do sleep 1; done'" \
 	--property=ExecStopPost="$common/done $results/$instance.done $name" \

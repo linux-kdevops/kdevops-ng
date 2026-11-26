@@ -239,9 +239,10 @@ in the disk already. The guest must be stopped.
 
    fstests installs as ``xfstests``, the name that fstests' own install
    gives it. pynfs runs from the tree it was built in, so its install is
-   that tree, built with ``setup.py``. The ``block-layer`` profile also
-   installs the distribution's fio, because blktests calls fio by name.
-   The fio tasks run only the build in ``~/.local/lib/fio``.
+   that tree, built with ``setup.py``. blktests calls fio by name, so
+   the ``block-layer`` profile installs the distribution's fio. Where
+   the disk also has a build of your fio tree, that build is first on
+   the guest's ``PATH``, as ``/usr/local/bin/fio``, and blktests runs it.
 
 Of the four suites, only fio also has a build on your host, made by
 :src:`tasks/fio/build` and :src:`tasks/fio/install`. blktests, fstests
