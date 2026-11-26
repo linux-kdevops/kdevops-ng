@@ -372,7 +372,7 @@ Pass a device through
 
 On the hardware the series is for, both machines take the host's NVMe
 controller through VFIO. Root first binds the controller to ``vfio-pci``
-(:ref:`requirements-fio-device`). The host keeps its own kernel, and the
+(:ref:`requirements-passthrough`). The host keeps its own kernel, and the
 guests boot the two kernels under test. ``passthrough`` names the
 controller by its PCI address, in place of the MAM drop-in. The device
 then reports its own atomic limits. :src:`tasks/qemu-system/passthrough`
