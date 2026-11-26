@@ -29,9 +29,10 @@ other files:
   (:ref:`records-series`).
 - ``blktests`` writes the records of a blktests run (:doc:`/tasks/blktests`).
 
-:cmd:`krecord` needs `Python`_ 3.11 or later, which the base system of each
-:term:`distribution <Distribution>` has. It also needs a link under its
-name somewhere on your ``PATH``:
+With Nix, the flake's shell has :cmd:`krecord`, at the commit of kresults
+that :src:`flake.lock` pins. On another :term:`distribution
+<Distribution>`, :cmd:`krecord` needs `Python`_ 3.11 or later, which the
+base system has, and a link under its name somewhere on your ``PATH``:
 
 .. code-block:: console
    :caption: host

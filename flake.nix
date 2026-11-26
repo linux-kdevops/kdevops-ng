@@ -2,10 +2,23 @@
 {
   description = "kdevops-ng: Linux kernel development and test automation";
 
-  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    knix.url = "path:./vendor/knix";
+    kresults = {
+      url = "github:linux-kdevops/kresults";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+  };
 
   outputs =
-    { self, nixpkgs, ... }:
+    {
+      self,
+      nixpkgs,
+      knix,
+      kresults,
+      ...
+    }:
     let
       systems = [
         "x86_64-linux"
@@ -54,9 +67,35 @@
       });
 
       devShells = forAllSystems (pkgs: {
-        # Every tool the pages list by another distribution's packages.
+        # What another distribution's developer builds from a tree, the shell
+        # has built.
         default = pkgs.mkShell {
-          packages = checkers pkgs ++ [
+          packages = [
+            # First on PATH: checkpatch.pl --codespell finds the dictionary
+            # by importing codespell, and spdxcheck.py imports the others.
+            (pkgs.python3.withPackages (ps: [
+              (ps.toPythonModule pkgs.codespell)
+              ps.ply
+              ps.gitpython
+            ]))
+            kresults.packages.${pkgs.stdenv.hostPlatform.system}.krecord
+            # tasks/common/task lists the environment with compgen, which
+            # the bash of nixpkgs' build environment is built without.
+            pkgs.bashInteractive
+            # The tasks take mv --exchange, journalctl --invocation and
+            # systemd-ssh-proxy, which an older host's coreutils and
+            # systemd lack.
+            pkgs.coreutils
+            pkgs.systemd
+            # systemd keeps it outside bin, and ssh's ProxyCommand runs it
+            # by name.
+            (pkgs.runCommand "systemd-ssh-proxy" { } ''
+              mkdir --parents $out/bin
+              ln --symbolic ${pkgs.systemd}/lib/systemd/systemd-ssh-proxy $out/bin
+            '')
+          ]
+          ++ checkers pkgs
+          ++ [
             # What runs the workflows (docs/engines/dagu.rst).
             self.packages.${pkgs.stdenv.hostPlatform.system}.dagu
             # What keeps vendor/ in step with upstream
@@ -64,31 +103,35 @@
             pkgs.git-subrepo
             pkgs.gnumake
             pkgs.bc
-            # What the b4 tasks run (docs/tasks/b4.rst).
             pkgs.b4
             pkgs.gnupg
-            # What the libguestfs tasks fetch, check and build a disk with
-            # (docs/tasks/libguestfs.rst). nixpkgs has neither Ubuntu's
-            # keyring nor distribution-gpg-keys, so the host provides them.
+            # nixpkgs has neither Ubuntu's keyring nor distribution-gpg-keys:
+            # the host provides those two.
             pkgs.curl
-            pkgs.qemu-utils
             pkgs.guestfs-tools
-            pkgs.openssh
             pkgs.dracut
-            # What tasks/fio/record reads fio's JSON with, and what a
-            # record reads an NVMe device with (docs/tasks/fio.rst).
+            # What tasks/fio/record reads fio's JSON with.
             pkgs.jq
             pkgs.nvme-cli
-            # What builds lorefetch (docs/tasks/lorefetch.rst).
-            pkgs.go
-            # What builds QEMU and smatch from their trees
-            # (docs/tasks/qemu.rst, docs/tasks/smatch.rst).
-            pkgs.meson
-            pkgs.ninja
-            pkgs.pkg-config
-            # What C=1 and the smatch check run (docs/tasks/kernel.rst).
+            knix.packages.${pkgs.stdenv.hostPlatform.system}.lorefetch
+            # fio with io_uring, which nixpkgs builds without.
+            (pkgs.extend knix.overlays.fio).fio
+            # qemu-img comes with it.
+            pkgs.qemu
+            pkgs.virtiofsd
+            pkgs.socat
             pkgs.sparse
             pkgs.smatch
+            pkgs.which
+          ]
+          # nixos-unstable marks coccinelle broken, so it comes from the
+          # release that knix follows, with the OCaml it was built with.
+          ++ (with knix.inputs.nixpkgs.legacyPackages.${pkgs.stdenv.hostPlatform.system}; [
+            coccinelle
+            ocaml-ng.ocamlPackages_4_14.ocaml
+            ocaml-ng.ocamlPackages_4_14.findlib
+          ])
+          ++ [
             pkgs.bison
             pkgs.flex
             # depmod, for modules_install.
@@ -105,21 +148,13 @@
             pkgs.lld
             pkgs.llvm
             # What the checks of tasks/kernel run: clang-tidy and abidiff.
-            # nixpkgs marks coccinelle broken, for its pcre binding.
             pkgs.clang-tools
             pkgs.libabigail
           ];
-          # kbuild's host programs link against the first two, QEMU
-          # against glib and pixman, smatch against sqlite and fio against
-          # libaio and zlib.
+          # kbuild's host programs link against these.
           buildInputs = [
             pkgs.elfutils
             pkgs.openssl
-            pkgs.glib
-            pkgs.pixman
-            pkgs.sqlite
-            pkgs.libaio
-            pkgs.zlib
           ];
           # The kernel sets the flags it is built with itself.
           hardeningDisable = [ "all" ];

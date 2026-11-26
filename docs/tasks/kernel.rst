@@ -519,9 +519,7 @@ checks:
          $ sudo apt install python3-sphinx
          $ sudo apt install rustc rust-src bindgen rustfmt rust-clippy
 
-The flake's shell has all of these tools but two: Coccinelle, which `nixpkgs`_
-marks broken, and codespell's dictionary. ``coccicheck`` therefore does not run
-in the flake's shell.
+The flake's shell has all of these tools.
 
 :cmd:`krecord` names each tool by the package it comes from, and writes no
 record for a tool that comes from no package. A Rust toolchain that
@@ -624,7 +622,6 @@ variables from :src:`tasks/common/kbuild`.
 .. _kbuild: https://docs.kernel.org/kbuild/index.html
 .. _kfragments: https://github.com/linux-kdevops/kfragments
 .. _Linux: https://kernel.org
-.. _nixpkgs: https://github.com/NixOS/nixpkgs
 .. _Perl: https://www.perl.org
 .. _smatch: https://github.com/error27/smatch
 .. _sparse: https://git.kernel.org/pub/scm/devel/sparse/sparse.git
