@@ -34,22 +34,24 @@ installed in ``build/mod-install.new/`` and take the place of
 release or the new and never a half. The old one stays as
 ``build/mod-install.old/`` until the next run.
 :src:`compile_commands <tasks/kernel/compile_commands>` writes
-``build/compile_commands.json``, the compiler's command for each file
-the build compiled, with make's target of that name. `clangd`_ and the
+``build/compile_commands.json``, the compiler's command line for each
+file the build compiled, with make's target of that name. `clangd`_ and the
 editors on it look for the file in ``build/`` of the tree a source file
 is in. Its paths are those of the tree that was built.
 :src:`compile_commands-from <tasks/kernel/compile_commands-from>` writes
-the file of a tree that was not built from the one of a worktree of the
-same sources that was: each command stays one of that build, where the
-generated headers are, and reads the sources of your tree. ``prep`` and
-``prep-kernel`` run it for the tree you give them
-(:doc:`/engines/dagu`). A build with LLVM gives clangd commands it
-takes whole; of GCC's it reports the options Clang lacks.
+the file of a tree that was not built from the file of a built worktree
+of the same sources: each command line stays a command line of that
+build, where the generated headers are, and reads the sources of your
+tree. ``prep`` and ``prep-kernel`` run it for the tree you give them
+(:doc:`/engines/dagu`). clangd takes the command lines of a build with
+LLVM whole, and in the command lines of a GCC build reports the options
+Clang lacks.
 :src:`rust-analyzer <tasks/kernel/rust-analyzer>` writes
 ``build/rust-project.json`` for `rust-analyzer`_, of a build whose
 ``.config`` has Rust, and
 :src:`rust-analyzer-from <tasks/kernel/rust-analyzer-from>` writes
-your tree's from a built worktree's, as ``compile_commands-from`` does.
+the file of your tree from the file of a built worktree, as
+``compile_commands-from`` does.
 rust-analyzer reads the file at the top of a tree, where no task
 writes: copy it there, or name it in your editor's ``linkedProjects``.
 :src:`scripts_gdb <tasks/kernel/scripts_gdb>` makes the ``lx-``
@@ -79,7 +81,7 @@ host: nothing of kdevops-ng runs as root there.
 :src:`mrproper <tasks/kernel/mrproper>`
 removes what `kbuild`_ made in ``build/``, the ``.config`` with it.
 :src:`series <tasks/kernel/series>` names the commits of a range as the
-series the tree's records are of (:ref:`records-series`).
+series that the tree's records belong to (:ref:`records-series`).
 :src:`checkpatch <tasks/kernel/checkpatch>` checks each commit of a range
 with the tree's checkpatch.pl, ``--strict`` and ``--codespell``, before
 a submission, as `submitting-patches.rst`_ asks. Without `codespell`_'s
@@ -88,20 +90,20 @@ rest. The task ran where checkpatch.pl printed
 its ``total:`` summary: the errors and warnings it found are the result,
 in the record with its exit status of 1, and not the task's failure.
 
-One object at a time
-====================
+Per-object checks
+=================
 
 :src:`sparse <tasks/kernel/sparse>` checks one object file with `sparse`_,
 kbuild's ``C=2`` with its warnings made errors. :src:`smatch
 <tasks/kernel/smatch>` checks one with `smatch`_, kbuild's ``C=2`` with
 its fatal checks. smatch reports on its standard output, so its record
-holds that with make's progress: a silent make would send both to
+holds that output with make's progress: a silent make would send both to
 ``/dev/null``. Make exits 2 for what either finds, and the
 record keeps that exit, but neither fails the task for it: the findings
 are the result. The task fails where the checker did not run, as a
 compile error of the object or a build that fails before the checker.
-Each takes one object file at a time, so the file has its result and is
-checked again alone.
+Each takes one object file at a time, so each file has its own result
+and is checked again alone.
 
 kbuild tries a checker on a file of its own before it checks with it.
 Where that trial prints an error, as a sparse too old for the tree
@@ -120,8 +122,8 @@ the next time.
 :src:`objects <tasks/kernel/objects>` lists the object files to check:
 the ones the build compiles from the C files the tree's series changes
 (:ref:`records-series`), each as an ``object=`` fact. A C file the
-configuration does not compile is an ``unbuilt=`` fact, so what no
-check covers shows. The lines are :cmd:`krecord`'s own, and
+configuration does not compile is an ``unbuilt=`` fact, so the files
+that no check covers show. The lines are :cmd:`krecord`'s own, and
 ``objects=`` gives the length of the list. Run it after the build:
 
 .. code-block:: console
@@ -134,9 +136,9 @@ check covers shows. The lines are :cmd:`krecord`'s own, and
    unbuilt=arch/arm64/kernel/setup.c
    objects=2
 
-:src:`sources <tasks/kernel/sources>` lists what else of the series a
-check reads, from ``build/.config`` and no build: the C files and
-headers it changes as ``source=`` facts, the headers a build of the
+:src:`sources <tasks/kernel/sources>` lists the other files of the
+series that a check reads, from ``build/.config`` and no build: the C
+files and headers it changes as ``source=`` facts, the headers a build of the
 architecture can compile as ``header=``, and the directories of
 ``Documentation`` with an ``index.rst`` as ``sphinxdir=``, each list
 with its length. Then it says, by the paths the series changes, which
@@ -162,13 +164,13 @@ parts of the tree a check of the whole tree reads:
 
 .. _kernel-found:
 
-A run the records already hold
-==============================
+Recorded runs
+=============
 
 :src:`found <tasks/kernel/found>` asks whether the records already hold
 the run a check would make: the same commit, ``.config``, command,
 environment, and builds of the tools and the compiler. It takes the
-check's name and what the check takes, an object, a file or a
+check's name and the check's argument, an object, a file or a
 directory, and asks :cmd:`krecord` with the options the check's own
 task files its run with, which both read from
 :src:`tasks/common/checks`. :cmd:`krecord` prints ``found=yes`` with
@@ -200,23 +202,23 @@ build itself.
 
 .. _kernel-checks:
 
-The checks
-==========
+Checks
+======
 
 Each of these runs one tool the kernel's own documentation names for a
 submission, `submit-checklist.rst`_ and `dev-tools`_, and leaves one
 record of it. A check runs make's target where the kernel's Makefile
 has one, and the tree's script where it has none. A check that takes
-an object file takes one of ``objects``' list, and one that takes a
-file or a directory takes one of ``sources``':
+an object file takes one from the list of ``objects``, and one that
+takes a file or a directory takes one from the lists of ``sources``:
 
 .. list-table::
    :header-rows: 1
    :widths: 28 22 50
 
    * - Task
-     - Takes
-     - Runs
+     - Option
+     - Command
    * - :src:`checkpatch <tasks/kernel/checkpatch>`
      - ``--range``
      - ``scripts/checkpatch.pl --strict --codespell --git RANGE``
@@ -306,17 +308,17 @@ alone and need no ``.config``.
 build compiled, and ask for a build under ``LLVM=1``: on one that GCC
 compiled make says ``requires CC=clang`` and the task fails.
 ``includecheck`` and ``versioncheck`` read every C file, header and
-assembly file of the tree. None of the four takes a file, so what a
-series adds shows as the lines its record's output has and its base's
-lacks.
+assembly file of the tree. None of the four takes a file, so the
+findings a series adds show as the lines that the output of the series'
+record has and the output of the base's record lacks.
 
-What a check finds is its result and no failure of the task
+A check's findings are its result and no failure of the task
 (:ref:`tasks-unit`). Where the tool exits with another status for a
 finding the record keeps that status, as 3 of ``kernel-doc`` for a
 warning and 1 of ``check-uapi.sh`` for a break. A tool that reports
 and exits 0 whatever it found, as ``make includecheck`` or
-``get_maintainer.pl``, leaves a record that passes, with what it
-reported as the record's output.
+``get_maintainer.pl``, leaves a record that passes, with its report as
+the record's output.
 
 ``get_maintainer`` writes the range's patches to
 ``build/logs/kernel-get_maintainer/patches/`` first, and
@@ -326,14 +328,14 @@ environment, since Sphinx warns of a page only as it reads it.
 
 .. _kernel-configuration:
 
-The configuration
-=================
+Configuration
+=============
 
 :src:`merge_config <tasks/kernel/merge_config>` makes ``build/.config``
 from the `kfragments`_ fragments that the profiles ``--profile`` names
 list, with the tree's ``merge_config.sh``. It names them through
-``build/kfragments``, a link to the vendored copy, so the command and
-what it prints hold no path of your host. The profile names stay in
+``build/kfragments``, a link to the vendored copy, so the command line
+and its output hold no path of your host. The profile names stay in
 ``build/.config.name`` and the fragments merged in
 ``build/.config.fragments``, which name the build's configuration and
 the command for its :term:`record <Record>`:
@@ -353,10 +355,11 @@ none: it configures the guest `fstests`_ runs in, and goes with a
 filesystem's profile. ``guest`` names none either: it configures a
 kernel that boots a distribution's userspace under QEMU, and goes with
 the profile of what is under test, as ``guest+block-layer``.
-``blktests`` builds what `blktests`_ asks of a kernel, and joins both:
-``guest+blktests+block-layer``. ``fedora`` builds what Fedora's
-userspace asks beyond the others', the audit subsystem its boot starts
-a daemon for, and joins them where the guest's disk is Fedora's:
+``blktests`` builds what `blktests`_ requires of a kernel, and joins
+both: ``guest+blktests+block-layer``. ``fedora`` builds what Fedora's
+userspace requires beyond the other profiles, the audit subsystem its
+boot starts a daemon for, and joins them where the guest's disk is a
+Fedora image:
 ``guest+fedora+blktests+block-layer``. ``uefi`` builds the EFI
 support a kernel needs where UEFI firmware starts the bootloader, as in
 a machine of the disk family with OVMF (:doc:`qemu-system`). The
@@ -374,10 +377,9 @@ in the order :src:`tasks/kernel/files/fragments` gives them: the base
 first, and a built-in override after the fragment it overrides. A later
 value wins, ``=m`` over an earlier ``=y`` included. The catalog holds
 every fragment the vendored kfragments has, so a profile may list any of
-them. ``${ARCH}`` in a
-fragment's name stands for the architecture: ``ARCH`` from the
-environment, else the host's machine as kfragments names it, ``arm64``
-or ``riscv``.
+them. ``${ARCH}`` in a fragment's name stands for the architecture:
+``ARCH`` from the environment, else the host's machine as kfragments
+names it, ``arm64`` or ``riscv``.
 
 ``merge_config.sh`` reports, for each fragment, the values it redefines
 and each requested value the ``.config`` lost, an option whose
@@ -495,13 +497,13 @@ The flake's shell has all of these but two: Coccinelle, which
 does not run there.
 
 :cmd:`krecord` names each tool by the package it comes from, and files
-no record of a tool with none: a Rust toolchain that :cmd:`rustup`
+no record of a tool without a package: a Rust toolchain that :cmd:`rustup`
 installed leaves the Rust checks without a record.
 
 .. _requirements-coccicheck:
 
 Debian's and Ubuntu's ``coccinelle`` alone does not run the kernel's
-semantic patches, and Fedora's does. :cmd:`spatch` loads Python's
+semantic patches, and Fedora's package does. :cmd:`spatch` loads Python's
 library by the name ``libpython3.14.so``, which only
 ``libpython3-dev`` installs, and
 without it ends with ``Py.find_library: unable to find the Python
@@ -520,10 +522,11 @@ what the patches report:
    ../block/bio.c:2007:26-36: WARNING: opportunity for ARRAY_END
 
 Debian and Ubuntu ship no smatch: :doc:`smatch` builds and installs it
-from its tree, and :doc:`sparse` a sparse newer than the distribution's.
+from its tree, and :doc:`sparse` a sparse newer than the distribution's
+package.
 
-The build directory
-===================
+Build directory
+===============
 
 kbuild keeps what it makes in ``build/`` of the tree, its ``O=``, apart
 from the sources.
@@ -537,12 +540,12 @@ the ``mrproper`` task cleans ``build/`` only. Clean such a tree yourself,
 with ``make mrproper`` in it: that removes your own ``.config``, which no
 task should do for you.
 
-A build that comes out the same
-===============================
+Reproducible builds
+===================
 
 The same commit, configuration and tools give the same files on any
 host, as the kernel's `reproducible-builds.rst`_ describes. Every
-task's :cmd:`make` takes the commit's date for the build's, the name
+task's :cmd:`make` takes the commit's date for the build date, the name
 ``kdevops-ng`` for the user and the host, 1 for the count of builds,
 and maps the tree's path out of what the compilers write:
 
@@ -557,8 +560,8 @@ Two builds of one commit with the ``guest`` profile gave the same
 under your home still leaves the paths of its own library in
 ``vmlinux``.
 
-The architecture and the compiler
-=================================
+Architecture and compiler
+=========================
 
 ``ARCH`` and ``LLVM`` come from the environment, and the log shows each
 one that is set:
@@ -569,13 +572,13 @@ one that is set:
    $ LLVM=1 tasks/kernel/build --directory ~/linux
    $ systemd-run --user --unit=kernel-build-12345.service … --setenv=LLVM=1 … make O=build --jobs=16
 
-The unit
-========
+Systemd unit
+============
 
 Each task runs its tool in a unit named for the task, as
 ``kernel-build-12345.service`` (:ref:`tasks-unit`). In the tree the
-unit may write ``build/`` only. The tasks take make's line and kbuild's
-variables from :src:`tasks/common/kbuild`.
+unit may write ``build/`` only. The tasks take make's command line and
+kbuild's variables from :src:`tasks/common/kbuild`.
 
 .. _Clang: https://clang.llvm.org
 .. _codespell: https://github.com/codespell-project/codespell

@@ -26,7 +26,7 @@ names, with ``--disable-download``: it fetches nothing, and takes Meson
 from the host or from the wheel the tree ships. :src:`build
 <tasks/qemu/build>` runs :cmd:`make` there, with a job for each processor.
 :src:`series <tasks/qemu/series>` names the commits of a range as the
-series the tree's records are of (:ref:`records-series`).
+series that the tree's records belong to (:ref:`records-series`).
 :src:`checkpatch <tasks/qemu/checkpatch>` checks each commit of a range
 with the tree's checkpatch.pl, a `Perl`_ program, as `submitting-a-patch.rst`_
 asks before a submission.
@@ -67,10 +67,11 @@ Requirements
              python3-venv flex bison libglib2.0-dev libpixman-1-dev
 
 ``configure`` builds a device or a backend only where it finds the
-library for it, so what else is installed decides what the emulator has.
+library for it, so the libraries installed decide the emulator's
+features.
 
-The compiler
-============
+Compiler
+========
 
 ``CC`` and ``CXX`` come from the environment, and the log shows each one
 that is set:
@@ -81,8 +82,8 @@ that is set:
    $ CC=clang tasks/qemu/configure --directory ~/qemu --target-list x86_64-softmmu
    $ systemd-run --user --unit=qemu-configure@… … --setenv=CC=clang … ../configure …
 
-The unit
-========
+Systemd unit
+============
 
 Each task runs its tool in a unit named for the task, as
 ``qemu-build-12345.service`` (:ref:`tasks-unit`). In the tree the unit
@@ -92,7 +93,7 @@ QEMU's block tests as it configures, and they make a scratch directory:
 the task sets their ``TEST_DIR``, which keeps it in ``build/``. Your home
 is read-only to the unit, so ``configure``'s :cmd:`pip` runs without its
 cache: it installs the tree's own package and downloads nothing. The tasks
-take make's line and the variables from :src:`tasks/common/qemu`.
+take make's command line and the variables from :src:`tasks/common/qemu`.
 
 .. _Meson: https://mesonbuild.com
 .. _Perl: https://www.perl.org

@@ -32,8 +32,8 @@ its checksums with :cmd:`curl`, checks the one against the other, and
 moves the image into the directory only when it passes: until then the
 download lies in ``download/`` there. A run leaves a whole image or
 none, and a link to it named for the distribution,
-``debian-13.qcow2``, so what makes a disk of it need not know the
-file's name. The link is made last and replaced whole, and a run cut
+``debian-13.qcow2``, so the task that makes a disk of it need not know
+the file's name. The link is made last and replaced whole, and a run cut
 after the image is in place only makes the link.
 
 A distribution is a file under :src:`tasks/libguestfs/files/images` that
@@ -56,7 +56,7 @@ checksums, and how they are checked:
    ``distribution-gpg-keys`` package.
 
 The key goes into a :cmd:`gpg` home made for the run, which holds no
-other, so a good signature is that key's.
+other key, so a good signature is that key's signature.
 
 :src:`overlay <tasks/libguestfs/overlay>` makes ``work.qcow2`` with
 :cmd:`qemu-img`, an overlay of the image: what the guest writes stays in
@@ -92,7 +92,7 @@ layer is not done.
   own systemd starts;
 - ``/etc/fstab`` lines that mount your home, which the host shares, at
   the path it has on the host, so a tree is at the same path on both
-  sides. That home is root's in the guest: a login lands in your
+  sides. That home is root's home in the guest: a login lands in your
   files, with your shell's prompt and aliases, and what either side
   writes there is yours on the host. Three more lines cover ``~/.ssh``,
   ``~/.config/systemd`` and ``~/.local/share/systemd`` in the guest,
@@ -101,8 +101,8 @@ layer is not done.
   ``~/.ssh`` lies the one key that opens the guest. Over
   ``~/.local/lib`` lies the disk's ``/root/.local/lib``, where the tasks
   below build the suites for the guest's own libraries, at the path your
-  host's builds have in your home. The rest of your home is the guest's
-  root's to read and write, as it is yours.
+  host's builds have in your home. The guest's root reads and writes the
+  rest of your home, as you do.
 
 :src:`remove <tasks/libguestfs/remove>` deletes a disk with its
 directory with its ``layers/``, as one no machine is an overlay of any
@@ -112,14 +112,14 @@ The machine that boots the disk is in :doc:`/getting-started/guest`.
 Run the task again after a change: it takes its earlier lines and key out
 first.
 
-:src:`install <tasks/libguestfs/install>` puts what a test needs in the
-disk before the guest boots. A profile is a file named as the kernel
+:src:`install <tasks/libguestfs/install>` puts a test's requirements in
+the disk before the guest boots. A profile is a file named as the kernel
 :term:`profile <Profile>` of what it tests, and holds
 :cmd:`virt-customize` commands, one a line, as ``--commands-from-file``
 reads them: ``block-layer`` installs fio and blktrace, and
 ``nvm-express-driver`` nvme-cli. ``install`` runs the guest's own
-package manager in the disk, and a package's name is its
-distribution's, so the profiles are kept for each family of
+package manager in the disk, and a package's name is the name its
+distribution gives it, so the profiles are kept for each family of
 distributions, under :src:`tasks/libguestfs/files/profiles`:
 ``debian``, ``fedora`` and ``ubuntu``. ``--distribution`` takes the name
 ``download_image`` took and picks the family. Names joined by ``+`` run
@@ -138,10 +138,11 @@ labels, and sshd refuses the key there.
 
 :src:`blktests <tasks/libguestfs/blktests>` installs `blktests`_ from a
 tree of yours, so the guest runs the tests you have checked out. The
-``blktests`` profile of ``install`` comes first, once: it holds what the
-suite builds with and what its test groups call. The task then copies
-the tree into the disk, builds it there with the guest's own compiler,
-installs it as root's ``~/.local/lib/blktests``, and deletes the copy.
+``blktests`` profile of ``install`` comes first, once: it holds the
+suite's build dependencies and the commands its test groups call. The
+task then copies the tree into the disk, builds it there with the
+guest's own compiler, installs it as root's ``~/.local/lib/blktests``,
+and deletes the copy.
 It writes the commit there, and the address of it on the first remote
 of the tree that has the commit and an ``https`` address, for a record
 to name. Run it alone to take a newer blktests: the packages are in the
@@ -155,7 +156,7 @@ few tests ask for (:doc:`/tasks/blktests`).
 
 :src:`fio <tasks/libguestfs/fio>` installs fio from a tree of yours as
 ``blktests`` does blktests, after the ``fio`` profile of ``install``
-has put what fio builds with in the disk, as root's
+has put fio's build dependencies in the disk, as root's
 ``~/.local/lib/fio``, with the configure options of your host's own
 build (:doc:`/tasks/fio`). :src:`fstests <tasks/libguestfs/fstests>`
 and :src:`pynfs <tasks/libguestfs/pynfs>` do the same for their suites

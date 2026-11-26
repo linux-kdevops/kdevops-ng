@@ -1,8 +1,8 @@
 .. SPDX-License-Identifier: copyleft-next-0.3.1
 
-=======
-A guest
-=======
+=====
+Guest
+=====
 
 A guest boots the kernel a :term:`tree <Tree>` built, on a distribution's
 own userspace. `QEMU`_ loads the kernel and its initrd from the tree's
@@ -12,14 +12,14 @@ build's modules and your home. A rebuild reaches the guest at its next
 start, with nothing installed in its disk.
 
 It needs `qemu-system-generator`_ running (:doc:`qemu-system-generator`),
-a host with KVM and ``/dev/vhost-vsock``, and what the tasks below
-list on their pages.
+a host with KVM and ``/dev/vhost-vsock``, and the requirements the
+tasks below list on their pages.
 
-The kernel
-==========
+Kernel
+======
 
-Join the ``guest`` :term:`profile <Profile>` with the one of what you
-test, build, and install the modules and the initrd in ``build/``
+Join the ``guest`` :term:`profile <Profile>` with the profile of what
+you test, build, and install the modules and the initrd in ``build/``
 (:doc:`/tasks/kernel`, :doc:`/tasks/dracut`):
 
 .. code-block:: console
@@ -72,7 +72,7 @@ the file names no address. The last three lines end a connection to a
 guest that hangs without a panic, as one waiting on a wedged device
 does: it answers nothing, and ssh gives up after twelve missed
 keepalives, 6 minutes. :cmd:`systemctl` ``--host`` and the tasks that
-reach a guest take their wait from them, and without them it has none.
+reach a guest take their timeout from them, and have none without them.
 The host keys are not kept: a guest gets new
 ones each time its disk is made. Name your guests ``guest`` or
 ``guest-...``, or add their names to the ``Host`` line. A machine of a
@@ -93,8 +93,8 @@ Include the file from your own configuration:
    +Include ~/.ssh/guests.conf
     Host *
 
-The disk
-========
+Disk
+====
 
 Download the distribution's image once, to a directory every guest of
 the host makes its disk from, and make the guest's disk in its state
@@ -112,13 +112,13 @@ directory, with the public half of that key (:doc:`/tasks/libguestfs`):
    $ tasks/libguestfs/customize --directory ~/.local/state/qemu-system/guest \
        --hostname guest --ssh-inject ~/.ssh/guests.pub
 
-The machine
-===========
+Machine
+=======
 
 The machine is a ``.qemu`` file of yours, named for the guest;
 qemu-system-generator documents its keys.
-:src:`tasks/qemu-system/files/machines` has machines that are ready but
-for what only you know. Copy one and change the lines it marks
+:src:`tasks/qemu-system/files/machines` has machines that are ready
+except for the values of your host. Copy one and change the lines it marks
 ``CHANGE``: your Linux tree, and a vsock number no other machine of the
 host has:
 
@@ -155,7 +155,7 @@ The two shares carry the tags the guest's ``/etc/fstab`` mounts.
 
 ``guest-lan.qemu``
    With a second card on a segment the guests share, for a test two
-   guests take part in (`Two guests that reach each other`_).
+   guests take part in (`Connect two guests`_).
 
 Boot
 ====
@@ -172,8 +172,8 @@ Boot
    running
 
 A guest answers about 12 seconds after its start. :cmd:`systemctl`
-``--host`` takes the same name as :cmd:`ssh`, and runs in the guest. Its
-console is the unit's log:
+``--host`` takes the same name as :cmd:`ssh`, and runs in the guest. The
+guest's console is the unit's log:
 
 .. code-block:: console
    :caption: host
@@ -184,8 +184,8 @@ console is the unit's log:
 :doc:`/tasks/qemu-system` has the tasks that stop, restart and kill a
 machine.
 
-After a rebuild
-===============
+Restart after a rebuild
+=======================
 
 Install the modules and make the initrd again, then start the guest
 again:
@@ -202,8 +202,8 @@ again:
 To start the guest over, stop it and make its disk again with
 ``overlay`` and ``customize``.
 
-Two guests that reach each other
-================================
+Connect two guests
+==================
 
 The ``user`` network is each machine's own, so two guests do not see
 each other on it. A second card on a segment the machines share joins

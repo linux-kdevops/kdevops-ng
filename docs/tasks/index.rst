@@ -20,7 +20,7 @@ A :term:`task <Task>` is a `Bash`_ executable under :src:`tasks`: the commands a
      tasks/kernel/build --directory ~/linux
 
 A task's log is a :term:`transcript <Transcript>`: each command after a ``$``
-prompt, exactly as it ran, then what it printed. A line copied from it does the
+prompt, exactly as it ran, then its output. A line copied from it does the
 same in a terminal, so a failed run reproduces from its log. An
 :term:`option <Option>` keeps the name its :term:`tool <Tool>` gives the
 argument, as ``--directory`` is :cmd:`make`'s own.
@@ -46,20 +46,20 @@ argument, as ``--directory`` is :cmd:`make`'s own.
 
 .. _tasks-unit:
 
-The unit a task runs in
-=======================
+Systemd unit of a task
+======================
 
-What a task prints
-------------------
+Task output
+-----------
 
 A task runs its tool as a `unit`_ of your `service manager`_, named for the task
-and its process, as ``kernel-build-12345.service``. The task shows what the
-tool prints as it comes. It exits well where the tool ran, and a check
+and its process, as ``kernel-build-12345.service``. The task shows the
+tool's output as it comes. It exits well where the tool ran, and a check
 or a test that found something has run: its findings are its result,
 in the record with the tool's own status, and no failure of the task.
 A tool that could not start, crashed or was stopped fails it.
 
-systemd writes what the tool prints to two files in ``build/logs/`` of
+systemd writes the tool's output to two files in ``build/logs/`` of
 the :term:`tree <Tree>`, in a directory named for the task:
 
 .. code-block:: text
@@ -85,24 +85,25 @@ follow a run from another terminal:
 
    $ tail --follow build/logs/kernel-build/stdout
 
-What the unit runs, and the processor time and memory it has taken:
+The unit's command line and its resource usage, processor time and
+memory:
 
 .. code-block:: console
    :class: cmd-host
 
    $ systemctl --user status 'kernel-build-*'
 
-The unit's settings
--------------------
+Unit settings
+-------------
 
-The line a task logs for its tool holds the unit's settings, each an
+The command line a task logs for its tool holds the unit's settings, each an
 option of :cmd:`systemd-run`: the unit runs in the directory it works in,
 sees that directory and your home read-only, and writes only where the
 task's tool keeps what it makes, as ``build/`` of a Linux tree, and
-``~/.local/state``, where records go. The ``ExecStopPost=`` among them
-is the :cmd:`krecord` line that files the run's record
+``~/.local/state``, which holds the records. The ``ExecStopPost=`` among
+them is the :cmd:`krecord` command line that files the run's record
 (:doc:`/records`). A run a signal ended, as ``Ctrl+C``, a stopped unit
-or ``RuntimeMaxSec``, files none: it did not reach a result.
+or ``RuntimeMaxSec``, files no record: it did not reach a result.
 
 A `drop-in`_ of your own changes or adds a setting. One under the task's name,
 with the dash that ends it, holds for every run of the task:
@@ -133,7 +134,7 @@ its unit took. The settings most useful for a build:
 
    * - Setting
      - Example
-     - What it does
+     - Effect
    * - :cmd:`MemoryHigh=`
      - ``MemoryHigh=16G``
      - Slows the build down above 16G of memory, without killing it.

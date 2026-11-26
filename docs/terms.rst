@@ -35,8 +35,8 @@ Execution
 .. glossary::
 
    Tool
-      A program that does the work: :cmd:`make`, :cmd:`git`, a script of
-      the kernel's. A task runs it by its own command line.
+      A program that does the work: :cmd:`make`, :cmd:`git`, one of the
+      kernel's scripts. A task runs it by its own command line.
 
       Avoid: *module*, *utility*.
 
@@ -54,14 +54,15 @@ Execution
 
    Option
       What a task is told to work on, ``--option VALUE``, under the name
-      the task's tool gives that argument: ``--directory`` is make's.
+      the task's tool gives that argument: ``--directory`` is an option
+      of make.
 
-      Avoid: *parameter*, and *flag*, which is a tool's.
+      Avoid: *parameter*, and *flag*, the word for a tool's own option.
 
    Workflow
       A file that orders tasks: which run, in what order, for which items
       of a list, and how often again. It is written in the language of one
-      :term:`engine <Engine>`. Those of Dagu are under
+      :term:`engine <Engine>`. Dagu's workflows are under
       ``engines/dagu/dags``.
 
       Avoid: *pipeline*, *playbook*, *flow*, and an engine's own word for
@@ -69,7 +70,7 @@ Execution
 
    Engine
       A program that runs workflows, such as `Dagu`_ or `Ansible`_. The tasks
-      are tied to none.
+      are tied to no engine.
 
       Avoid: *orchestrator*, *scheduler*.
 

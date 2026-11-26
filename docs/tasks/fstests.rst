@@ -9,14 +9,13 @@ guest that boots the kernel under test (:doc:`/getting-started/guest`),
 as root, since it makes file systems and mounts them. fstests is built
 from your tree in the guest's disk and installed as root's
 ``~/.local/lib/xfstests`` there, the name fstests installs itself
-under, which the guest mounts over your home's (:doc:`libguestfs`). The
-sections here are
-of NFS: the guest mounts two file systems its own NFS server exports,
-over loopback, so one machine a kernel tests both the client and
-``nfsd``.
+under, which the guest mounts over your home's ``~/.local/lib``
+(:doc:`libguestfs`). The sections here cover NFS: the guest mounts two
+file systems its own NFS server exports, over loopback, so one machine
+per kernel tests both the client and ``nfsd``.
 
-The disk
-========
+Disk
+====
 
 .. code-block:: console
    :caption: host
@@ -29,13 +28,13 @@ The workflow installs the ``fstests`` and ``nfs`` package profiles
 (:doc:`libguestfs`) and runs :src:`tasks/libguestfs/fstests`, which
 copies your tree into the disk, builds it there with the guest's own
 compiler and installs it. The task writes the commit as
-``~/.local/lib/xfstests/version`` and where it can be read as ``url``
+``~/.local/lib/xfstests/version`` and the commit's URL as ``url``
 beside it, for a record to name, and makes the users ``fsgqa`` and
 ``fsgqa2`` that tests run as.
 
-The ``fstests`` profile is what fstests' README lists, with what its
-``configure`` stops without and the README leaves out, the XFS headers
-and ``pkg-config``, and four tools a test asks for by name:
+The ``fstests`` profile holds the packages fstests' README lists, two
+that its ``configure`` requires and the README leaves out, the XFS
+headers and ``pkg-config``, and four tools a test asks for by name:
 ``fsverity``, ``duperemove``, ``accton`` and, in the ``nfs`` profile,
 ``nfs4_setfacl``.
 
@@ -45,12 +44,12 @@ with ``/export/test`` and ``/export/scratch`` exported
 for each at every boot, on a namespace that is a new file of 20G at
 each start of the machine.
 
-The kernel
-==========
+Kernel
+======
 
-Three profiles go with ``guest``: ``fstests``, what the tests ask of a
-kernel, ``fstests-nfs``, the two things a guest that exports needs
-beside, and the profile of the entry under test:
+Three profiles go with ``guest``: ``fstests``, the kernel options the
+tests require, ``fstests-nfs``, the two fragments an NFS server guest
+needs in addition, and the profile of the entry under test:
 
 .. code-block:: console
    :caption: host
@@ -59,8 +58,8 @@ beside, and the profile of the entry under test:
    $ tasks/kernel/merge_config --directory ~/linux --profile \
        guest+fstests+fstests-nfs+kernel-nfsd-sunrpc-and-lockd-servers
 
-The machine and its section
-===========================
+Machine and section
+===================
 
 A machine is named for the section it runs, ``fstests-SECTION-...``,
 and a section is a file of :src:`tasks/fstests/files/sections`:
@@ -85,13 +84,13 @@ named as fstests names one, ``nfs_v42``:
    TEST_FS_MOUNT_OPTS="-o vers=4.2"
    MOUNT_OPTIONS="-o vers=4.2"
 
-One section a machine keeps ``check``'s line whole: it takes no ``-s``,
-and its report says which section each test ran in.
+One section per machine keeps ``check``'s command line whole: it takes
+no ``-s``, and its report says which section each test ran in.
 
-What a test requires
-====================
+Test requirements
+=================
 
-A test checks what it needs of the system in its first lines, with
+A test checks its requirements of the system in its first lines, with
 ``_require_*`` helpers and ``_notrun``, and only then does its work.
 With ``REQUIRE_ONLY=yes``, a fstests that has that patch stops each
 test past the last of those lines and skips it with ``requirements
@@ -115,7 +114,7 @@ commit on top.
 ``REQUIRE_ONLY=yes`` in the guest and prints each test's reason from
 the ``.notrun`` file ``check`` wrote, under
 ``build/logs/fstests-requirements/NAME/`` of the tree. The 800 tests of ``auto``
-take 2 min 31 s this way on NFSv4.2. Most of the 479 are NFS' own, as
+take 2 min 31 s this way on NFSv4.2. Most of the 479 are specific to NFS, as
 ``disk quotas not supported by this filesystem type: nfs``. A reason
 that names a tool or the kernel is one to fix, in the disk's profile or
 the kernel's: on v7.4-rc3 two are left, ``kernel doesn't support
@@ -123,8 +122,8 @@ renameat2 syscall`` (6 tests) and ``Require fcntl setdeleg support``
 (2). A check a test makes inside a function it calls later is past the
 line the pass stops at, and shows only in a real run.
 
-The run and its records
-=======================
+Run and records
+===============
 
 .. code-block:: console
    :caption: host
@@ -144,7 +143,7 @@ run of the same still going there. ``check`` exits 1 where a test
 failed, which is a run that happened. The results go to
 ``build/logs/fstests-start/NAME/`` of the tree, in a directory named for
 what ran, beside ``machine/``, whose ``kernel`` names the build that
-ran, as blktests' do (:doc:`blktests`).
+ran, as in blktests' results (:doc:`blktests`).
 
 :src:`record <tasks/fstests/record>` files each test of a report with
 kresults' :cmd:`krecord` ``fstests``, as
@@ -158,7 +157,7 @@ again, and :src:`turned <tasks/fstests/turned>` names the tests a
 series turned, as blktests' tasks do (:doc:`blktests`).
 
 The ``fstests`` workflow starts a machine, runs and files, and
-``series`` takes ``fstests_machines`` beside the other families'
+``series`` takes ``fstests_machines`` beside the other families' lists
 (:doc:`/engines/dagu`):
 
 .. code-block:: console

@@ -37,7 +37,7 @@ the remote of the list's tree, as ``git remote add`` does.
 Two more serve a workflow that builds each commit of a series
 (:doc:`/engines/dagu`). :src:`commits <tasks/git/commits>` prints each
 commit of a range as ``commit=``, the oldest first, with ``commits=``,
-how many they are, and :src:`switch <tasks/git/switch>` checks one out,
+their count, and :src:`switch <tasks/git/switch>` checks one out,
 detached, in a worktree that ``worktree`` added:
 
 .. code-block:: console

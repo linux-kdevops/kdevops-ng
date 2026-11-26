@@ -112,8 +112,8 @@ Check that your service manager has it:
 Without it a record leaves those figures out. systemd accounts for
 network traffic in system services only, so no record has it.
 
-What each part needs
-====================
+Requirements of each part
+=========================
 
 Each part of kdevops-ng lists its own tools, on its page:
 
@@ -123,7 +123,7 @@ Each part of kdevops-ng lists its own tools, on its page:
   and two packages of distributions' keys.
 - :ref:`The dracut task <requirements-dracut>`: `dracut`_.
 - :ref:`The fio tasks <requirements-fio>`: :cmd:`jq`, and for a real
-  device :ref:`root's setup of it, once <requirements-fio-device>`.
+  device :ref:`root's one-time setup of it <requirements-fio-device>`.
 - :ref:`The kernel tasks <requirements-kernel>`: :cmd:`make`, a compiler
   and `Perl`_, and for the checks the tool of each.
 - :ref:`The QEMU tasks <requirements-qemu>`: `Meson`_, :cmd:`make`, a

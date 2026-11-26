@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: copyleft-next-0.3.1
-# The order is the merge's (docs/tasks/kernel.rst, "The configuration").
+# The order is the merge's (docs/tasks/kernel.rst, "Configuration").
 core/64bit.config
 core/modules.config
 core/core.config

@@ -4,8 +4,8 @@
 Quick start
 ===========
 
-Install `Git`_ (:doc:`requirements`) and what the kernel :term:`tasks <Task>`
-run (:ref:`requirements-kernel`), then clone kdevops-ng:
+Install `Git`_ (:doc:`requirements`) and the requirements of the kernel
+:term:`tasks <Task>` (:ref:`requirements-kernel`), then clone kdevops-ng:
 
 .. code-block:: console
    :caption: host

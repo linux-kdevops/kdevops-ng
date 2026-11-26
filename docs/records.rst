@@ -16,9 +16,9 @@ accepts every record a task leaves.
 Requirements
 ============
 
-kresults' :cmd:`krecord` writes the record, and each of the rest by a
-subcommand: ``series`` what series a commit is the tip of, ``objects``
-what a build compiles of the series (:ref:`records-series`), and
+kresults' :cmd:`krecord` writes the record, and its subcommands write
+the rest: ``series`` the series a commit is the tip of, ``objects`` the
+objects a build compiles of the series (:ref:`records-series`), and
 ``blktests`` the records of a blktests run (:doc:`/tasks/blktests`). It
 needs `Python`_ 3.11 or later, which each
 :term:`distribution <Distribution>`'s base system has, and a link under
@@ -32,8 +32,8 @@ its name somewhere on your ``PATH``:
    $ ln --symbolic --verbose "$PWD/kresults/format/krecord.py" \
        ~/.local/bin/krecord
 
-:cmd:`krecord` reads what the tool printed from the files the task's
-unit wrote (:ref:`tasks-unit`).
+:cmd:`krecord` reads the tool's output from the files the task's unit
+wrote (:ref:`tasks-unit`).
 
 Name your :term:`lab <Lab>` once, in lowercase letters, digits and ``-``. A
 record says where it was made, and names no :term:`host <Host>`:
@@ -43,11 +43,11 @@ record says where it was made, and names no :term:`host <Host>`:
 
    $ git config --global kresults.origin my-lab
 
-Where records go
-================
+Record paths
+============
 
-Records lie under ``~/.local/state/krecords``, by project, then by the
-commit they are of, or by the series, whose commits lie in it:
+Records lie under ``~/.local/state/krecords``, by project, then by
+commit, or by series, with the commits of the series inside it:
 
 ::
 
@@ -81,16 +81,16 @@ last commit of the range it checked.
 The records are a Git repository, and one task commits them
 (:doc:`/tasks/krecords`).
 
-A :term:`tree <Tree>` with changes not committed is filed apart, under its
-commit's name with ``-dirty``. A run again of the same build, with the same
+A :term:`tree <Tree>` with uncommitted changes is filed separately, under
+its commit's name with ``-dirty``. A rerun of the same build, with the same
 tools and the same output, adds to its record rather than writing over it.
 
-Reading the records
-===================
+Read the records
+================
 
 kresults' renderer writes the records as a static site: each build with
-its records' verdicts, times and what the runs took, and a series set
-against its base. Its units render the site again after every record and
+the verdicts, times and resource usage of its records, and a series
+compared with its base. Its units render the site again after every record and
 serve it on http://127.0.0.1:8002/. From where you cloned kresults, link
 them once and enable the one that serves:
 
@@ -114,8 +114,8 @@ A series is ``fetched``, ``cannot apply``, or shows how many records it
 has and how many findings are in them. A run is recorded when it ends,
 so none shows as running.
 
-When a run leaves a record
-==========================
+Conditions for a record
+=======================
 
 A task runs its tool as a `unit`_ of your `service manager`_, and `systemd`_
 starts :cmd:`krecord` as the tool exits, pass or fail. The task always does its
@@ -131,7 +131,7 @@ On a host without :cmd:`krecord` the log has :cmd:`env`'s line that it is
 missing, and the task goes on.
 
 A record holds what the tool printed on its standard error, the warnings
-and errors, and none of its progress. A build that compiles nothing again
+and errors, and none of its progress. A build that recompiles nothing
 prints no warning again, so its record holds none. A checkpatch record
 holds every line: checkpatch.pl's standard output is its report. So does
 smatch's.
@@ -144,8 +144,8 @@ A record names the :term:`run <Run>` that made it, which by hand is ``manual``.
 
 .. _records-series:
 
-The series a commit is of
-=========================
+Series and base
+===============
 
 A commit's records say nothing of where it came from, so the first
 record files the commit as a base, one that others are set against. A
@@ -171,10 +171,10 @@ letter, an empty commit. Give the range from the base as before:
 out of the patches. A check of the patches, as checkpatch, takes its
 range from the cover commit, so it reads no patch in it.
 
-:src:`objects <tasks/kernel/objects>` then says what a build compiles of
-the series: :cmd:`krecord` ``objects`` writes ``objects.json`` beside the
-build's records, the objects to check and the C files the configuration
-leaves out.
+:src:`objects <tasks/kernel/objects>` then lists the objects a build
+compiles of the series: :cmd:`krecord` ``objects`` writes
+``objects.json`` beside the build's records, the objects to check and
+the C files the configuration leaves out.
 
 .. _b4: https://b4.docs.kernel.org
 .. _Git: https://git-scm.com

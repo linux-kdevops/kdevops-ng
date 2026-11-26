@@ -23,8 +23,8 @@ documents the syntax beneath them.
 No :term:`distribution <Distribution>` ships lorefetch. Three
 :term:`tasks <Task>` build it in its :term:`tree <Tree>`, install it
 for you alone, without root, and remove it again, as the
-:doc:`sparse <sparse>` ones do. The tree is the ``dagomez/main`` branch
-of a fork, which has what the tool's own tree has not taken yet: the
+:doc:`sparse <sparse>` tasks do. The tree is the ``dagomez/main`` branch
+of a fork, which has a change the upstream tree has not merged yet: the
 second run that fetches only new mail.
 
 .. code-block:: console
@@ -43,13 +43,13 @@ binary is ``build/lorefetch`` of the tree, and
 :src:`install <tasks/lorefetch/install>` puts it under
 ``~/.local/lib/lorefetch``, with ``~/.local/bin/lorefetch`` linked to
 it. Beside the binary it leaves two files, ``version`` and ``url``: the
-commit the tree is at, as :cmd:`git` ``describe`` names it, and where to
-read that commit, which is empty when no remote of the tree with an
+commit the tree is at, as :cmd:`git` ``describe`` names it, and the URL
+of that commit, which is empty when no remote of the tree with an
 https address has it. lorefetch prints no version, so a
 :term:`record <Record>` names its build by them.
 
-Fetching the mail of an entry
-=============================
+Fetch the mail of a MAINTAINERS entry
+=====================================
 
 :src:`fetch <tasks/lorefetch/fetch>` fetches the mail of the patch
 series that change a file of one entry of the kernel's ``MAINTAINERS``
@@ -84,9 +84,10 @@ log shows the query on one line; wrapped, it is:
 
 A directory takes in everything below it, and a pattern such as
 ``include/linux/nvme-*.h`` is the files it matches in the tree today,
-each a term: a file a later kernel adds is found once the tree has it. The entry's ``X:``, ``N:`` and ``K:`` lines are
-not used: lore cannot say what they say, and the maildir holds a little
-more for it. The query keeps patches, and leaves out what stable's
+each a term: a file a later kernel adds is found once the tree has it.
+The entry's ``X:``, ``N:`` and ``K:`` lines are not used: lore has no
+search term for them, so the maildir holds a little more mail. The query
+keeps patches, and leaves out what stable's
 maintainers send to the stable list: their review series and the mails
 that say a patch failed to apply. Those are not what the entry's
 maintainers review, though they change the same files. A thread that has
@@ -97,7 +98,7 @@ dropped, and the maildir keeps what it fetches. The query never changes
 between runs, and lorefetch then asks only for the mail that came since
 the last one.
 
-The maildir is ``~/.local/state/lore/NAME``, with ``NAME`` the profile's.
+The maildir is ``~/.local/state/lore/NAME``, with ``NAME`` the profile's name.
 lorefetch's own ``.lorefetch-cache.gob`` in it is the only state, so
 removing the maildir starts the fetch over. The task's unit sees
 the tree read-only and writes the maildir and its log, which lies in

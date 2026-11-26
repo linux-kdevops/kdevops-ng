@@ -29,7 +29,7 @@ commits and commits the files and ``.gitrepo`` as one commit:
        <commit>..HEAD -- vendor/kfragments   # or mail them instead
 
 The :ref:`checks <contributing-checks>` skip ``vendor/``, which follows its
-project's own checklist: kfragments'
+project's own checklist: for kfragments,
 :src:`vendor/kfragments/docs/verification.md`.
 
 .. _requirements-vendor:

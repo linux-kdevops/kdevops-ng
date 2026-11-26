@@ -7,8 +7,8 @@ qemu-system
 `qemu-system-generator`_ makes the unit ``qemu-system@NAME.service`` of
 each machine a ``.qemu`` file of yours describes
 (:doc:`/getting-started/guest`). These :term:`tasks <Task>` are the
-:cmd:`systemctl` and :cmd:`journalctl` lines that run one, by the
-machine's name:
+:cmd:`systemctl` and :cmd:`journalctl` command lines that run one, by
+the machine's name:
 
 .. code-block:: console
    :caption: host
@@ -24,8 +24,8 @@ machine's name:
 :src:`start <tasks/qemu-system/start>`, :src:`stop <tasks/qemu-system/stop>`
 and :src:`restart <tasks/qemu-system/restart>` do what their names say.
 A machine that names a key powers its guest off over :cmd:`ssh` when it
-stops, and has its power button pressed otherwise. ``restart`` is what a
-guest takes a rebuilt kernel with.
+stops, and has its power button pressed otherwise. A guest takes a
+rebuilt kernel with ``restart``.
 
 :src:`is-active <tasks/qemu-system/is-active>` asks the guest's own
 systemd whether it has booted, by the target it boots to, from the
@@ -35,19 +35,19 @@ connection yet or still boots, so a
 failed does not fail it: a suite's tests leave such units, as
 nvme-cli's connection unit after a test of a fabric.
 
-:src:`status <tasks/qemu-system/status>` shows the unit, the command it
-runs, and the processor time and memory it has taken.
+:src:`status <tasks/qemu-system/status>` shows the unit, its command
+line and its resource usage, processor time and memory.
 :src:`journal <tasks/qemu-system/journal>` shows the guest's console
 since the machine last started. ``console.log`` in the machine's state
 directory holds every line of it, across starts.
 
 :src:`kill <tasks/qemu-system/kill>` ends a machine whose guest does not
-stop, and clears the failure that leaves its unit in.
+stop, and clears the failed state that leaves its unit in.
 :src:`reset <tasks/qemu-system/reset>` does that and starts the machine
 again: it ends the QEMU with ``SIGKILL`` where one runs, waits until the
 unit has ended, and starts it, so the guest boots from
 its disk, with what it wrote there, as after any start. It gives the guest
-no chance to stop, as one that hangs needs, and runs again after a reset
+no chance to stop, as a hung guest needs, and runs again after a reset
 as a reset. A machine that answers no ``ssh`` after the keepalives of
 :ref:`guest-ssh` is the one to reset.
 
@@ -58,8 +58,8 @@ repository's lines change: a line the repository no longer has goes
 too, so a machine's own lines go in with ``drop-in``.
 :src:`tasks/qemu-system/files/families` has them: the lines every
 family's machines share, ``10-machine.conf``, and for each family a
-directory with what its machines have beside the others': the share of
-its suite.
+directory with the lines its machines alone have: the share of its
+suite.
 
 :src:`machine <tasks/qemu-system/machine>` describes a machine of a
 family, one of many that share their lines: the family is the first
@@ -87,8 +87,8 @@ The firmware is SeaBIOS. The drop-in ``20-uefi.conf`` of
 :src:`tasks/qemu-system/files/drop-ins` makes it OVMF, by the paths of
 Debian's and Ubuntu's ``ovmf`` package, and a kernel for it is built
 with the ``uefi`` profile (:doc:`kernel`).
-:src:`tasks/kernel/install <tasks/kernel/install>` is the same line for
-a machine you are on, as root (:doc:`kernel`).
+:src:`tasks/kernel/install <tasks/kernel/install>` is the same command
+line for a machine you are on, as root (:doc:`kernel`).
 
 .. code-block:: console
    :caption: host
@@ -113,7 +113,7 @@ of yours built, ``tasks/qemu-system/qemu --machine NAME --directory
 ~/qemu``: it writes a file of the machine's own that names the binary
 in the tree's ``build/``. :src:`binary <tasks/qemu-system/binary>`
 prints ``binary=FILE``, the QEMU program a machine that is made runs
-from its next start, that one or the host's.
+from its next start, the tree's binary or the host's QEMU.
 
 :src:`shape <tasks/qemu-system/shape>` prints ``shape=HEX``, the SHA-256
 of the files that make a machine of a family. The family lists them, in

@@ -25,7 +25,7 @@ the base its cover letter names, and one keeps the thread there. With
 :src:`shazam <tasks/b4/shazam>` runs ``b4 shazam --add-link
 --make-fetch-head``. b4 applies the series in a worktree of its own, at
 the commit the cover letter names as ``base-commit``, and leaves the
-result as ``FETCH_HEAD``, which the task checks out in yours as a
+result as ``FETCH_HEAD``, which the task checks out in your worktree as a
 branch named for the Message-ID without its domain, as
 ``b4/20260101-topic-v1-0-0123456789ab``, and resets on a rerun. It
 prints ``commit=``, the hash of the branch's tip. Each commit's committer
@@ -35,7 +35,7 @@ before. It applies the revision posted as ``ID``, which it reads from
 the thread ``mbox`` kept, where b4 alone would take a later revision of
 the series. Each commit ends with a ``Link:`` to its message, and b4
 reads your own configuration, the keys it checks attestation against
-included. A series that names no base, or one your tree lacks, is
+included. A series that names no base, or a base your tree lacks, is
 applied on what the worktree has checked out, so fetch the tree its
 maintainers apply to first. A series that does not apply changes
 nothing in the worktree.
@@ -49,16 +49,16 @@ its patches are the commits of the range.
 
 Both leave a record (:doc:`/records`) under the series' Message-ID, not
 under a commit of the worktree: ``b4/shazam.json`` for the series applied
-and ``b4/mbox.json`` for the thread fetched, each holding what b4
-printed. From the thread ``mbox`` saved, :cmd:`krecord` also writes
+and ``b4/mbox.json`` for the thread fetched, each holding b4's
+output. From the thread ``mbox`` saved, :cmd:`krecord` also writes
 ``series.json`` beside them: the subject, author and date of the series'
 first message, how many patches it has, and its cover letter. The thread
 itself is not kept there. A series that does not apply has these
-alone. ``--project`` names the project the worktree is of, ``linux``
-or ``qemu``, which the records lie under.
+alone. ``--project`` names the project of the worktree, ``linux`` or
+``qemu``, which the records lie under.
 
-A series of yours
-=================
+Series of a b4 prep branch
+==========================
 
 A series you prepare with ``b4 prep`` is a branch of your tree, and b4
 knows its commits. :src:`prep <tasks/b4/prep>` prints them for the
@@ -84,12 +84,12 @@ base and before the first patch, so ``COVER..TIP`` is the patches and
 task starts no unit and leaves no record. The ``prep`` workflow builds,
 checks and tests such a series (:doc:`/engines/dagu`).
 
-The keyring
-===========
+Keyring
+=======
 
 b4 checks each patch's signature with `patatt`_, against the keyrings
-your Git configuration lists. The red marks of a run with none mean no
-key was found, and the series applies all the same. `pgpkeys`_ is the
+your Git configuration lists. The red marks of a run with no keyring
+mean no key was found, and the series applies all the same. `pgpkeys`_ is the
 kernel.org developers' keyring:
 
 .. code-block:: console

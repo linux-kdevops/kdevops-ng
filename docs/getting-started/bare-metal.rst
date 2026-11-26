@@ -1,40 +1,40 @@
 .. SPDX-License-Identifier: copyleft-next-0.3.1
 
-======================
-A guest and bare metal
-======================
+=====================
+Guests and bare metal
+=====================
 
 A suite runs on the kernel under test, and that kernel runs in one of
 two places. A guest boots it in QEMU (:doc:`guest`), with nothing of
 the host's at stake, and a rebuild reaches it at the next start. On
-bare metal the host itself boots it, and the numbers are those of the
-host's hardware. The tasks and the workflows are the same for both;
-what differs is what each place gives a run, and what root has to set
-up beforehand.
+bare metal the host itself boots it, and the measurements are of the
+host's hardware. The tasks and the workflows are the same for both; the
+differences are in the environment of a run and in the setup root does
+beforehand.
 
-What differs
-============
+Differences
+===========
 
 .. list-table::
    :header-rows: 1
    :widths: 16 42 42
 
    * -
-     - A guest
+     - Guest
      - Bare metal
-   * - The kernel
+   * - Kernel
      - QEMU loads ``build/`` of the tree at each start.
      - Root installs each kernel and boots it, once for each.
-   * - The suite
+   * - Suite
      - Built in the disk, under root's ``~/.local/lib``
        (:doc:`/tasks/libguestfs`).
      - Built by its ``install`` task under your ``~/.local/lib``. Only
        fio runs so: blktests, fstests and pynfs need root, and run in
        guests alone.
-   * - Who runs it
+   * - Service manager
      - Root's service manager in the guest.
      - Your service manager, as you.
-   * - The device
+   * - Device
      - Emulated by QEMU, or the host's controller given to the guest
        through VFIO.
      - The host's kernel drives it, and you own its node.
@@ -42,25 +42,25 @@ What differs
      - The unit turns udev's watch off for the device itself.
      - Root's rule turns it off, once.
 
-A unit that runs as you on bare metal never asks for root. What it
-needs of root's, root sets up once, beforehand, and the unit checks
-for it and stops with the reason where something is missing, before it
-writes anything.
+A unit that runs as you on bare metal never asks for root. Root sets
+up what the unit needs from root once, beforehand, and the unit checks
+for that setup and stops with the reason where something is missing,
+before it writes anything.
 
 .. _bare-metal-root:
 
-Root's setup, once
-==================
+One-time root setup
+===================
 
-Nothing in kdevops-ng runs :cmd:`sudo`: each line below is yours to
+Nothing in kdevops-ng runs :cmd:`sudo`: each command below is yours to
 type, and none needs typing again for a later run. The packages of
 :doc:`requirements` and of each suite's page come first, with the
 :ref:`I/O accounting <requirements-io>` of the same page.
 
 .. _requirements-fio-device:
 
-The device
-----------
+NVMe device
+-----------
 
 A job on a real NVMe device needs root once, for the device alone. The
 device must not hold anything you keep, since a job overwrites it, and
@@ -80,7 +80,7 @@ whatever number the kernel gives it at boot:
 
 On bare metal fio runs as you, and opens the namespace for direct I/O.
 A udev rule gives you that one namespace, by its ``wwid``, and turns
-off udev's watch on it (`udev and the device`_). Put your user name in
+off udev's watch on it (`udev watch`_). Put your user name in
 place of ``YOU``:
 
 .. code-block:: text
@@ -126,7 +126,7 @@ keeps the binding across boots:
 
 On Fedora the install is ``sudo dnf install driverctl``. The rest,
 giving the VFIO nodes to the ``kvm`` group and raising the locked
-memory a user's machine may pin, is the generator's, on its page
+memory a user's machine may pin, is on the generator's page
 `PCI passthrough`_.
 
 The binding holds the controller for the guests on every boot, so the
@@ -139,8 +139,8 @@ on bare metal, root gives the controller back to the ``nvme`` driver:
 
    $ sudo driverctl unset-override 0000:41:00.0
 
-The bootloader
---------------
+Bootloader
+----------
 
 Each boot on bare metal runs one of two kernels, and the next is named
 for one boot alone, so that a kernel that fails to boot falls back to
@@ -161,12 +161,12 @@ On Fedora the last line is ``sudo grub2-mkconfig -o
 /boot/grub2/grub.cfg``. systemd-boot needs nothing: ``systemctl reboot
 --boot-loader-entry=`` names the entry for one boot.
 
-Root's part for each kernel
----------------------------
+Install and boot each kernel
+----------------------------
 
 Root installs each kernel the two trees build for the host, once for
-each build, and names the kernel of each boot. These are the lines no
-setup removes:
+each build, and names the kernel of each boot. These are the commands
+no setup removes:
 
 .. code-block:: console
    :caption: host
@@ -181,8 +181,8 @@ setup removes:
 installs its own kernels. ``grub-reboot`` takes the entry's title as
 ``/boot/grub/grub.cfg`` has it, under its submenu.
 
-udev and the device
-===================
+udev watch
+==========
 
 udev watches the disks it knows: ``60-block.rules`` of systemd gives
 ``nvme*``, ``sd*``, ``vd*`` and the like ``OPTIONS+="watch"``. Each time
@@ -205,9 +205,9 @@ the one device and keeps udev running.
 The unit of a job stops the watch for the device under test alone. In
 a guest it writes a rule of ``/run/udev/rules.d`` with ``nowatch`` for
 the device and triggers it, which takes one last probe before the
-job's first counters, and the guest's other devices keep theirs. On
-bare metal root's rule of `The device`_ gives it, and the unit stops
-with the reason where udev still watches the device.
+job's first counters, and the guest's other devices keep their watch.
+On bare metal root's rule of `NVMe device`_ sets ``nowatch``, and the
+unit stops with the reason where udev still watches the device.
 
 Up to systemd 262 udev lists the nodes it watches in
 ``/run/udev/watch``, which any user may read. Later releases watch
@@ -227,8 +227,8 @@ setup ends with ``udevadm trigger``.
 
 .. _bare-metal-steps:
 
-A series on the hardware, step by step
-======================================
+Run a series on the hardware
+============================
 
 The whole run of a series against its base, with fio, on the host that
 has the drive. The guests come first, while the controller is bound to
@@ -242,8 +242,8 @@ has the drive. The guests come first, while the controller is bound to
    ``atomic_write_boundary_bytes`` of its ``queue/`` in sysfs, and
    ``nawun``, ``nabsn`` and ``mdts`` of :cmd:`nvme` ``id-ns`` and
    ``id-ctrl``. The jobs write 16k, and a unit refuses a job larger
-   than the device takes.
-#. Root's setup (`Root's setup, once`_), the binding to ``vfio-pci``
+   than the device's limits.
+#. Root's setup (`One-time root setup`_), the binding to ``vfio-pci``
    included.
 #. Build fio for the host, and the disk with fio and blktests in it:
 
@@ -273,9 +273,9 @@ has the drive. The guests come first, while the controller is bound to
 #. Read the first record before any is committed: it should name the
    device by its kernel name and hold no serial number.
    ``records_commit`` is off by default.
-#. Root gives the controller back to ``nvme`` (`The device`_). Check
-   that udev no longer watches the namespace, with the line of
-   `udev and the device`_.
+#. Root gives the controller back to ``nvme`` (`NVMe device`_). Check
+   that udev no longer watches the namespace, with the command of
+   `udev watch`_.
 #. Build both trees for the host, with ``kernel-host`` for each:
 
    .. code-block:: console
@@ -287,7 +287,7 @@ has the drive. The guests come first, while the controller is bound to
       $ dagu --config engines/dagu/config.yaml start kernel-host -- \
           directory=~/.local/state/b4/CHANGE-ID/series
 
-#. Root installs both and boots one (`Root's part for each kernel`_).
+#. Root installs both and boots one (`Install and boot each kernel`_).
 #. On each boot, ``fio-host`` takes that kernel's samples and prints
    the kernel to boot next, which root boots. Five boots a side of two
    samples each give the ten (:ref:`fio-host`):

@@ -34,10 +34,10 @@ leave out every optional engine whose library happens to be there.
 tree that has the commit and an ``https`` address as ``url`` beside it,
 and the disk's task does the same in the disk. A record names the
 commit of the build that ran. :src:`tasks/fio/uninstall` removes the
-host's.
+host's build.
 
-The jobs
-========
+Jobs
+====
 
 A job is a file of :src:`tasks/fio/files/jobs`, which fio reads from
 your checkout, at the same path in a guest: a machine is not made for a
@@ -50,7 +50,7 @@ job. Each file says in its first lines what it shows.
 
 ``atomic-write``
    Two minutes of sequential atomic writes of 16k, 32 submitted in
-   one batch, after ten seconds that are not counted: the job to set
+   one batch, after ten seconds that are not counted: the job to compare
    a series against its base with, where ``atomic-merge`` only shows
    that writes merge.
 
@@ -68,14 +68,14 @@ job. Each file says in its first lines what it shows.
 ``precondition``
    One pass of random writes over the whole device with fio's
    SPRandom, which leaves it as hours of random writes would: the state
-   a drive's numbers are taken in (`A drive's starting state`_).
+   a drive's numbers are taken in (`Drive preconditioning`_).
 
 The device is not in a job file. Each names ``filename=${DEVICE}``, which
 fio expands from its environment, so the device is chosen when the job
 runs. A job writes to it and overwrites what it holds.
 
-Running a job
-=============
+Run a job
+=========
 
 :src:`tasks/fio/start` runs a job once on the kernel a Linux tree built,
 in the machine that boots it or, with ``--machine .host``, on this host
@@ -95,7 +95,7 @@ namespace whatever number the kernel gives it at boot. The first is the
 first namespace of QEMU's NVMe controller, the device of the fio
 family's machines. fio gets the kernel's name for it, as
 ``/dev/nvme0n1``: the link of a real drive holds its serial number or
-its EUI, which then stays out of what fio prints and of the record.
+its EUI, which then stays out of fio's output and of the record.
 
 The task runs fio as one unit that systemd starts and removes: a guest's
 system manager runs it as root, reached as :cmd:`systemctl` reaches it
@@ -103,7 +103,7 @@ with ``--host``, and on this host your own service manager runs it as
 you. It returns when the job is done, and succeeds where fio ran, as it
 did where a verify found a torn block: the error is the job's result, in
 the record. A job file fio could not read, which leaves no JSON, fails
-it. So does what the unit checks before fio starts:
+it. So do the unit's checks before fio starts:
 
 - that the kernel running is the tree's, so a host that did not boot
   the kernel under test runs nothing;
@@ -125,17 +125,17 @@ other task (:doc:`/tasks/index`):
    ├── stdout       what fio printed, its JSON document
    ├── stderr       its warnings and errors
    ├── exit         fio's exit status
-   ├── unit         the line the service manager ran
+   ├── unit         the command line the service manager ran
    ├── environment  DEVICE and IU as the job reads them
    ├── before.log   what before did, and after.log what after did
    ├── machine/     the processors and memory of the machine
    ├── device/      the device the job ran on
    ├── stat.before  the device's counters before the job
    ├── stat.after   and after it
-   └── cgroup/      what the kernel counted of the unit
+   └── cgroup/      the unit's resource usage, as the kernel counted it
 
-Before fio starts, :src:`tasks/fio/files/before` keeps what the device
-is in ``device/``: its model, firmware, transport and size and every
+Before fio starts, :src:`tasks/fio/files/before` keeps the device's
+attributes in ``device/``: its model, firmware, transport and size and every
 attribute of its ``queue/`` from sysfs, and for NVMe what :cmd:`nvme`
 ``id-ctrl`` and ``id-ns`` print. It writes ``environment``: ``DEVICE``,
 and ``IU``, the device's indirection unit, its optimal I/O size or else
@@ -144,8 +144,8 @@ ends, :src:`tasks/fio/files/after` keeps the rest. Both run in the unit, read
 from your checkout. fio's output goes to the files as it comes, so a
 run is followed with :cmd:`tail` on either side.
 
-The record
-==========
+Record
+======
 
 :src:`tasks/fio/record` files the sample that the job left, as a
 :term:`record <Record>` of the build that ran it, with kresults'
@@ -176,8 +176,8 @@ under test shows them, and the Identify fields that sysfs does not
 show, such as ``nsfeat``, whose bit 6 is the Multiple Atomicity Mode.
 No serial number, NQN or GUID is among them.
 
-A job that fails is filed too, as failed, with fio's exit status, what
-fio wrote to its standard error and no metric. fio prints such a job's
+A job that fails is filed too, as failed, with fio's exit status, fio's
+standard error and no metric. fio prints such a job's
 error before its document, so the task keeps the document alone, as
 ``fio.json`` in ``build/logs/fio-record/`` of the tree.
 
@@ -194,12 +194,12 @@ tab-separated, with the unit and which way is better:
    write_ios       257             count   lower
    write_merges    0               count   higher
 
-``iops``, ``bw`` and the two latencies are fio's, of the job's write
+``iops``, ``bw`` and the two latencies come from fio, for the job's write
 direction: the completion latency's mean and its 99th percentile.
 The last field of a line is the way the number improves, ``higher``
 or ``lower``: it says how to read a difference between two builds, and
 nothing of the one sample.
-``write_ios`` and ``write_merges`` are of the device's ``stat`` in
+``write_ios`` and ``write_merges`` come from the device's ``stat`` in
 sysfs, which the unit reads before and after the job: the
 writes the device completed and the ones the block layer merged, so
 ``atomic-merge`` shows a change in merging as a change
@@ -208,10 +208,10 @@ in these two. A job file that starts several jobs sets
 first.
 
 The record's exit status is fio's own, which the unit writes beside the
-JSON. Its start is the job's own, and its length runs to the
-time fio wrote the document. A pass means the job ran to the end, and says
-nothing of the numbers: they are what a record sets against the same
-job on another build.
+JSON. Its start time is the job's start time, and its duration runs to
+the time fio wrote the document. A pass means the job ran to the end,
+and says nothing of the numbers: a record's numbers are compared with
+the numbers of the same job on another build.
 
 Several samples
 ===============
@@ -268,13 +268,14 @@ job ran, whatever it found, and records each run.
 
 .. _fio-series:
 
-A series against its base
-=========================
+Compare a series against its base
+=================================
 
 Whether a series changes a number is a question for two kernels on the
-same machine: the series' and its base's. Make a machine for each, of
-one name, from the two trees a ``prep`` or a ``series`` run built, with
-the same QEMU and the same drop-in, so that only the kernel differs:
+same machine: the series' kernel and its base's kernel. Make a machine
+for each, of one name, from the two trees a ``prep`` or a ``series`` run
+built, with the same QEMU and the same drop-in, so that only the kernel
+differs:
 
 .. code-block:: console
    :caption: host
@@ -303,19 +304,20 @@ every run and stops both:
        shape=HEX
 
 The series' page of the site then has a table for the job: each metric
-with the base's samples, the series', and the change between them.
+with the base's samples, the series' samples, and the change between
+them.
 
-What makes the numbers comparable
----------------------------------
+Comparable samples
+------------------
 
 Two runs of one kernel never measure the same number, so a difference
-means something only beside how much the runs of each side differ among
-themselves. Four things keep that small, or keep it from passing for a
+means something only next to the variation among the runs of each side.
+Four things keep that variation small, or keep it from passing for a
 change:
 
 - The runs take turns. A host warms up, another program wakes, a cache
   fills: where all the base's runs come first, whatever changed in those
-  minutes counts for the series. In turn, it falls on both.
+  minutes counts for the series. In turn, it falls on both sides.
 - QEMU stays on four processors of the host, by the family's
   :src:`tasks/qemu-system/files/families/fio/fio-.qemu.d/20-cpus.conf`,
   so the scheduler does not move a guest's processors in
@@ -339,8 +341,8 @@ the hardware the series is for.
 
 .. _fio-passthrough:
 
-A device passed through
------------------------
+Pass a device through
+---------------------
 
 On the hardware the series is for, both machines take the host's NVMe
 controller through VFIO, once root has bound it to ``vfio-pci``
@@ -380,8 +382,8 @@ boot a sample, about 9 s, and the runs still take turns:
        shape=HEX device=/dev/disk/by-id/nvme-eui.0123456789abcdef \
        alone=true precondition=true
 
-A drive's starting state
-------------------------
+Drive preconditioning
+---------------------
 
 A drive's throughput depends on what was written to it before: a new or
 discarded drive writes into free blocks, and one written over many
@@ -394,8 +396,8 @@ writing at random until fio's steady state check holds takes hours. The
 samples then take turns on that drive, so what each changes falls on
 both kernels alike.
 
-The job takes the share of flash the vendor keeps spare as ``spr_op``,
-0.15 where the vendor gives none, and a drive of several terabytes more
+The job takes the drive's over-provisioning ratio as ``spr_op``, 0.15
+where the vendor gives none, and a drive of several terabytes more
 regions. A drive whose datasheet says otherwise gets a job of its own,
 from a copy of :src:`tasks/fio/files/jobs/precondition.fio`. The job
 writes for about as long as the drive takes to write its capacity once,
@@ -403,8 +405,8 @@ and a run of it that ends in an error stops the workflow.
 
 .. _fio-host:
 
-The kernel on the host
-----------------------
+Kernel on the host
+------------------
 
 On the host itself the kernel under test is installed, and each kernel
 needs a reboot, which is root's. Samples taken all of one kernel first
@@ -430,8 +432,8 @@ and boots it (:ref:`bare-metal-root`):
 Build both trees so, and have root install both. On each boot,
 ``fio-host`` finds which of the two kernels the host runs, with
 :src:`tasks/kernel/booted`, takes that tree's samples with ``fio`` and
-``machine=.host``, files them as the host's, with no shape, and prints
-the one to boot next:
+``machine=.host``, files them as the host's samples, with no shape, and
+prints the kernel to boot next:
 
 .. code-block:: console
    :caption: host
@@ -444,14 +446,14 @@ the one to boot next:
    booted=base
    next=series
 
-Root then boots the one ``next`` names, and the same line runs again,
-until each side has its samples: five boots a side of two samples each
+Root then boots the kernel ``next`` names, and the same command line runs
+again, until each side has its samples: five boots a side of two samples each
 give the ten. ``precondition=true`` brings the drive to the same state
 on each boot, which costs a pass over it each time. A host that runs
 neither tree's kernel fails the run before a sample.
 
-On the machine with the device
-------------------------------
+Run on bare metal
+-----------------
 
 :ref:`bare-metal-steps` gives the whole run on the host that has the
 drive, in order, from root's setup to the site's page.
@@ -494,8 +496,8 @@ device of its own. Debian and Ubuntu install :cmd:`nvme` in
 
          $ sudo apt install jq make gcc libaio-dev zlib1g-dev nvme-cli
 
-A device of your own
---------------------
+Device access
+-------------
 
 A job on a real NVMe device needs root once, to give you the device on
 bare metal and to bind its controller to ``vfio-pci`` for the guests

@@ -66,8 +66,8 @@ and held to 80 columns by :cmd:`doc8` (:doc:`/getting-started/requirements`):
              python3-sphinx-copybutton python3-sphinx-design \
              python3-sphinx-autobuild python3-doc8
 
-None of the three packages pyright. `Fedora`_ has no shfmt and no doc8, and
-`Ubuntu`_ no ruff. The `Nix`_ shell has them all.
+None of the three distributions packages pyright. `Fedora`_ has no shfmt and
+no doc8, and `Ubuntu`_ no ruff. The `Nix`_ shell has them all.
 
 .. _contributing-checks:
 
