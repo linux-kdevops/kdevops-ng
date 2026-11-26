@@ -67,10 +67,10 @@ watched() {
 }
 if watched; then
 	[ "$EUID" -eq 0 ] ||
-		fail "udev watches $name and reads it each time fio closes it: give it OPTIONS+=\"nowatch\" (docs/getting-started/bare-metal.rst)"
+		fail "udev watches $name and reads it each time fio closes it: give it OPTIONS+=\"nowatch\" (docs/getting-started/requirements.rst)"
 	mkdir --parents /run/udev/rules.d
 	echo "ACTION!=\"remove\", SUBSYSTEM==\"block\", KERNEL==\"$name\", OPTIONS+=\"nowatch\"" \
-		>/run/udev/rules.d/90-kdevops-ng-fio.rules
+		>/run/udev/rules.d/90-fio.rules
 	udevadm control --reload
 	udevadm trigger --action=change --settle "/dev/$name"
 	! watched || fail "udev still watches $name"
