@@ -5,8 +5,8 @@ Dagu
 ====
 
 `Dagu`_ runs the :term:`workflows <Workflow>` of kdevops-ng. A workflow
-is a YAML file under :src:`engines/dagu/dags`, and each of its steps
-runs one :term:`task <Task>` or another workflow: no step holds a
+is a YAML file under :src:`engines/dagu/dags`. Each step of a workflow
+runs one :term:`task <Task>` or another workflow. No step holds a
 command of a :term:`tool <Tool>`.
 
 .. code-block:: console
@@ -16,12 +16,13 @@ command of a :term:`tool <Tool>`.
    $ dagu --config engines/dagu/config.yaml start kernel -- \
        directory=~/linux profile=guest+block-layer
 
-Run :cmd:`dagu` at the top of the :term:`checkout <Checkout>`: the paths
-of :src:`engines/dagu/config.yaml` start there. In a terminal
-``dagu start`` shows the step that runs and the lines it prints, and
-ends with a tree of the steps, each with its verdict, its duration and
-its last lines. The full output of a step is a file under
-``~/.local/state/dagu/logs``, which the tree names.
+Run :cmd:`dagu` at the top of the :term:`checkout <Checkout>`, because
+the paths in :src:`engines/dagu/config.yaml` start there. In a
+terminal, ``dagu start`` shows the running step and the lines it
+prints. When the run ends, ``dagu start`` prints a tree of the steps,
+each with its verdict, its duration and its last lines. The full output
+of each step is stored in a file under ``~/.local/state/dagu/logs``, and
+the tree names that file.
 
 .. _engines-dagu-install:
 
@@ -50,13 +51,13 @@ install it for your user without root, and remove it again:
    $ tasks/dagu/uninstall
 
 :src:`build <tasks/dagu/build>` runs :cmd:`go build` on Dagu's command,
-without the pages its server serves, and stamps the version
-:cmd:`git describe` gives the tree. Go downloads the modules the tree
-names, about 300 of them, into its own cache on the first build, which
-no other build of a tool here does. The binary is ``build/dagu``,
-and :src:`install <tasks/dagu/install>` puts it under
-``~/.local/lib/dagu``, with ``~/.local/bin/dagu`` linked to it. The
-build needs `Go`_, and the workflows :cmd:`jq`:
+without the pages that Dagu's server serves. It stamps the binary with
+the version that :cmd:`git describe` gives for the tree. On the first
+build, Go downloads the modules that the tree names, about 300 of them,
+into its own cache. No other build of a tool in kdevops-ng does this.
+The binary is ``build/dagu``. :src:`install <tasks/dagu/install>` puts
+the binary under ``~/.local/lib/dagu`` and links ``~/.local/bin/dagu``
+to it. The build needs `Go`_, and the workflows need :cmd:`jq`:
 
 .. tab-set::
    :sync-group: distro
@@ -88,10 +89,11 @@ build needs `Go`_, and the workflows :cmd:`jq`:
 Workflows
 =========
 
-A workflow takes its inputs as ``name=value`` after ``--``, each named
-for the option of the task it becomes, with ``_`` for ``-``. A list is
-a JSON array. Each workflow's file declares its inputs with their
-defaults, and Dagu refuses a name it does not declare:
+A workflow takes its inputs as ``name=value`` pairs after ``--``. Each
+input is named for the option of the task that receives it, with ``_``
+in place of ``-``. A list is given as a JSON array. The file of each
+workflow declares its inputs with their defaults, and Dagu refuses an
+input that the file does not declare:
 
 .. code-block:: console
    :caption: host
@@ -113,111 +115,127 @@ defaults, and Dagu refuses a name it does not declare:
        modules, makes the initrd that boots them, and writes the
        build's ``compile_commands.json``.
    * - :src:`qemu <engines/dagu/dags/qemu.yaml>`
-     - Downloads a QEMU tree's subprojects, configures it for its
-       targets and builds it, for a machine to run (:doc:`/tasks/qemu`).
+     - Downloads the subprojects of a QEMU tree, configures the tree for
+       its targets and builds it for a machine to run
+       (:doc:`/tasks/qemu`).
    * - :src:`prep-qemu <engines/dagu/dags/prep-qemu.yaml>`
-     - Builds the QEMU of the b4 prep branch a QEMU tree has checked
-       out, and has machines run it.
+     - Builds the QEMU of the b4 prep branch that a QEMU tree has checked
+       out, and has machines run that build.
    * - :src:`kernel-check <engines/dagu/dags/kernel-check.yaml>`
      - Runs each check of :doc:`/tasks/kernel` that has something to
        look at in a series.
    * - :src:`blktests-disk <engines/dagu/dags/blktests-disk.yaml>`
-     - Makes the disk the machines are overlays of, from a
-       distribution's image and your blktests tree, and your fio tree
-       where ``fio`` names one.
+     - Makes the disk that the machines of the blktests and fio families
+       are overlays of, from a distribution's image and your blktests
+       tree. When the ``fio`` input names your fio tree, the disk gets
+       that tree too.
    * - :src:`blktests-machine <engines/dagu/dags/blktests-machine.yaml>`
-     - Makes one machine of the blktests or the fio family for a tree.
+     - Makes one machine of the blktests family or the fio family for a
+       tree.
    * - :src:`blktests <engines/dagu/dags/blktests.yaml>`
-     - Starts a machine, files and resumes what an interrupted run left,
-       runs groups or tests in it and files their records.
+     - Starts a machine. When an earlier run was cut short, writes the
+       records of what that run left and resumes it. Then runs groups or
+       tests in the machine and writes their records.
    * - :src:`blktests-requirements
        <engines/dagu/dags/blktests-requirements.yaml>`
-     - Prints the requirements a machine does not meet for each group,
-       without running a test.
+     - Prints, for each group, the requirements that a machine does not
+       meet, without running a test.
    * - :src:`family-remove <engines/dagu/dags/family-remove.yaml>`
-     - Removes the machines of a family, the lines they share, and a
-       distribution's disk.
+     - Removes the machines of a family, the configuration that those
+       machines share under ``~/.config/qemu/systemd``, and the disk of a
+       distribution.
    * - :src:`disk-machine <engines/dagu/dags/disk-machine.yaml>`
-     - Makes a machine of the disk family, which boots its
-       distribution's kernel from its disk as a bare-metal host does.
+     - Makes a machine of the disk family. The machine boots its
+       distribution's kernel from its disk, as a bare-metal host does.
    * - :src:`kernel-install <engines/dagu/dags/kernel-install.yaml>`
-     - Installs a tree's kernel in such a machine and starts it again
-       on that kernel.
+     - Installs a tree's kernel in a machine of the disk family and
+       starts the machine again on that kernel.
    * - :src:`fstests-disk <engines/dagu/dags/fstests-disk.yaml>`,
        :src:`fstests-machine <engines/dagu/dags/fstests-machine.yaml>`,
        :src:`fstests <engines/dagu/dags/fstests.yaml>`
-     - The same three for fstests: its disk, a machine of a section,
-       and a run of groups or tests that is filed (:doc:`/tasks/fstests`).
+     - The same three workflows for fstests: the fstests disk, a machine
+       for one section, and a run of groups or tests that writes their
+       records (:doc:`/tasks/fstests`).
    * - :src:`fstests-requirements
        <engines/dagu/dags/fstests-requirements.yaml>`
-     - Prints the requirements a machine does not meet for each test of
-       a group of fstests, without running a test.
+     - Prints, for each test of a group of fstests, the requirements that
+       a machine does not meet, without running a test.
    * - :src:`pynfs-disk <engines/dagu/dags/pynfs-disk.yaml>`
-     - Makes the disk the pynfs machines are overlays of, from a
+     - Makes the disk that the pynfs machines are overlays of, from a
        distribution's image and your pynfs tree (:doc:`/tasks/pynfs`).
    * - :src:`pynfs-machine <engines/dagu/dags/pynfs-machine.yaml>`
      - Makes one machine of the pynfs family for a tree.
    * - :src:`pynfs <engines/dagu/dags/pynfs.yaml>`
-     - Starts a machine, runs pynfs against its guest's own NFS server
-       and files its records.
+     - Starts a machine, runs pynfs against the NFS server of the
+       machine's own guest, and writes the records.
    * - :src:`kernel-host <engines/dagu/dags/kernel-host.yaml>`
      - Builds a tree's kernel for this host, from the configuration of
-       the kernel it runs (:doc:`/tasks/fio`).
+       the kernel that the host runs (:doc:`/tasks/fio`).
    * - :src:`fio-host <engines/dagu/dags/fio-host.yaml>`
-     - On a host booted into the kernel of a series or of its base,
-       files that tree's samples of a fio job and names the kernel to
-       boot next.
+     - On a host booted into the kernel of a series or of its base, runs
+       a fio job and writes each run to the records as a sample of the
+       booted kernel's tree. Then names the kernel to boot next.
    * - :src:`fio-precondition <engines/dagu/dags/fio-precondition.yaml>`
      - Brings a device to its random write steady state with fio's
-       SPRandom, before the samples of a job.
+       SPRandom, before the samples of a fio job.
    * - :src:`fio-install <engines/dagu/dags/fio-install.yaml>`
-     - Builds fio from your tree and installs it for you, where a machine
-       finds it too (:doc:`/tasks/fio`).
+     - Builds fio from your tree and installs it for you, in a place
+       where a machine finds it too (:doc:`/tasks/fio`).
    * - :src:`fio <engines/dagu/dags/fio.yaml>`
      - Runs a fio job a number of times in a machine, or on this host,
-       and files each run.
+       and writes the records of each run.
    * - :src:`fio-series <engines/dagu/dags/fio-series.yaml>`
-     - Runs a fio job on the machine of a series and the machine of its
-       base in turn and files each run (:ref:`fio-series`).
+     - Runs a fio job in turn on the machine of a series and on the
+       machine of its base, and writes the records of each run
+       (:ref:`fio-series`).
    * - :src:`fio-sample-alone <engines/dagu/dags/fio-sample-alone.yaml>`
-     - Starts a machine, runs a fio job once, files it and stops the
-       machine, for machines that take turns at one device.
+     - Starts a machine, runs a fio job once, writes the records of the
+       run and stops the machine. Machines that take turns at one device
+       use this workflow.
    * - :src:`series <engines/dagu/dags/series.yaml>`
-     - Applies a series posted to a list, builds it and its base, checks
-       both, runs each machine's group on both kernels at once, and
-       each test that turned again.
+     - Applies a series posted to a list, builds the series and its
+       base, and checks both. Then runs each machine's group on both
+       kernels at once, and runs again each test that changed verdict.
    * - :src:`prep <engines/dagu/dags/prep.yaml>`
-     - Does the same for the series of the b4 prep branch a tree of
-       yours has checked out, which no list has yet.
+     - Does the same as ``series`` for the series of the b4 prep branch
+       that a tree of yours has checked out, which no list has yet.
    * - :src:`prep-kernel <engines/dagu/dags/prep-kernel.yaml>`
-     - Builds the kernel of that branch and nothing else, and has
-       machines boot it.
+     - Builds only the kernel of the b4 prep branch, and has machines
+       boot that kernel.
    * - :src:`lore <engines/dagu/dags/lore.yaml>`
      - Fetches from lore the series that change the files of a kernel
-       profile's ``MAINTAINERS`` entry, and files each as a record
-       (:doc:`/tasks/lorefetch`).
+       profile's ``MAINTAINERS`` entry, and writes each series as a
+       record (:doc:`/tasks/lorefetch`).
    * - :src:`records-commit <engines/dagu/dags/records-commit.yaml>`
      - Commits each record directory with changes.
 
-``kernel-check`` runs ``kernel-check-range``, ``kernel-check-file`` and
-``kernel-check-tree`` for a check of commits, of one object or file,
-and of the whole tree. Each asks the records first, with the ``found``
-task of its kind, and runs the check only where they do not hold its
-run. ``series`` and ``prep`` each say what the series is and hand it
-to ``series-trees``, which runs ``series-kernel`` once for each
-compiler, to build and check the series and its base, and
-``series-machine`` for each machine. That one makes the two machines of
-the name and runs both at once, then ``series-pass`` for each time the
-tests that turned run again. ``fio`` and ``fio-series`` run
-``fio-sample`` for each run, and ``fio-series`` with ``alone=true``
-runs ``fio-sample-alone``.
+``kernel-check`` runs three workflows, one for each kind of check:
+
+- ``kernel-check-range`` for a check of commits.
+- ``kernel-check-file`` for a check of one object or file.
+- ``kernel-check-tree`` for a check of the whole tree.
+
+Each of the three first asks the records, with the ``found`` task of
+its kind. It runs the check only where the records do not hold the run
+of that check.
+
+``series`` and ``prep`` each say what the series is and hand it to
+``series-trees``. ``series-trees`` runs ``series-kernel`` once for each
+compiler, to build and check the series and its base. It also runs
+``series-machine`` once for each machine. ``series-machine`` makes the
+two machines of the name and runs both at once. It then runs
+``series-pass`` once for each time that the tests that changed verdict
+run again.
+
+``fio`` and ``fio-series`` run ``fio-sample`` for each run. With
+``alone=true``, ``fio-series`` runs ``fio-sample-alone`` instead.
 
 Check a series
 ==============
 
-``kernel-check`` takes the tree to check and the tree whose series says
-what to check, which is the same tree, or the series' tree for a check
-of its base:
+``kernel-check`` takes two trees: the tree to check, and the tree whose
+series says what to check. These are the same tree, except for a check
+of a series' base, where the second tree is the series' tree:
 
 .. code-block:: console
    :caption: host
@@ -226,61 +244,80 @@ of its base:
    $ dagu --config engines/dagu/config.yaml start kernel-check -- \
        directory=~/linux series=~/linux range=v7.3.. past_ref=v7.3
 
-It lists what the series changes with ``sources`` and ``objects``, then
-runs ``w1``, ``sparse``, ``smatch`` and ``coccicheck`` on each object,
-``kernel-doc`` on each source file, ``headerdep`` and ``headercheck``
-on each header, and ``htmldocs`` on each directory of ``Documentation``.
-A check of the whole tree runs where the series changes what it reads:
-``checkkconfigsymbols`` and ``kconfig-sym-check`` for a ``Kconfig``
-file, ``refcheckdocs`` for ``Documentation``, ``testdocs`` for the
-documentation's tools, the self-test of ``MAINTAINERS`` for that file,
-and the Rust checks for Rust code. ``clang-tidy`` and ``clang-analyzer``
-run under ``LLVM=1`` alone. With ``range`` it also runs ``checkpatch``
-and ``get_maintainer``, and ``check-uapi`` where a UAPI header changed.
+``kernel-check`` lists what the series changes with ``sources`` and
+``objects``. It then runs these checks:
 
-``LLVM`` is an input of ``kernel`` and ``kernel-check``, which their
-tasks get as kbuild's variable: ``LLVM=1`` after the ``--`` builds and
-checks with LLVM. Dagu gives a step the input, empty unless you set it,
-whatever the shell that started it has exported.
+- ``w1``, ``sparse``, ``smatch`` and ``coccicheck`` on each object.
+- ``kernel-doc`` on each source file.
+- ``headerdep`` and ``headercheck`` on each header.
+- ``htmldocs`` on each directory of ``Documentation``.
 
-A check that fails leaves the others to run, and the findings of a
-check are in its :term:`record <Record>`: the workflow succeeded where
-its checks ran.
+A check of the whole tree runs where the series changes what that check
+reads:
+
+- ``checkkconfigsymbols`` and ``kconfig-sym-check`` for a ``Kconfig``
+  file.
+- ``refcheckdocs`` for ``Documentation``.
+- ``testdocs`` for the documentation's tools.
+- The self-test of ``MAINTAINERS`` for that file.
+- The Rust checks for Rust code.
+
+``clang-tidy`` and ``clang-analyzer`` run only under ``LLVM=1``. With
+``range``, ``kernel-check`` also runs ``checkpatch`` and
+``get_maintainer``, and runs ``check-uapi`` where a UAPI header changed.
+
+``LLVM`` is an input of ``kernel`` and of ``kernel-check``. Their tasks
+receive it as the kbuild variable of the same name. With ``LLVM=1``
+after the ``--``, the workflows build and check with LLVM. Dagu gives
+each step the value of the input, which is empty unless you set it. A
+value of ``LLVM`` that the shell exported before it started Dagu does
+not reach the step.
+
+A check that fails does not stop the other checks. The findings of a
+check are in its :term:`record <Record>`. The workflow succeeds when its
+checks have run.
 
 Posted series
 =============
 
-``series`` fetches every remote of your tree (:doc:`/tasks/git`), and
-adds two worktrees of it under ``~/.local/state/b4``,
-in a directory named for the Message-ID: ``series``, where b4 applies
-the series (:doc:`/tasks/b4`), and ``base``, at the commit the series
-names as its base. It builds both with ``kernel``, checks both with
-``kernel-check``, the base for what the series was checked for, makes
-the disk, and for each name of ``machines`` makes ``NAME-series`` and
-``NAME-base`` and runs the name's group of blktests in both at once.
+``series`` fetches every remote of your tree (:doc:`/tasks/git`). It
+then adds two worktrees of the tree under ``~/.local/state/b4``, in a
+directory named for the Message-ID:
 
-Before the series' last commit it builds each earlier one, in the same
-worktree: :cmd:`git` ``bisect`` may stop at any of them, and a commit
-that does not build leaves its :term:`record <Record>` under its own
-name. It then builds and checks everything once more with LLVM, in two
-more worktrees, ``series-llvm`` and ``base-llvm``, since a build
-directory holds one compiler's objects. ``clang-tidy`` and
-``clang-analyzer`` run there alone. The machines boot the kernels GCC
-built, and what fails under LLVM stops none of them.
-``pynfs_machines`` names machines of the pynfs family the same way, as
-``pynfs-v41``, whose disk is made from ``pynfs_copy_in``
-(:doc:`/tasks/pynfs`).
-``fstests_machines`` and ``fstests_copy_in`` do the same for fstests,
-as ``fstests-nfs-v42`` (:doc:`/tasks/fstests`).
-The base's group does not run where the records hold its run already,
+- ``series``, where b4 applies the series (:doc:`/tasks/b4`).
+- ``base``, at the commit that the series names as its base.
+
+The workflow builds both worktrees with ``kernel`` and checks both with
+``kernel-check``. The base is checked for what the series was checked
+for. The workflow then makes the disk. For each name in ``machines``, it
+makes ``NAME-series`` and ``NAME-base`` and runs the name's group of
+blktests in both machines at once.
+
+Before it builds the series' last commit, the workflow builds each
+earlier commit in the same worktree. :cmd:`git` ``bisect`` may stop at
+any of these commits, and a commit that does not build leaves its
+:term:`record <Record>` under its own name. The workflow then builds
+and checks everything once more with LLVM, in two more worktrees,
+``series-llvm`` and ``base-llvm``, because a build directory holds the
+objects of one compiler only. ``clang-tidy`` and ``clang-analyzer`` run
+only in these two worktrees. The machines boot the kernels that GCC
+built, and a failure under LLVM does not stop any of the machines.
+
+``pynfs_machines`` names machines of the pynfs family in the same way,
+such as ``pynfs-v41``. The disk of these machines is made from
+``pynfs_copy_in`` (:doc:`/tasks/pynfs`). ``fstests_machines`` and
+``fstests_copy_in`` do the same for fstests, with names such as
+``fstests-nfs-v42`` (:doc:`/tasks/fstests`).
+
+The base's group does not run where the records already hold its run
 on the same commit and ``.config``, with the same blktests, QEMU and
-machine (:doc:`/tasks/blktests`): many series have one base. As
-it ends, however it ends, it commits the records filed since it started.
+machine (:doc:`/tasks/blktests`). Many series share one base. However
+the workflow ends, it commits the records written since it started.
 
-A test may take its guest down. The group then stops, what it left is
-filed, and the workflow runs the group again from the next test, up to
-``retries`` times, 2 unless you say otherwise. A group that still has
-not run to its end fails the run.
+A test may take its guest down. The group then stops, and the workflow
+writes the records of what the group left. The workflow then runs the
+group again from the next test, up to ``retries`` times, which defaults
+to 2. A group that still has not run to its end fails the run.
 
 Each test runs once on the base kernel and once on the series kernel,
 which gives one sample per kernel. When both groups have finished,
@@ -291,17 +328,18 @@ when it fails on the base and passes on the series, or the reverse.
 times, which defaults to 10. After each pass it writes the records and
 commits them. With ``confirm=0``, no test runs again.
 
-Then it removes the two machines, with their disks and what the guests
-left in their shares, which the records hold by then. A run that
-failed keeps them: the same line again resumes the group in them, and
-they are there to look at.
+Then ``series-machine`` removes the two machines, with their disks and
+what the guests left in their shares. By then the records hold what the
+guests left. A run that failed keeps the two machines. Running the same
+command line again resumes the group in them, and you can inspect the
+machines.
 
 Series of a b4 prep branch
 ==========================
 
-``prep`` takes a series no list has yet: the `b4`_ prep branch your
-tree has checked out. Its one input is that tree, and it takes the
-other inputs of ``series``:
+``prep`` takes a series that no list has yet: the `b4`_ prep branch
+that your tree has checked out. Its one required input is that tree. It
+also takes the other inputs of ``series``:
 
 .. code-block:: console
    :caption: host
@@ -310,25 +348,27 @@ other inputs of ``series``:
    $ dagu --config engines/dagu/config.yaml start prep -- directory=~/linux
 
 b4 says what the series is (:doc:`/tasks/b4`): its base, its first and
-last commits, and the change-id, which names the directory of the
-worktrees under ``~/.local/state/b4``. The run then goes as a run of
-``series`` does, on what the branch has committed, and your tree is free
-while the run lasts. b4 reads no branch of a tree with uncommitted
-changes, so commit or stash them before the run starts. The series is
-filed with the branch as its ref. Run again after an amend or a rebase,
-the worktrees move to the new commits, :cmd:`make` builds what changed,
-and a check of a commit the records hold already is skipped.
+last commits, and the change-id. The change-id names the directory of
+the worktrees under ``~/.local/state/b4``. The run then goes as a run of
+``series`` does, on what the branch has committed. Your tree stays free
+for other work while the run lasts. b4 reads no branch of a tree with
+uncommitted changes, so commit or stash them before the run starts.
+``prep`` writes the series to the records with the branch as its ref.
+When you run ``prep`` again after an amend or a rebase, the worktrees
+move to the new commits and :cmd:`make` builds what changed. A check of
+a commit that the records already hold is skipped.
 
-An unposted branch is yours alone, so ``prep``, ``prep-kernel`` and
-``fio`` file their records and commit none of them in the tree of
-records. ``records_commit=true`` has a run commit what it filed, as
-``series`` does for a series from a list.
+A branch that is not posted is yours alone. ``prep``, ``prep-kernel``
+and ``fio`` therefore write their records but commit none of them in the
+tree of records. With ``records_commit=true``, a run commits the records
+it wrote, as ``series`` does for a series from a list.
 
 Between two runs, ``prep-kernel`` builds the branch's last commit in
-the series' worktree and runs no check and no test. Each machine of
+the series' worktree, and runs no check and no test. Each machine of
 ``machines`` boots that build from its next start
-(:doc:`/tasks/qemu-system`). It files the branch as the series of the
-build's records, and of the records of a suite run after it:
+(:doc:`/tasks/qemu-system`). ``prep-kernel`` writes the branch as the
+series in the records of the build, and in the records of a suite that
+runs after the build:
 
 .. code-block:: console
    :caption: host
@@ -338,19 +378,20 @@ build's records, and of the records of a suite run after it:
        directory=~/linux 'machines=["blktests-nvme-series"]'
    $ tasks/qemu-system/restart --machine blktests-nvme-series
 
-It takes ``profile`` as ``prep`` does, with the same default: give
-both the same profiles, or the build is configured anew. It writes the
-machine's file again, so it takes the ``distribution`` of the machine's
-disk too. Both workflows leave ``build/compile_commands.json`` in your
-tree, for your editor, from the build of the worktree
-(:doc:`/tasks/kernel`): ``prep`` from the LLVM build, ``prep-kernel``
-from the build it made. ``prep`` leaves ``build/rust-project.json``
-there too, where LLVM's build has Rust.
+``prep-kernel`` takes ``profile`` as ``prep`` does, with the same
+default. Give both workflows the same profiles, or the build is
+configured anew. ``prep-kernel`` writes the machine's file again, and
+for that it also takes the ``distribution`` of the machine's disk. Both
+workflows leave ``build/compile_commands.json`` in your tree for your
+editor, from the build of the worktree (:doc:`/tasks/kernel`). ``prep``
+leaves the file from the LLVM build, and ``prep-kernel`` leaves it from
+the build that ``prep-kernel`` made. Where the LLVM build has Rust,
+``prep`` also leaves ``build/rust-project.json`` in your tree.
 
-``prep-qemu`` does the same for a b4 prep branch of a QEMU tree: it
-builds the branch's last commit in a worktree of its own, under the
-branch's change-id, with ``qemu``. Each machine of ``machines`` runs
-that build from its next start:
+``prep-qemu`` does the same for a b4 prep branch of a QEMU tree. It
+builds the branch's last commit with ``qemu``, in a worktree of its own
+named for the branch's change-id. Each machine of ``machines`` runs that
+build from its next start:
 
 .. code-block:: console
    :caption: host
@@ -363,11 +404,11 @@ that build from its next start:
 Install a kernel in a machine
 =============================
 
-``disk-machine`` makes a machine whose disk boots itself, and
-``kernel-install`` installs a built tree's kernel there as its
-distribution does, then starts the machine again
-(:doc:`/tasks/qemu-system`). The tree is one in your home, as the
-worktree ``kernel`` built:
+``disk-machine`` makes a machine whose disk boots itself.
+``kernel-install`` installs the kernel of a built tree in that machine
+as the machine's distribution does, then starts the machine again
+(:doc:`/tasks/qemu-system`). The tree is one in your home, such as the
+worktree that ``kernel`` built:
 
 .. code-block:: console
    :caption: host
@@ -379,10 +420,10 @@ worktree ``kernel`` built:
        machine=disk-fedora directory=~/linux
    $ ssh disk-fedora uname --kernel-release
 
-Build the tree with the distribution's profile beside ``guest`` where
-it has one: Fedora's auditd fails on a kernel without ``fedora``. For
-UEFI in place of SeaBIOS, give ``disk-machine`` the drop-in and build
-with the ``uefi`` profile:
+Where the distribution has a profile, build the tree with that profile
+beside ``guest``. Fedora's auditd fails on a kernel built without
+``fedora``. For UEFI in place of SeaBIOS, give ``disk-machine`` the UEFI
+drop-in and build with the ``uefi`` profile:
 
 .. code-block:: console
    :caption: host
@@ -394,9 +435,9 @@ with the ``uefi`` profile:
    $ dagu --config engines/dagu/config.yaml start kernel -- \
        directory=~/linux profile=guest+uefi+fedora
 
-``prep-kernel`` installs the branch's build in each machine of the disk
-family among its ``machines``, with ``kernel-install``.
-``family-remove`` takes the machines of a family away again:
+``prep-kernel`` uses ``kernel-install`` to install the branch's build in
+each machine of the disk family among its ``machines``.
+``family-remove`` removes the machines of a family again:
 
 .. code-block:: console
    :caption: host
@@ -408,9 +449,9 @@ family among its ``machines``, with ``kernel-install``.
 Retries and reruns
 ==================
 
-A step that fails stops what needs it, and the workflow ends as failed.
-``dagu retry`` runs it again from the step that failed, with the
-outputs of the earlier steps:
+A step that fails stops the steps that depend on it, and the workflow
+ends as failed. ``dagu retry`` runs the workflow again from the step
+that failed, with the outputs of the earlier steps:
 
 .. code-block:: console
    :caption: host
@@ -418,18 +459,21 @@ outputs of the earlier steps:
 
    $ dagu --config engines/dagu/config.yaml retry --run-id ID series
 
-``dagu start`` again runs every step. A task then does only what is
-left to do: :cmd:`make` builds what changed, a worktree that is there
-stays, and a check whose run the records hold is skipped.
+``dagu start`` again runs every step. Each task then does only the work
+that is left:
+
+- :cmd:`make` builds what changed.
+- A worktree that already exists stays.
+- A check whose run the records hold is skipped.
 
 Facts
 =====
 
 A task prints a fact as a ``name=value`` line among the lines of its
-log, and Dagu reads a step's outputs from a file of its own.
-:src:`engines/dagu/facts` stands between the two: it runs the task,
-prints the task's output, and hands Dagu the facts the step names.
-A list is every line of a name, with the line that counts them:
+log. Dagu reads the outputs of a step from a file of its own.
+:src:`engines/dagu/facts` connects the two. It runs the task, prints the
+task's output, and hands Dagu the facts that the step names. A list is
+every line of one name, together with the line that counts those lines:
 
 .. code-block:: yaml
    :caption: engines/dagu/dags/kernel-check.yaml
@@ -441,12 +485,13 @@ A list is every line of a name, with the line that counts them:
      outputs:
        - {name: objects, type: json}
 
-A list whose count is missing, or is not its length, fails the step: an
-empty list and one that was not read whole look the same without it.
+A list whose count is missing, or does not match the length of the
+list, fails the step. Without the count, an empty list and a list that
+was not read whole look the same.
 
-Dagu gives a step each input of its workflow as a variable of the
-environment too. A task clears every such variable as it starts: its
-inputs are its options, and nothing else.
+Dagu also gives a step each input of its workflow as an environment
+variable. Each task clears every such variable as it starts, because a
+task's inputs are its options and nothing else.
 
 .. _b4: https://b4.docs.kernel.org
 .. _Dagu: https://github.com/dagucloud/dagu

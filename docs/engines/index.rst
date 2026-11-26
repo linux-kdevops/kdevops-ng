@@ -4,13 +4,14 @@
 Engines
 =======
 
-A :term:`workflow <Workflow>` orders :term:`tasks <Task>`: which run,
-in what order, on which earlier result, and how often again. It is
-written for one :term:`engine <Engine>`, in that engine's language, and
-holds no command of a :term:`tool <Tool>`: the tasks have those, so a
-workflow for another engine writes the control flow again and nothing
-more. The workflows of an engine are under ``engines/``, in a
-directory of its name.
+A :term:`workflow <Workflow>` orders :term:`tasks <Task>`. It says which
+tasks run, in what order, which earlier task's output each one takes,
+and how many times a task runs again. A workflow is written for one
+:term:`engine <Engine>`, in that engine's language. It holds no command
+of a :term:`tool <Tool>`, because the tasks hold those commands. A
+workflow for another engine therefore writes the control flow again and
+nothing more. The workflows of each engine are under ``engines/``, in a
+directory named for the engine.
 
 .. toctree::
    :maxdepth: 1
