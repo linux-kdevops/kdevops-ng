@@ -11,27 +11,55 @@ A :term:`task <Task>` calls every other :term:`tool <Tool>` by its name. The
 Distributions
 =============
 
-kdevops-ng supports four host distributions: `Debian`_ testing, `Fedora`_
-Rawhide, the `Ubuntu`_ development release, and `Nix`_ on the `nixpkgs`_
-unstable branch. Nix is recommended because it pins the version of every
-tool. Two hosts then use identical builds of each tool, and every
-:doc:`record </records>` identifies those builds.
+kdevops-ng runs on any distribution that has systemd 258: `Debian`_ from
+release 14, which is now testing, `Fedora`_ from release 43 and `Ubuntu`_
+from release 26.04 LTS. It provides the list of packages to install on
+each of the three, and a flake for `Nix`_. Nix is recommended because it
+pins the version of every tool. Two hosts then use identical builds of
+each tool, and every :doc:`record </records>` identifies those builds.
+
+No task installs a package or runs :cmd:`sudo`, so no task runs
+``sudo apt install``. You install the tools once, and tasks and
+:term:`workflows <Workflow>` are then the same on every distribution.
 
 Nix
 ---
 
-With Nix, the flake of kdevops-ng replaces every package list on these
-pages. In the :term:`checkout <Checkout>`, one command opens a shell that has
-all the tools:
+Nix is a package manager and installs beside the packages of another
+distribution. The host's distribution then provides only the kernel and
+systemd.
 
-.. code-block:: console
-   :caption: host
-   :class: cmd-host
+Installation
+~~~~~~~~~~~~
 
-   $ nix develop
+Install Nix as its manual describes, as a `multi-user`_ or a
+`single-user`_ installation:
 
-``nix develop`` needs the :cmd:`nix` command and flakes to be enabled.
-Enable both once:
+.. tab-set::
+
+   .. tab-item:: Multi-user
+
+      .. code-block:: console
+         :caption: host
+         :class: cmd-host
+
+         $ curl --proto '=https' --tlsv1.2 --location \
+             https://nixos.org/nix/install | sh -s -- --daemon
+
+   .. tab-item:: Single-user
+
+      .. code-block:: console
+         :caption: host
+         :class: cmd-host
+
+         $ curl --proto '=https' --tlsv1.2 --location \
+             https://nixos.org/nix/install | sh -s -- --no-daemon
+
+Configuration
+~~~~~~~~~~~~~
+
+The flake of kdevops-ng needs the :cmd:`nix` command and flakes, and Nix
+enables neither by default. Enable both once for your user:
 
 .. code-block:: console
    :class: cmd-host
@@ -42,6 +70,25 @@ Enable both once:
    :caption: ~/.config/nix/nix.conf
 
    experimental-features = nix-command flakes
+
+Nix reads ``/etc/nix/nix.conf`` first, for every user, and then this file.
+`nix.conf`_ in the manual lists each setting.
+
+Tools
+~~~~~
+
+With Nix, the flake of kdevops-ng replaces every package list on these
+pages. The flake follows the ``nixos-unstable`` branch of `nixpkgs`_, and
+:src:`flake.lock` pins the commit of nixpkgs that Nix builds every
+tool from. In the
+:term:`checkout <Checkout>`, one command opens a shell that has all the
+tools:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ nix develop
 
 Debian, Fedora and Ubuntu
 -------------------------
@@ -159,9 +206,12 @@ Each part of kdevops-ng lists the tools it needs on its own page:
 .. _kresults: https://github.com/linux-kdevops/kresults
 .. _Linux: https://kernel.org
 .. _Meson: https://mesonbuild.com
+.. _multi-user: https://nix.dev/manual/nix/2.34/installation/multi-user
 .. _Nix: https://nixos.org
+.. _nix.conf: https://nix.dev/manual/nix/2.34/command-ref/conf-file
 .. _nixpkgs: https://github.com/NixOS/nixpkgs
 .. _Perl: https://www.perl.org
+.. _single-user: https://nix.dev/manual/nix/2.34/installation/single-user
 .. _service manager: https://www.freedesktop.org/software/systemd/man/latest/systemd.html
 .. _Sphinx: https://www.sphinx-doc.org
 .. _systemd: https://systemd.io
