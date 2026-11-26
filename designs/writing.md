@@ -162,6 +162,92 @@ every pattern. The tests:
 - Where a check or a rule refuses a word, take the field's plain term,
   not a paraphrase of the refused one.
 
+## Sentences
+
+A page can pass every pattern and still read as generated. When a draft
+model avoids padding, it often compresses instead. It packs three or
+four facts into one sentence and drops the words that say who acts and
+what a pronoun means. The reader then has to rebuild the sentence. The
+rules below undo that compression. Each one comes with a sentence from
+`docs/` and its rewrite.
+
+Give one fact to a sentence. A chain of clauses joined by colons, commas
+and "so" makes each clause depend on the one before it. Split the chain
+into sentences, or into a list when the facts are parallel:
+
+> No distribution ships Dagu. kdevops-ng runs a branch of it,
+> `kdevops-ng/main`, with the changes Dagu's upstream has not merged
+> yet: the running step and its output in `dagu start`, the tree of a
+> run's steps as it ends, and a parameter that keeps its JSON type.
+
+Rewritten:
+
+> No distribution packages Dagu, so kdevops-ng runs its own branch,
+> `kdevops-ng/main`. The branch carries three changes that upstream
+> Dagu has not merged yet: (a list follows, one change to an item)
+
+Name what a numeral or a pronoun stands for. "Four are supported", "the
+preferred one", "of each" and "that build" send the reader back to find
+the noun. Write the noun again:
+
+> Four are supported: Debian testing, Fedora Rawhide, the development
+> release of Ubuntu, and Nix with nixpkgs' unstable branch. Nix is the
+> preferred one, for reproducibility: it pins every tool, so two hosts
+> run the same build of each, and a record names that build.
+
+Rewritten:
+
+> kdevops-ng supports four host distributions: Debian testing, Fedora
+> Rawhide, the Ubuntu development release, and Nix on the nixpkgs
+> unstable branch. Nix is recommended because it pins the version of
+> every tool. Two hosts then use identical builds of each tool, and
+> every record identifies those builds.
+
+Say who acts. The subject is kdevops-ng, a task, a workflow or the
+reader, never "we". A sentence whose subject is a count or a quality
+("Four things keep that variation small") hides the agent:
+
+> Two runs of one kernel never measure the same number, so a difference
+> means something only next to the variation among the runs of each
+> side. Four things keep that variation small, or keep it from passing
+> for a change:
+
+Rewritten:
+
+> Two runs of the same kernel never give exactly the same
+> metrics. A difference between the base and the series therefore
+> means something only when it is larger than the variation between
+> runs of one kernel. kdevops-ng takes four measures to keep that
+> variation small, or to keep it from being mistaken for a change:
+
+Use the plain word over a project verb. A test whose verdict differs
+between the base and the series "changed verdict", not "turned". A task
+"writes the records", not "files" them. "Set against", "lies under" and
+"is of" become "compared with", "is stored under" and "belongs to". A
+task, an option or a tool keeps its own name in a literal, so `turned`
+stays the name of the task:
+
+> One run of a test on each kernel is one sample of each. Once both
+> groups ended, `series-machine` asks the records which tests the series
+> turned, and runs them all again on both kernels, `confirm` times, 10
+> unless you say otherwise. Each pass files and commits its records,
+> and `confirm=0` runs none.
+
+Rewritten:
+
+> Each test runs once on the base kernel and once on the series kernel,
+> which gives one sample per kernel. When both groups have finished,
+> `series-machine` asks the records which tests changed verdict between
+> the base and the series. A test changes verdict when it fails on the
+> base and passes on the series, or the reverse. `series-machine` runs
+> those tests again on both kernels, `confirm` times, which defaults to
+> 10. After each pass it writes the records and commits them. With
+> `confirm=0`, no test runs again.
+
+End a sentence on its fact. A last clause that restates the sentence as
+a maxim ("and a record names that build") either becomes a sentence of
+its own with a subject, as in the second pair, or is deleted.
+
 ## Documentation
 
 From the kernel's [doc guide]: keep the markup simple, update the content
@@ -266,8 +352,12 @@ You are the editor, not the author. Read designs/writing.md and two of
 its example commits. For the draft below, list every sentence that
 restates the diff, narrates the patch, explains how rather than why, or
 could be deleted without loss, then give the shortest version that keeps
-every fact a reviewer needs. Keep technical terms, numbers and commit
-references exactly. Do not add anything.
+every fact a reviewer needs. Then list every sentence that breaks a rule
+of its "Sentences" section: facts chained with colons and commas, a
+numeral or pronoun whose noun is missing, no agent, a project verb, a
+closing maxim. Rewrite each one, even if the rewrite is longer. Keep
+technical terms, numbers and commit references exactly. Do not add a
+fact.
 ```
 
 [Developer Certificate of Origin]: https://developercertificate.org/

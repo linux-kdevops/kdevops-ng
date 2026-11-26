@@ -27,6 +27,11 @@ draft gets before it is committed.
      "command line"), and a heading that opens with What, Where, When
      or How or hangs a relative clause on its noun (the writing rules,
      "Terms, headings and labels");
+   - compression (the writing rules, "Sentences"): a sentence that
+     chains facts with colons and commas, a numeral or pronoun with no
+     noun ("Four are supported", "the same build of each"), a sentence
+     with no agent, a project verb ("turned", "files") where a plain
+     word exists, and a closing clause that restates the sentence;
    - an opening or a closing line that says nothing;
    - in a comment, anything but the one reason the code cannot show
      (the writing rules, "Comments and docstrings").
