@@ -8,6 +8,7 @@
 ##
 ##   scripts/serve --port 8001
 . "$(dirname "$0")/../tasks/common/task"
+: "${port:?}"
 docs=$(dirname "$0")/../docs
 
 transcript
