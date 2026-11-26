@@ -64,10 +64,31 @@
             pkgs.git-subrepo
             pkgs.gnumake
             pkgs.bc
-            # What tasks/libguestfs/download_image fetches an image with.
+            # What the b4 tasks run (docs/tasks/b4.rst).
+            pkgs.b4
+            pkgs.gnupg
+            # What the libguestfs tasks fetch, check and build a disk with
+            # (docs/tasks/libguestfs.rst). nixpkgs has neither Ubuntu's
+            # keyring nor distribution-gpg-keys, so the host provides them.
             pkgs.curl
-            # What tasks/fio/record reads fio's JSON with.
+            pkgs.qemu-utils
+            pkgs.guestfs-tools
+            pkgs.openssh
+            pkgs.dracut
+            # What tasks/fio/record reads fio's JSON with, and what a
+            # record reads an NVMe device with (docs/tasks/fio.rst).
             pkgs.jq
+            pkgs.nvme-cli
+            # What builds lorefetch (docs/tasks/lorefetch.rst).
+            pkgs.go
+            # What builds QEMU and smatch from their trees
+            # (docs/tasks/qemu.rst, docs/tasks/smatch.rst).
+            pkgs.meson
+            pkgs.ninja
+            pkgs.pkg-config
+            # What C=1 and the smatch check run (docs/tasks/kernel.rst).
+            pkgs.sparse
+            pkgs.smatch
             pkgs.bison
             pkgs.flex
             # depmod, for modules_install.
@@ -88,10 +109,17 @@
             pkgs.clang-tools
             pkgs.libabigail
           ];
-          # kbuild's host programs link against these.
+          # kbuild's host programs link against the first two, QEMU
+          # against glib and pixman, smatch against sqlite and fio against
+          # libaio and zlib.
           buildInputs = [
             pkgs.elfutils
             pkgs.openssl
+            pkgs.glib
+            pkgs.pixman
+            pkgs.sqlite
+            pkgs.libaio
+            pkgs.zlib
           ];
           # The kernel sets the flags it is built with itself.
           hardeningDisable = [ "all" ];
