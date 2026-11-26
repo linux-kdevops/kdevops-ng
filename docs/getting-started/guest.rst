@@ -4,23 +4,26 @@
 Guest
 =====
 
-A guest boots the kernel a :term:`tree <Tree>` built, on a distribution's
-own userspace. `QEMU`_ loads the kernel and its initrd from the tree's
-``build/``, the guest's disk is an overlay of the distribution's cloud
-image, and the host shares two directories with it over `virtiofs`_: the
-build's modules and your home. A rebuild reaches the guest at its next
-start, with nothing installed in its disk.
+A guest boots the kernel built in a :term:`tree <Tree>`, with a
+distribution's own userspace. `QEMU`_ loads the kernel and its initrd from
+``build/`` of the tree. The guest's disk is an overlay of the
+distribution's cloud image. The host shares two directories with the
+guest over `virtiofs`_: the modules of the build and your home directory.
+A rebuild therefore reaches the guest at its next start, and nothing is
+installed in the guest's disk.
 
-It needs `qemu-system-generator`_ running (:doc:`qemu-system-generator`),
-a host with KVM and ``/dev/vhost-vsock``, and the requirements the
-tasks below list on their pages.
+A guest needs the following:
+
+- `qemu-system-generator`_ running (:doc:`qemu-system-generator`).
+- A host with KVM and ``/dev/vhost-vsock``.
+- The requirements that the tasks below list on their pages.
 
 Kernel
 ======
 
-Join the ``guest`` :term:`profile <Profile>` with the profile of what
-you test, build, and install the modules and the initrd in ``build/``
-(:doc:`/tasks/kernel`, :doc:`/tasks/dracut`):
+Join the ``guest`` :term:`profile <Profile>` with the profile of the
+subsystem you test. Then build the kernel, and install the modules and the
+initrd in ``build/`` (:doc:`/tasks/kernel`, :doc:`/tasks/dracut`):
 
 .. code-block:: console
    :caption: host
@@ -31,15 +34,17 @@ you test, build, and install the modules and the initrd in ``build/``
    $ tasks/kernel/modules_install --directory ~/linux
    $ tasks/dracut/initrd --directory ~/linux
 
-For a guest on Fedora's image, join the ``fedora`` profile as well,
-``guest+fedora+block-layer``: without it two units of its boot fail.
+For a guest on Fedora's image, also join the ``fedora`` profile, as in
+``guest+fedora+block-layer``. Without the ``fedora`` profile, two units
+fail during the guest's boot.
 
 .. _guest-ssh:
 
 ssh
 ===
 
-The guests take one key for root, so make one for them alone:
+All guests take the same ssh key for root. Make a key for the guests
+alone:
 
 .. code-block:: console
    :caption: host
@@ -47,8 +52,8 @@ The guests take one key for root, so make one for them alone:
 
    $ ssh-keygen -t ed25519 -N '' -C guests -f ~/.ssh/guests
 
-One file tells :cmd:`ssh` how to reach every guest by its machine's
-name, with that key:
+One file tells :cmd:`ssh` how to reach every guest by the name of its
+machine, with that key:
 
 .. code-block:: text
    :caption: ~/.ssh/guests.conf
@@ -67,21 +72,28 @@ name, with that key:
        ServerAliveCountMax 12
 
 :cmd:`systemd-ssh-proxy` asks your service manager for the machine of
-that name and connects to it over vsock, so the host opens no port and
-the file names no address. The last three lines end a connection to a
-guest that hangs without a panic, as one waiting on a wedged device
-does: it answers nothing, and ssh gives up after twelve missed
-keepalives, 6 minutes. :cmd:`systemctl` ``--host`` and the tasks that
-reach a guest take their timeout from them, and have none without them.
-The host keys are not kept: a guest gets new
-ones each time its disk is made. Name your guests ``guest`` or
-``guest-...``, or add their names to the ``Host`` line. A machine of a
-suite is named for its family, ``blktests-...``, ``fio-...``,
-``pynfs-...`` or ``fstests-...``, and the line holds a pattern for
-each. A name that no pattern matches reaches :cmd:`ssh` as a host of
-the network, which it cannot resolve, and every task that reaches the
-guest then fails with ``Could not resolve hostname``. Add a family's
-pattern when you first make a machine of it.
+that name and connects to the machine over vsock. The host therefore
+opens no port, and the file names no address.
+
+The last three lines end the connection to a guest that hangs without a
+panic, as a guest waiting on a wedged device does. Such a guest answers
+nothing, and ssh gives up after twelve missed keepalives, which take 6
+minutes. :cmd:`systemctl` ``--host`` and the tasks that reach a guest
+take their timeout from those three lines, and have no timeout without
+them.
+
+The file keeps no host keys. A guest gets new host keys each time its
+disk is made.
+
+Name your guests ``guest`` or ``guest-...``, or add their names to the
+``Host`` line. A machine of a suite is named after its family:
+``blktests-...``, ``fio-...``, ``pynfs-...`` or ``fstests-...``. The
+``Host`` line holds a pattern for each of these families. A name that no
+pattern matches reaches :cmd:`ssh` as the name of a network host, which
+ssh cannot resolve. Every task that reaches the guest then fails with
+``Could not resolve hostname``. Add the pattern of a family when you
+first make a machine of that family.
+
 Include the file from your own configuration:
 
 .. code-block:: diff
@@ -96,9 +108,10 @@ Include the file from your own configuration:
 Disk
 ====
 
-Download the distribution's image once, to a directory every guest of
-the host makes its disk from, and make the guest's disk in its state
-directory, with the public half of that key (:doc:`/tasks/libguestfs`):
+Download the distribution's image once, to a directory that every guest
+of the host makes its disk from. Then make the guest's disk in the guest's
+state directory, with the public half of the ssh key
+(:doc:`/tasks/libguestfs`):
 
 .. code-block:: console
    :caption: host
@@ -115,12 +128,12 @@ directory, with the public half of that key (:doc:`/tasks/libguestfs`):
 Machine
 =======
 
-The machine is a ``.qemu`` file of yours, named for the guest;
-qemu-system-generator documents its keys.
-:src:`tasks/qemu-system/files/machines` has machines that are ready
-except for the values of your host. Copy one and change the lines it marks
-``CHANGE``: your Linux tree, and a vsock number no other machine of the
-host has:
+The machine is a ``.qemu`` file of your own, named after the guest.
+qemu-system-generator documents the keys of a ``.qemu`` file.
+:src:`tasks/qemu-system/files/machines` has machine files that are ready
+except for the values of your host. Copy one machine file and change the
+lines that it marks ``CHANGE``: the path of your Linux tree, and a vsock
+number that no other machine of the host has:
 
 .. code-block:: console
    :caption: host
@@ -134,28 +147,29 @@ host has:
    :caption: ~/.config/qemu/systemd/guest.qemu
    :lines: 6-
 
-The unit runs in the guest's state directory, so the disk is named by
-its file alone. ``TERM=dumb`` has the guest write its console as plain
-text: the console is the unit's log, and colours and the queries a
-terminal answers do not belong in one. The ``user`` network gives the
-guest an address and a way out through the host, with no setup on it.
-The two shares carry the tags the guest's ``/etc/fstab`` mounts.
+The unit runs in the guest's state directory. The ``drive`` line
+therefore names the disk by its file name alone. ``TERM=dumb`` makes the
+guest write its console as plain text. The console is the unit's log, and
+a log holds neither colours nor the queries that a terminal answers. The
+``user`` network gives the guest an address and a way out through the
+host, with no setup on the host. The two shares carry the tags that the
+guest's ``/etc/fstab`` mounts.
 
 ``guest.qemu``
    The guest alone.
 
 ``guest-nvme.qemu``
-   With an NVMe controller and one namespace, for a test of the NVMe
-   driver or of the block layer on it. The file says how to make the
-   namespace's file.
+   The guest with an NVMe controller and one namespace, for a test of the
+   NVMe driver or of the block layer on NVMe. The machine file says how to
+   make the file that backs the namespace.
 
 ``guest-blktests.qemu``
-   With two NVMe namespaces that start empty at each start, for
+   The guest with two NVMe namespaces that are empty at each start, for
    blktests (:doc:`/tasks/blktests`).
 
 ``guest-lan.qemu``
-   With a second card on a segment the guests share, for a test two
-   guests take part in (`Connect two guests`_).
+   The guest with a second network card on a segment that the guests
+   share, for a test that two guests take part in (`Connect two guests`_).
 
 Boot
 ====
@@ -171,9 +185,9 @@ Boot
    $ systemctl --host guest is-system-running
    running
 
-A guest answers about 12 seconds after its start. :cmd:`systemctl`
-``--host`` takes the same name as :cmd:`ssh`, and runs in the guest. The
-guest's console is the unit's log:
+A guest answers about 12 seconds after it starts. :cmd:`systemctl`
+``--host`` takes the same machine name as :cmd:`ssh`, and runs the command
+in the guest. The guest's console is the unit's log:
 
 .. code-block:: console
    :caption: host
@@ -187,8 +201,8 @@ machine.
 Restart after a rebuild
 =======================
 
-Install the modules and make the initrd again, then start the guest
-again:
+Build the kernel, install the modules and make the initrd again. Then
+restart the guest:
 
 .. code-block:: console
    :caption: host
@@ -199,18 +213,19 @@ again:
    $ tasks/dracut/initrd --directory ~/linux
    $ tasks/qemu-system/restart --machine guest
 
-To start the guest over, stop it and make its disk again with
-``overlay`` and ``customize``.
+To start the guest over from a new disk, stop the guest and make its
+disk again with the ``overlay`` and ``customize`` tasks.
 
 Connect two guests
 ==================
 
-The ``user`` network is each machine's own, so two guests do not see
-each other on it. A second card on a segment the machines share joins
-them, as an NFS server and its client need.
+Each machine has a ``user`` network of its own. Two guests therefore do
+not see each other on that network. A second network card on a segment
+that the machines share connects them, as an NFS server and its client
+need.
 :src:`guest-lan.qemu <tasks/qemu-system/files/machines/guest-lan.qemu>`
-has it. Copy it once for each guest, and give each a name, a state
-directory, a vsock number and a MAC address of its own:
+has that second card. Copy ``guest-lan.qemu`` once for each guest. Give
+each copy its own name, state directory, vsock number and MAC address:
 
 .. code-block:: console
    :caption: host
@@ -221,11 +236,11 @@ directory, a vsock number and a MAC address of its own:
    $ cp --verbose tasks/qemu-system/files/machines/guest-lan.qemu \
        ~/.config/qemu/systemd/guest-client.qemu
 
-Every QEMU that names the same multicast group and port is on the
-segment, which stays on the host's loopback and needs no root, as
-qemu-system-generator's `network page`_ explains. Nothing on it hands
-out addresses: each card takes a link-local one, and a guest answers to
-its name with ``.local`` after it:
+Every QEMU process that names the same multicast group and port is on
+the segment. The segment stays on the host's loopback interface and needs
+no root, as qemu-system-generator's `network page`_ explains. Nothing on
+the segment hands out addresses. Each card takes a link-local address,
+and a guest answers to its name followed by ``.local``:
 
 .. code-block:: console
    :caption: host

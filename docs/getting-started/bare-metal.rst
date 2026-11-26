@@ -5,12 +5,12 @@ Guests and bare metal
 =====================
 
 A suite runs on the kernel under test, and that kernel runs in one of
-two places. A guest boots it in QEMU (:doc:`guest`), with nothing of
-the host's at stake, and a rebuild reaches it at the next start. On
-bare metal the host itself boots it, and the measurements are of the
-host's hardware. The tasks and the workflows are the same for both; the
-differences are in the environment of a run and in the setup root does
-beforehand.
+two places. A guest boots the kernel in QEMU (:doc:`guest`). Nothing of
+the host's is at stake, and a rebuild reaches the guest at its next start.
+On bare metal, the host itself boots the kernel, and the measurements
+belong to the host's hardware. The tasks and the workflows are the same in
+both places. The two places differ in the environment of a run and in the
+setup that root does beforehand.
 
 Differences
 ===========
@@ -24,50 +24,51 @@ Differences
      - Bare metal
    * - Kernel
      - QEMU loads ``build/`` of the tree at each start.
-     - Root installs each kernel and boots it, once for each.
+     - Root installs each kernel and boots it, once for each kernel.
    * - Suite
      - Built in the disk, under root's ``~/.local/lib``
        (:doc:`/tasks/libguestfs`).
-     - Built by its ``install`` task under your ``~/.local/lib``. Only
-       fio runs so: blktests, fstests and pynfs need root, and run in
-       guests alone.
+     - Built by the suite's ``install`` task under your
+       ``~/.local/lib``. Only fio runs on bare metal. blktests, fstests
+       and pynfs need root, and run only in guests.
    * - Service manager
      - Root's service manager in the guest.
      - Your service manager, as you.
    * - Device
      - Emulated by QEMU, or the host's controller given to the guest
        through VFIO.
-     - The host's kernel drives it, and you own its node.
+     - The host's kernel drives the device, and you own its device node.
    * - udev
-     - The unit turns udev's watch off for the device itself.
-     - Root's rule turns it off, once.
+     - The unit turns udev's watch off for the device under test.
+     - Root's udev rule turns the watch off, once.
 
-A unit that runs as you on bare metal never asks for root. Root sets
-up what the unit needs from root once, beforehand, and the unit checks
-for that setup and stops with the reason where something is missing,
-before it writes anything.
+On bare metal, a unit runs as you and never asks for root. Root sets up
+what the unit needs from root once, beforehand. The unit checks for that
+setup before it writes anything. Where something is missing, the unit
+stops and gives the reason.
 
 .. _bare-metal-root:
 
 One-time root setup
 ===================
 
-Nothing in kdevops-ng runs :cmd:`sudo`: each command below is yours to
-type, and none needs typing again for a later run. The packages of
-:doc:`requirements` and of each suite's page come first, with the
-:ref:`I/O accounting <requirements-io>` of the same page.
+Nothing in kdevops-ng runs :cmd:`sudo`. You type each command below
+yourself, and no command needs typing again for a later run. First install
+the packages that :doc:`requirements` and each suite's page list, and set
+up the :ref:`I/O accounting <requirements-io>` described on the
+requirements page.
 
 .. _requirements-fio-device:
 
 NVMe device
 -----------
 
-A job on a real NVMe device needs root once, for the device alone. The
-device must not hold anything you keep, since a job overwrites it, and
-must not be the disk the host boots from.
+A job on a real NVMe device needs root once, and only for that device. A
+job overwrites the device, so the device must not hold anything you keep.
+The device must also not be the disk the host boots from.
 
-Find its PCI address, and the namespace's ``wwid``, which names it
-whatever number the kernel gives it at boot:
+Find the device's PCI address and the namespace's ``wwid``. The ``wwid``
+names the namespace whatever number the kernel gives it at boot:
 
 .. code-block:: console
    :caption: host
@@ -78,10 +79,10 @@ whatever number the kernel gives it at boot:
    $ cat /sys/class/block/nvme1n1/wwid
    eui.0123456789abcdef
 
-On bare metal fio runs as you, and opens the namespace for direct I/O.
-A udev rule gives you that one namespace, by its ``wwid``, and turns
-off udev's watch on it (`udev watch`_). Put your user name in
-place of ``YOU``:
+On bare metal, fio runs as you and opens the namespace for direct I/O.
+A udev rule matches that one namespace by its ``wwid``, makes you its
+owner, and turns off udev's watch on it (`udev watch`_). Put your user
+name in place of ``YOU``:
 
 .. code-block:: text
    :caption: /etc/udev/rules.d/70-kdevops-ng-fio.rules
@@ -95,17 +96,17 @@ place of ``YOU``:
    $ sudo udevadm control --reload-rules
    $ sudo udevadm trigger --subsystem-match=block --action=change
 
-The same open lets :cmd:`nvme` ``id-ctrl`` and ``id-ns`` read the
-device for the record: Linux 6.2 and later take those two Identify
-commands from whoever may open the namespace, without
-``CAP_SYS_ADMIN``.
+The same permission to open the namespace lets :cmd:`nvme` ``id-ctrl``
+and ``id-ns`` read the device for the record. Linux 6.2 and later accept
+those two Identify commands from any process that may open the namespace,
+without ``CAP_SYS_ADMIN``.
 
-A guest takes the whole controller through VFIO instead, and the
-host's kernel never drives it. The IOMMU has to be on: AMD's is on by
-default, and Intel's where the kernel's command line has
-``intel_iommu=on`` or the distribution builds it on. The controller has
-to be alone in its IOMMU group, as it is where the group lists one
-address:
+A guest instead takes the whole controller through VFIO, and the host's
+kernel never drives the controller. The IOMMU has to be on. AMD's IOMMU
+is on by default. Intel's IOMMU is on where the kernel's command line has
+``intel_iommu=on``, or where the distribution builds the kernel with it
+on. The controller also has to be alone in its IOMMU group. The
+controller is alone where the group lists one address:
 
 .. code-block:: console
    :caption: host
@@ -124,14 +125,15 @@ keeps the binding across boots:
    $ sudo apt install driverctl
    $ sudo driverctl set-override 0000:41:00.0 vfio-pci
 
-On Fedora the install is ``sudo dnf install driverctl``. The rest,
-giving the VFIO nodes to the ``kvm`` group and raising the locked
-memory a user's machine may pin, is on the generator's page
-`PCI passthrough`_.
+On Fedora, the install command is ``sudo dnf install driverctl``. The
+rest of the setup is on qemu-system-generator's `PCI passthrough`_ page.
+That setup gives the VFIO nodes to the ``kvm`` group, and raises the
+locked memory that a user's machine may pin.
 
-The binding holds the controller for the guests on every boot, so the
-host's kernel has no namespace of it to run a job on. Before the runs
-on bare metal, root gives the controller back to the ``nvme`` driver:
+The binding holds the controller for the guests on every boot. The host's
+kernel then has none of the controller's namespaces to run a job on.
+Before the runs on bare metal, root gives the controller back to the
+``nvme`` driver:
 
 .. code-block:: console
    :caption: host
@@ -142,9 +144,10 @@ on bare metal, root gives the controller back to the ``nvme`` driver:
 Bootloader
 ----------
 
-Each boot on bare metal runs one of two kernels, and the next is named
-for one boot alone, so that a kernel that fails to boot falls back to
-the default. With GRUB that takes a saved default, once:
+Each boot on bare metal runs one of two kernels. The kernel of the next
+boot is named for that one boot alone, so that a kernel that fails to
+boot falls back to the default. With GRUB, this needs a saved default,
+set once:
 
 .. code-block:: text
    :caption: /etc/default/grub
@@ -157,16 +160,16 @@ the default. With GRUB that takes a saved default, once:
 
    $ sudo update-grub
 
-On Fedora the last line is ``sudo grub2-mkconfig -o
-/boot/grub2/grub.cfg``. systemd-boot needs nothing: ``systemctl reboot
+On Fedora, the last command is ``sudo grub2-mkconfig -o
+/boot/grub2/grub.cfg``. systemd-boot needs no setup. ``systemctl reboot
 --boot-loader-entry=`` names the entry for one boot.
 
 Install and boot each kernel
 ----------------------------
 
-Root installs each kernel the two trees build for the host, once for
-each build, and names the kernel of each boot. These are the commands
-no setup removes:
+Root installs the kernel that each of the two trees builds for the
+host, once for each build. Root also names the kernel of each boot. No
+one-time setup removes the need for these commands:
 
 .. code-block:: console
    :caption: host
@@ -179,40 +182,44 @@ no setup removes:
 
 :src:`tasks/kernel/install` installs the build as the distribution
 installs its own kernels. ``grub-reboot`` takes the entry's title as
-``/boot/grub/grub.cfg`` has it, under its submenu.
+``/boot/grub/grub.cfg`` spells it, after the title of its submenu and a
+``>``.
 
 udev watch
 ==========
 
-udev watches the disks it knows: ``60-block.rules`` of systemd gives
-``nvme*``, ``sd*``, ``vd*`` and the like ``OPTIONS+="watch"``. Each time
-a program that opened a watched disk for writing closes it, udev
-probes the disk again, reading its partition table and its
-signatures, and sends a ``change`` event. fio opens the device and
-closes it once in its setup, so with the watch on, udev's reads come
-at the start of every job: 113 reads in a guest around a job of four
-writes, and fio's writes 100 ms later, through io_uring's workers.
-The commands the device received stayed the same, a write and three
-merges in each run, so the counts of a record hold either way; its
-throughput and latency do not.
+udev watches the disks it knows. systemd's ``60-block.rules`` gives
+``nvme*``, ``sd*``, ``vd*`` and similar disks ``OPTIONS+="watch"``. Each
+time a program that opened a watched disk for writing closes it, udev
+probes the disk again. udev reads the disk's partition table and
+signatures, and then sends a ``change`` event.
 
-Stopping ``systemd-udevd`` with its two sockets ends the reads too,
-for every device of the machine: no event then makes the links of
-``/dev/disk`` for a device that comes or changes. ``udevadm lock``
-only puts the probe off until the lock ends. ``nowatch`` ends it for
-the one device and keeps udev running.
+fio opens the device and closes it once during its setup. With the watch
+on, udev's reads therefore come at the start of every job. In a guest,
+udev made 113 reads around a job of four writes, and fio's writes came
+100 ms later, through io_uring's workers. The commands that the device
+received stayed the same in each run: one write and three merges. The
+counts of a record therefore hold with or without the watch. The
+throughput and latency of a record do not.
 
-The unit of a job stops the watch for the device under test alone. In
-a guest it writes a rule of ``/run/udev/rules.d`` with ``nowatch`` for
-the device and triggers it, which takes one last probe before the
-job's first counters, and the guest's other devices keep their watch.
-On bare metal root's rule of `NVMe device`_ sets ``nowatch``, and the
-unit stops with the reason where udev still watches the device.
+Stopping ``systemd-udevd`` and its two sockets also ends the reads, but
+for every device of the machine. No event then makes the ``/dev/disk``
+links for a device that appears or changes. ``udevadm lock`` only puts
+the probe off until the lock ends. ``nowatch`` ends the probe for the one
+device and keeps udev running.
 
-Up to systemd 262 udev lists the nodes it watches in
-``/run/udev/watch``, which any user may read. Later releases watch
-with fanotify and keep no such list, and the unit asks the rules
-instead, as you can:
+The unit of a job stops the watch only for the device under test. In a
+guest, the unit writes a rule with ``nowatch`` for the device to
+``/run/udev/rules.d``, and triggers the device. The trigger causes one
+last probe, before the job's first counters are read. The guest's other
+devices keep their watch. On bare metal, root's rule from `NVMe device`_
+sets ``nowatch``. Where udev still watches the device, the unit stops and
+gives the reason.
+
+Up to systemd 262, udev lists the device nodes it watches in
+``/run/udev/watch``, which any user may read. Later releases watch with
+fanotify and keep no such list. On those releases the unit asks the udev
+rules instead, and you can do the same:
 
 .. code-block:: console
    :caption: host
@@ -222,7 +229,7 @@ instead, as you can:
        jq .node.inotifyWatch
    false
 
-A rule takes effect on the device's next event, which is why root's
+A rule takes effect on the device's next event. For that reason, root's
 setup ends with ``udevadm trigger``.
 
 .. _bare-metal-steps:
@@ -230,22 +237,23 @@ setup ends with ``udevadm trigger``.
 Run a series on the hardware
 ============================
 
-The whole run of a series against its base, with fio, on the host that
-has the drive. The guests come first, while the controller is bound to
-``vfio-pci``, and bare metal after.
+These steps run a series against its base with fio, from start to end,
+on the host that has the drive. The runs in guests come first, while the
+controller is bound to ``vfio-pci``. The runs on bare metal come after.
 
-#. Clone kdevops-ng, `kresults`_, your Linux tree, fio and blktests,
-   install the requirements of each, and name your lab
+#. Clone kdevops-ng, `kresults`_, your Linux tree, fio and blktests.
+   Install the requirements of each project, and name your lab
    (:doc:`requirements`, :doc:`/records`).
-#. Read the drive's atomic limits while the host's ``nvme`` driver
-   still has it: ``atomic_write_unit_max_bytes`` and
-   ``atomic_write_boundary_bytes`` of its ``queue/`` in sysfs, and
-   ``nawun``, ``nabsn`` and ``mdts`` of :cmd:`nvme` ``id-ns`` and
-   ``id-ctrl``. The jobs write 16k, and a unit refuses a job larger
-   than the device's limits.
-#. Root's setup (`One-time root setup`_), the binding to ``vfio-pci``
-   included.
-#. Build fio for the host, and the disk with fio and blktests in it:
+#. Read the drive's atomic write limits while the host's ``nvme``
+   driver still has the drive. The limits are
+   ``atomic_write_unit_max_bytes`` and ``atomic_write_boundary_bytes``
+   in the drive's ``queue/`` in sysfs, and ``nawun``, ``nabsn`` and
+   ``mdts`` from :cmd:`nvme` ``id-ns`` and ``id-ctrl``. The jobs write
+   16k, and a unit refuses a job larger than the device's limits.
+#. Root does the one-time setup (`One-time root setup`_), including the
+   binding to ``vfio-pci``.
+#. Build fio for the host, and build the disk with fio and blktests in
+   it:
 
    .. code-block:: console
       :caption: host
@@ -256,8 +264,9 @@ has the drive. The guests come first, while the controller is bound to
       $ dagu --config engines/dagu/config.yaml start blktests-disk -- \
           copy_in=~/blktests fio=~/fio
 
-#. Build the series and its base, with ``prep`` on the series' b4
-   branch. Both land in worktrees under
+#. Build the series and its base with ``prep``, on a Linux tree that
+   has the series' b4 prep branch checked out. ``prep`` builds the series
+   and the base in worktrees of their own under
    ``~/.local/state/b4/CHANGE-ID`` (:doc:`/engines/dagu`):
 
    .. code-block:: console
@@ -267,16 +276,17 @@ has the drive. The guests come first, while the controller is bound to
       $ dagu --config engines/dagu/config.yaml start prep -- \
           directory=~/linux
 
-#. The two machines with ``passthrough``, their shape, and
-   ``fio-series`` with ``alone=true precondition=true``, as
+#. Make the two machines with ``passthrough``, print their shape, and
+   run ``fio-series`` with ``alone=true precondition=true``, as
    :ref:`fio-passthrough` shows.
-#. Read the first record before any is committed: it should name the
-   device by its kernel name and hold no serial number.
+#. Read the first record before any record is committed. The record
+   should name the device by its kernel name and hold no serial number.
    ``records_commit`` is off by default.
-#. Root gives the controller back to ``nvme`` (`NVMe device`_). Check
-   that udev no longer watches the namespace, with the command of
-   `udev watch`_.
-#. Build both trees for the host, with ``kernel-host`` for each:
+#. Root gives the controller back to the ``nvme`` driver
+   (`NVMe device`_). Check with the command from `udev watch`_ that udev
+   no longer watches the namespace.
+#. Build the base tree and the series tree for the host, with one run of
+   ``kernel-host`` for each tree:
 
    .. code-block:: console
       :caption: host
@@ -287,10 +297,12 @@ has the drive. The guests come first, while the controller is bound to
       $ dagu --config engines/dagu/config.yaml start kernel-host -- \
           directory=~/.local/state/b4/CHANGE-ID/series
 
-#. Root installs both and boots one (`Install and boot each kernel`_).
-#. On each boot, ``fio-host`` takes that kernel's samples and prints
-   the kernel to boot next, which root boots. Five boots a side of two
-   samples each give the ten (:ref:`fio-host`):
+#. Root installs both kernels and boots one of them
+   (`Install and boot each kernel`_).
+#. On each boot, ``fio-host`` takes the samples of the kernel that runs
+   and prints the kernel to boot next. Root then boots that kernel. Five
+   boots of each kernel, with two samples on each boot, give each kernel
+   ten samples (:ref:`fio-host`):
 
    .. code-block:: console
       :caption: host
@@ -305,8 +317,8 @@ has the drive. The guests come first, while the controller is bound to
       booted=base
       next=series
 
-#. The site's page of the series sets the two kernels against each
-   other (:doc:`/records`).
+#. The site's page for the series compares the two kernels
+   (:doc:`/records`).
 
 .. _driverctl: https://gitlab.com/driverctl/driverctl
 .. _kresults: https://github.com/linux-kdevops/kresults

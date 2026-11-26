@@ -5,11 +5,13 @@ qemu-system-generator
 =====================
 
 `qemu-system-generator`_ turns a ``.qemu`` file into the `systemd`_ units
-that run a `QEMU`_ machine. With `Nix`_, its own pages install it. On
-another distribution, build it once from its sources and install it under
-your home, without root. It has no crate to download: `Cargo`_ builds it
-offline, from the distribution's packages alone. On Debian it also builds
-as a package, for every user of the host (`On Debian`_).
+that run a `QEMU`_ machine. With `Nix`_, install it as the pages of
+qemu-system-generator describe. On another distribution, build
+qemu-system-generator once from its sources and install it under your home
+directory, without root. The build downloads no crate. `Cargo`_ builds it
+offline, from the distribution's packages alone. On Debian,
+qemu-system-generator also builds as a package that installs it for every
+user of the host (`On Debian`_).
 
 .. tab-set::
    :sync-group: distro
@@ -42,8 +44,8 @@ as a package, for every user of the host (`On Debian`_).
          $ sudo add-apt-repository universe
          $ sudo apt install cargo scdoc socat virtiofsd qemu-system-x86
 
-Build it. The generated units call ``qmp-powerdown`` by the path given
-here:
+Build qemu-system-generator. The units it generates call
+``qmp-powerdown`` by the path that ``QMP_POWERDOWN`` gives the build:
 
 .. code-block:: console
    :class: cmd-host
@@ -53,8 +55,8 @@ here:
    $ QMP_POWERDOWN=~/.local/share/qemu/systemd/qmp-powerdown \
        cargo build --release --offline --locked
 
-Install the generator, the file its units read and the two units that run
-it for your service manager:
+Install the generator, the ``qmp-powerdown`` file that its units read, and
+the two units that run the generator for your service manager:
 
 .. code-block:: console
    :class: cmd-host
@@ -67,8 +69,8 @@ it for your service manager:
        --target-directory ~/.local/share/systemd/user \
        data/qemu-system-generator.path data/qemu-system-generator.service
 
-systemd looks for a bare command name in the system's directories only,
-so name the generator by its path in the installed service:
+systemd looks up a bare command name only in the system's directories.
+In the installed service, name the generator by its path:
 
 .. code-block:: diff
    :caption: ~/.local/share/systemd/user/qemu-system-generator.service
@@ -95,7 +97,7 @@ Install the manual pages:
    $ scdoc <man/qemu-system-generator.8.scd \
        >~/.local/share/man/man8/qemu-system-generator.8
 
-Enable the units. They run the generator at login and whenever
+Enable the two units. The units run the generator at login and whenever
 ``~/.config/qemu/systemd/`` changes:
 
 .. code-block:: console

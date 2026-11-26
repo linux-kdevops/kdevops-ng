@@ -5,8 +5,8 @@ Requirements
 ============
 
 kdevops-ng needs `Linux`_ with `systemd`_ 258 or later, and `Git`_ to clone it.
-A :term:`task <Task>` calls every other :term:`tool <Tool>` by its name, and the
-:term:`host <Host>`'s :term:`distribution <Distribution>` provides it.
+A :term:`task <Task>` calls every other :term:`tool <Tool>` by its name. The
+:term:`host <Host>`'s :term:`distribution <Distribution>` provides those tools.
 
 Distributions
 =============
@@ -20,8 +20,9 @@ tool. Two hosts then use identical builds of each tool, and every
 Nix
 ---
 
-The flake stands for every package list of these pages. In the
-:term:`checkout <Checkout>`, one command opens a shell with all the tools:
+With Nix, the flake of kdevops-ng replaces every package list on these
+pages. In the :term:`checkout <Checkout>`, one command opens a shell that has
+all the tools:
 
 .. code-block:: console
    :caption: host
@@ -29,7 +30,8 @@ The flake stands for every package list of these pages. In the
 
    $ nix develop
 
-It needs the :cmd:`nix` command and flakes enabled, once:
+``nix develop`` needs the :cmd:`nix` command and flakes to be enabled.
+Enable both once:
 
 .. code-block:: console
    :class: cmd-host
@@ -44,10 +46,11 @@ It needs the :cmd:`nix` command and flakes enabled, once:
 Debian, Fedora and Ubuntu
 -------------------------
 
-Root installs the packages, once. Nothing in kdevops-ng runs :cmd:`sudo`:
-each list is a command for you to run. Every task reaches your service
-manager over the D-Bus of your session, which Debian and Ubuntu give a
-host without a desktop only with ``dbus-user-session``.
+Root installs the packages once. Nothing in kdevops-ng runs :cmd:`sudo`,
+and each package list below is a command for you to run. Every task
+reaches your service manager over the D-Bus of your session. On a host
+without a desktop, Debian and Ubuntu provide that session bus only with
+the ``dbus-user-session`` package.
 
 .. tab-set::
    :sync-group: distro
@@ -81,10 +84,10 @@ host without a desktop only with ``dbus-user-session``.
 I/O accounting
 ==============
 
-A :doc:`record </records>` says how much a run read and wrote where your
+A :doc:`record </records>` says how much a run read and wrote when your
 service manager accounts for I/O. systemd gives a user's service manager
-the ``cpu``, ``memory`` and ``pids`` controllers only. Root adds ``io``,
-once, and it holds from your next login:
+only the ``cpu``, ``memory`` and ``pids`` controllers. Root adds the ``io``
+controller once. The change takes effect at your next login:
 
 .. code-block:: console
    :class: cmd-host
@@ -102,7 +105,7 @@ once, and it holds from your next login:
 
    $ sudo systemctl daemon-reload
 
-Check that your service manager has it:
+Check that your service manager has the ``io`` controller:
 
 .. code-block:: console
    :class: cmd-host
@@ -110,23 +113,24 @@ Check that your service manager has it:
    $ cat "/sys/fs/cgroup/user.slice/user-$UID.slice/user@$UID.service/cgroup.controllers"
    cpu io memory pids
 
-Without it a record leaves those figures out. systemd accounts for
-network traffic in system services only, so no record has it.
+Without the ``io`` controller, a record leaves out the I/O figures.
+systemd accounts for network traffic only in system services. No record
+therefore includes network traffic.
 
 Requirements of each part
 =========================
 
-Each part of kdevops-ng lists its own tools, on its page:
+Each part of kdevops-ng lists the tools it needs on its own page:
 
 - :ref:`The b4 tasks <requirements-b4>`: `b4`_, Git and `GnuPG`_.
 - :ref:`The git task <requirements-git>`: Git.
 - :ref:`The libguestfs tasks <requirements-libguestfs>`: `curl`_, GnuPG
-  and two packages of distributions' keys.
+  and two packages that hold distributions' GPG keys.
 - :ref:`The dracut task <requirements-dracut>`: `dracut`_.
 - :ref:`The fio tasks <requirements-fio>`: :cmd:`jq`, and for a real
   device :ref:`root's one-time setup of it <requirements-fio-device>`.
 - :ref:`The kernel tasks <requirements-kernel>`: :cmd:`make`, a compiler
-  and `Perl`_, and for the checks the tool of each.
+  and `Perl`_, and for each check the tool that the check runs.
 - :ref:`The QEMU tasks <requirements-qemu>`: `Meson`_, :cmd:`make`, a
   compiler and `Perl`_.
 - :ref:`The lorefetch tasks <requirements-lorefetch>`: `Go`_.
