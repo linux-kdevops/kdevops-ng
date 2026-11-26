@@ -18,9 +18,9 @@ each of the three, and a flake for `Nix`_. Nix is recommended because it
 pins the version of every tool. Two hosts then use identical builds of
 each tool, and every :doc:`record </records>` identifies those builds.
 
-No task installs a package or runs :cmd:`sudo`, so no task runs
-``sudo apt install``. You install the tools once, and tasks and
-:term:`workflows <Workflow>` are then the same on every distribution.
+No task installs a package or runs :cmd:`sudo`. You install the tools
+once, and tasks and :term:`workflows <Workflow>` are then the same on
+every distribution.
 
 Nix
 ---
@@ -93,9 +93,8 @@ tools:
 Debian, Fedora and Ubuntu
 -------------------------
 
-Root installs the packages once. Nothing in kdevops-ng runs :cmd:`sudo`,
-and each package list below is a command for you to run. Every task
-reaches your service manager over the D-Bus of your session. On a host
+Root installs the packages once. Every task reaches your service manager
+over the D-Bus of your session. On a host
 without a desktop, Debian and Ubuntu provide that session bus only with
 the ``dbus-user-session`` package.
 
@@ -164,6 +163,209 @@ Without the ``io`` controller, a record leaves out the I/O figures.
 systemd accounts for network traffic only in system services. No record
 therefore includes network traffic.
 
+.. _requirements-qemu-system-generator:
+
+qemu-system-generator
+=====================
+
+`qemu-system-generator`_ turns a ``.qemu`` file into the `systemd`_ units
+that run a `QEMU`_ machine. Install it for your user from its sources.
+Its `Installation`_ page has the details, and the install for every user
+of the host.
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ git clone https://github.com/linux-kdevops/qemu-system-generator
+   $ cd qemu-system-generator
+
+.. tab-set::
+   :sync-group: distro
+
+   .. tab-item:: Debian
+      :sync: debian
+
+      .. code-block:: console
+         :class: cmd-host
+
+         $ sudo apt install make cargo scdoc virtiofsd socat qemu-system-x86
+         $ make
+         $ make install enable
+
+   .. tab-item:: Fedora
+      :sync: fedora
+
+      .. code-block:: console
+         :class: cmd-host
+
+         $ sudo dnf install make cargo scdoc virtiofsd socat qemu-system-x86
+         $ make
+         $ make install enable
+
+   .. tab-item:: Ubuntu
+      :sync: ubuntu
+
+      .. code-block:: console
+         :class: cmd-host
+
+         $ sudo apt install make cargo scdoc virtiofsd socat qemu-system-x86
+         $ make
+         $ make install enable
+
+   .. tab-item:: Nix
+      :sync: nix
+
+      .. code-block:: console
+         :class: cmd-host
+
+         $ nix profile add .
+         $ systemctl --user enable --now \
+             ~/.nix-profile/lib/systemd/user/qemu-system-generator.service \
+             ~/.nix-profile/lib/systemd/user/qemu-system-generator.path
+
+      Nix installs QEMU, ``virtiofsd`` and ``socat`` with the generator.
+
+:cmd:`make` installs under ``~/.local``. The two units that
+``make install enable`` and :cmd:`systemctl` enable run the generator at
+login and whenever ``~/.config/qemu/systemd/`` changes.
+
+.. _requirements-fio-device:
+
+NVMe device
+===========
+
+A job on a real NVMe device needs root once, and only for that device. A
+job overwrites the device, so the device must not hold anything you keep.
+The device must also not be the disk the host boots from.
+
+Find the device's PCI address and the namespace's ``wwid``. The ``wwid``
+names the namespace whatever number the kernel gives it at boot:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ nvme list-subsys /dev/nvme1n1
+   nvme-subsys1 - NQN=nqn.2014-08.org.nvmexpress:uuid:0123456789abcdef
+                  hostnqn=nqn.2014-08.org.nvmexpress:uuid:fedcba9876543210
+   \
+    +- nvme1 pcie 0000:41:00.0 live
+   $ cat /sys/class/block/nvme1n1/wwid
+   eui.0123456789abcdef
+
+On bare metal, fio or any other tool runs as you and opens the namespace
+for direct I/O. A udev rule matches that one namespace by its ``wwid``,
+makes you its owner, and turns off udev's watch on it (:ref:`udev-watch`).
+Put your user name in place of ``YOU``:
+
+.. code-block:: text
+   :caption: /etc/udev/rules.d/70-nvme-eui.0123456789abcdef.rules
+
+   SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", ATTR{wwid}=="eui.0123456789abcdef", OWNER="YOU", MODE="0600", OPTIONS+="nowatch"
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ sudo udevadm control --reload-rules
+   $ sudo udevadm trigger --verbose --subsystem-match=block --action=change
+
+With the same permission, :cmd:`nvme` ``id-ctrl`` and ``id-ns`` read the
+device for the record, on Linux 6.2 or later.
+
+.. _requirements-passthrough:
+
+PCI passthrough
+===============
+
+Skip this section unless a guest takes a PCI device of the host through
+VFIO, as a guest takes an NVMe controller for fio (:ref:`fio-passthrough`).
+The host's kernel then never drives the device. Root sets the host up
+once. qemu-system-generator's `requirements`_ page has the details.
+
+The IOMMU has to be on. AMD's IOMMU is on by default. Intel's IOMMU is on
+where the kernel's command line has ``intel_iommu=on``, or where the
+distribution builds the kernel with it on. The device also has to be alone
+in its IOMMU group. The device is alone where the group lists one address:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ ls /sys/bus/pci/devices/0000:41:00.0/iommu_group/devices
+   0000:41:00.0
+
+Root binds the device to ``vfio-pci`` with `driverctl`_, which keeps the
+binding across boots:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ sudo apt install driverctl
+   $ sudo driverctl set-override 0000:41:00.0 vfio-pci
+
+On Fedora, the install command is ``sudo dnf install driverctl``. A udev
+rule then gives the VFIO nodes to the ``kvm`` group:
+
+.. code-block:: text
+   :caption: /etc/udev/rules.d/10-vfio-kvm.rules
+
+   SUBSYSTEM=="vfio", GROUP="kvm", MODE="0660"
+   SUBSYSTEM=="vfio-dev", GROUP="kvm", MODE="0660"
+   SUBSYSTEM=="misc", KERNEL=="iommu", GROUP="kvm", MODE="0660"
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ sudo udevadm control --reload-rules
+   $ sudo udevadm trigger --verbose --subsystem-match=vfio \
+       --subsystem-match=vfio-dev
+   $ sudo udevadm trigger --verbose --subsystem-match=misc \
+       --sysname-match=iommu
+
+A device that a guest takes pins the guest's memory. A user's service
+manager may lock 8 MiB by default. Raise that limit for every user:
+
+.. code-block:: console
+   :class: cmd-host
+
+   $ sudo mkdir --parents --verbose /etc/systemd/system/user@.service.d
+
+.. code-block:: ini
+   :caption: /etc/systemd/system/user@.service.d/memlock.conf
+
+   [Service]
+   LimitMEMLOCK=infinity
+
+.. code-block:: console
+   :class: cmd-host
+
+   $ sudo systemctl daemon-reload
+
+Your service manager gets the new limit when it next starts, at a reboot
+or with a restart. A restart stops every unit that the service manager
+runs:
+
+.. code-block:: console
+   :class: cmd-host
+
+   $ sudo systemctl restart "user@$(id --user).service"
+   $ systemctl show --property=LimitMEMLOCK "user@$(id --user).service"
+   LimitMEMLOCK=infinity
+
+The binding holds the device for the guests on every boot. The host's
+kernel then has none of an NVMe controller's namespaces to run a job on.
+Before the runs on bare metal, root gives the device back to its driver:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ sudo driverctl unset-override 0000:41:00.0
+
 Requirements of each part
 =========================
 
@@ -194,12 +396,13 @@ Each part of kdevops-ng lists the tools it needs on its own page:
 - :ref:`Vendored projects <requirements-vendor>`: `git-subrepo`_.
 
 .. _b4: https://b4.docs.kernel.org
-.. _Cargo: https://doc.rust-lang.org/cargo/
 .. _curl: https://curl.se
 .. _Debian: https://www.debian.org/releases/testing/
+.. _driverctl: https://gitlab.com/driverctl/driverctl
 .. _dracut: https://dracut-ng.github.io/dracut-ng/
 .. _Go: https://go.dev
 .. _Fedora: https://docs.fedoraproject.org/en-US/releases/rawhide/
+.. _Installation: https://qemu-system-generator.readthedocs.io/en/latest/getting-started/installation.html
 .. _Git: https://git-scm.com
 .. _GnuPG: https://gnupg.org
 .. _git-subrepo: https://github.com/ingydotnet/git-subrepo
@@ -212,6 +415,9 @@ Each part of kdevops-ng lists the tools it needs on its own page:
 .. _nixpkgs: https://github.com/NixOS/nixpkgs
 .. _Perl: https://www.perl.org
 .. _single-user: https://nix.dev/manual/nix/2.34/installation/single-user
+.. _QEMU: https://www.qemu.org
+.. _qemu-system-generator: https://github.com/linux-kdevops/qemu-system-generator
+.. _requirements: https://qemu-system-generator.readthedocs.io/en/latest/getting-started/requirements.html#pci-passthrough
 .. _service manager: https://www.freedesktop.org/software/systemd/man/latest/systemd.html
 .. _Sphinx: https://www.sphinx-doc.org
 .. _systemd: https://systemd.io

@@ -73,7 +73,7 @@ in your editor's ``linkedProjects``.
    $ tasks/kernel/rust-analyzer --directory ~/linux
    $ tasks/kernel/rust-analyzer-from --directory ~/linux \
        --tree ~/linux-built
-   $ cp ~/linux/build/rust-project.json ~/linux
+   $ cp --verbose ~/linux/build/rust-project.json ~/linux
    $ tasks/kernel/scripts_gdb --directory ~/linux
 
 :src:`install <tasks/kernel/install>` installs the build on the machine it runs

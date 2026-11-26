@@ -42,7 +42,7 @@ Differences
      - The unit turns udev's watch off for the device under test.
      - Root's udev rule turns the watch off, once.
 
-On bare metal, a unit runs as you and never asks for root. Root sets up
+On bare metal, a unit runs as you. Root sets up
 what the unit needs from root once, beforehand. The unit checks for that
 setup before it writes anything. Where something is missing, the unit
 stops and gives the reason.
@@ -52,94 +52,13 @@ stops and gives the reason.
 One-time root setup
 ===================
 
-Nothing in kdevops-ng runs :cmd:`sudo`. You type each command below
-yourself, and no command needs typing again for a later run. First install
-the packages that :doc:`requirements` and each suite's page list, and set
-up the :ref:`I/O accounting <requirements-io>` described on the
-requirements page.
+You type each command below once. First install the packages that
+:doc:`requirements` and each suite's page list, and set up
+:ref:`I/O accounting <requirements-io>`.
 
-.. _requirements-fio-device:
-
-NVMe device
------------
-
-A job on a real NVMe device needs root once, and only for that device. A
-job overwrites the device, so the device must not hold anything you keep.
-The device must also not be the disk the host boots from.
-
-Find the device's PCI address and the namespace's ``wwid``. The ``wwid``
-names the namespace whatever number the kernel gives it at boot:
-
-.. code-block:: console
-   :caption: host
-   :class: cmd-host
-
-   $ basename "$(readlink --canonicalize /sys/class/block/nvme1n1/device/device)"
-   0000:41:00.0
-   $ cat /sys/class/block/nvme1n1/wwid
-   eui.0123456789abcdef
-
-On bare metal, fio runs as you and opens the namespace for direct I/O.
-A udev rule matches that one namespace by its ``wwid``, makes you its
-owner, and turns off udev's watch on it (`udev watch`_). Put your user
-name in place of ``YOU``:
-
-.. code-block:: text
-   :caption: /etc/udev/rules.d/70-kdevops-ng-fio.rules
-
-   SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", ATTR{wwid}=="eui.0123456789abcdef", OWNER="YOU", MODE="0600", OPTIONS+="nowatch"
-
-.. code-block:: console
-   :caption: host
-   :class: cmd-host
-
-   $ sudo udevadm control --reload-rules
-   $ sudo udevadm trigger --subsystem-match=block --action=change
-
-The same permission to open the namespace lets :cmd:`nvme` ``id-ctrl``
-and ``id-ns`` read the device for the record. Linux 6.2 and later accept
-those two Identify commands from any process that may open the namespace,
-without ``CAP_SYS_ADMIN``.
-
-A guest instead takes the whole controller through VFIO, and the host's
-kernel never drives the controller. The IOMMU has to be on. AMD's IOMMU
-is on by default. Intel's IOMMU is on where the kernel's command line has
-``intel_iommu=on``, or where the distribution builds the kernel with it
-on. The controller also has to be alone in its IOMMU group. The
-controller is alone where the group lists one address:
-
-.. code-block:: console
-   :caption: host
-   :class: cmd-host
-
-   $ ls /sys/bus/pci/devices/0000:41:00.0/iommu_group/devices
-   0000:41:00.0
-
-Root binds the controller to ``vfio-pci`` with `driverctl`_, which
-keeps the binding across boots:
-
-.. code-block:: console
-   :caption: host
-   :class: cmd-host
-
-   $ sudo apt install driverctl
-   $ sudo driverctl set-override 0000:41:00.0 vfio-pci
-
-On Fedora, the install command is ``sudo dnf install driverctl``. The
-rest of the setup is on qemu-system-generator's `PCI passthrough`_ page.
-That setup gives the VFIO nodes to the ``kvm`` group, and raises the
-locked memory that a user's machine may pin.
-
-The binding holds the controller for the guests on every boot. The host's
-kernel then has none of the controller's namespaces to run a job on.
-Before the runs on bare metal, root gives the controller back to the
-``nvme`` driver:
-
-.. code-block:: console
-   :caption: host
-   :class: cmd-host
-
-   $ sudo driverctl unset-override 0000:41:00.0
+Then set up the NVMe device for the runs on bare metal
+(:ref:`requirements-fio-device`), and PCI passthrough for the runs in
+guests (:ref:`requirements-passthrough`).
 
 Bootloader
 ----------
@@ -168,8 +87,7 @@ Install and boot each kernel
 ----------------------------
 
 Root installs the kernel that each of the two trees builds for the
-host, once for each build. Root also names the kernel of each boot. No
-one-time setup removes the need for these commands:
+host, once for each build. Root also names the kernel of each boot:
 
 .. code-block:: console
    :caption: host
@@ -184,6 +102,8 @@ one-time setup removes the need for these commands:
 installs its own kernels. ``grub-reboot`` takes the entry's title as
 ``/boot/grub/grub.cfg`` spells it, after the title of its submenu and a
 ``>``.
+
+.. _udev-watch:
 
 udev watch
 ==========
@@ -212,9 +132,9 @@ The unit of a job stops the watch only for the device under test. In a
 guest, the unit writes a rule with ``nowatch`` for the device to
 ``/run/udev/rules.d``, and triggers the device. The trigger causes one
 last probe, before the job's first counters are read. The guest's other
-devices keep their watch. On bare metal, root's rule from `NVMe device`_
-sets ``nowatch``. Where udev still watches the device, the unit stops and
-gives the reason.
+devices keep their watch. On bare metal, root's rule for the NVMe device
+(:ref:`requirements-fio-device`) sets ``nowatch``. Where udev still
+watches the device, the unit stops and gives the reason.
 
 Up to systemd 262, udev lists the device nodes it watches in
 ``/run/udev/watch``, which any user may read. Later releases watch with
@@ -228,9 +148,6 @@ rules instead, and you can do the same:
    $ udevadm test --json=short --action=change /sys/class/block/nvme1n1 2>/dev/null |
        jq .node.inotifyWatch
    false
-
-A rule takes effect on the device's next event. For that reason, root's
-setup ends with ``udevadm trigger``.
 
 .. _bare-metal-steps:
 
@@ -283,8 +200,8 @@ controller is bound to ``vfio-pci``. The runs on bare metal come after.
    should name the device by its kernel name and hold no serial number.
    ``records_commit`` is off by default.
 #. Root gives the controller back to the ``nvme`` driver
-   (`NVMe device`_). Check with the command from `udev watch`_ that udev
-   no longer watches the namespace.
+   (:ref:`requirements-passthrough`). Check with the command from
+   `udev watch`_ that udev no longer watches the namespace.
 #. Build the base tree and the series tree for the host, with one run of
    ``kernel-host`` for each tree:
 
@@ -320,6 +237,4 @@ controller is bound to ``vfio-pci``. The runs on bare metal come after.
 #. The site's page for the series compares the two kernels
    (:doc:`/records`).
 
-.. _driverctl: https://gitlab.com/driverctl/driverctl
 .. _kresults: https://github.com/linux-kdevops/kresults
-.. _PCI passthrough: https://github.com/linux-kdevops/qemu-system-generator/blob/main/docs/getting-started/requirements.rst#pci-passthrough

@@ -9,6 +9,5 @@ Getting started
 
    requirements
    quickstart
-   qemu-system-generator
    guest
    bare-metal

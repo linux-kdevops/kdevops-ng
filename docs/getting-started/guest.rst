@@ -14,7 +14,7 @@ installed in the guest's disk.
 
 A guest needs the following:
 
-- `qemu-system-generator`_ running (:doc:`qemu-system-generator`).
+- `qemu-system-generator`_ running (:ref:`requirements-qemu-system-generator`).
 - A host with KVM and ``/dev/vhost-vsock``.
 - The requirements that the tasks below list on their pages.
 
@@ -149,11 +149,10 @@ number that no other machine of the host has:
 
 The unit runs in the guest's state directory. The ``drive`` line
 therefore names the disk by its file name alone. ``TERM=dumb`` makes the
-guest write its console as plain text. The console is the unit's log, and
-a log holds neither colours nor the queries that a terminal answers. The
-``user`` network gives the guest an address and a way out through the
-host, with no setup on the host. The two shares carry the tags that the
-guest's ``/etc/fstab`` mounts.
+guest write its console as plain text. The ``user`` network gives the
+guest an address and a way out through the host, with no setup on the
+host. The two shares carry the tags that the guest's ``/etc/fstab``
+mounts.
 
 ``guest.qemu``
    The guest alone.
