@@ -5,6 +5,10 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     knix.url = "path:./vendor/knix";
+    fio-src = {
+      url = "path:./nix/guest/none";
+      flake = false;
+    };
     kresults = {
       url = "github:linux-kdevops/kresults";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -17,9 +21,24 @@
       nixpkgs,
       knix,
       kresults,
+      fio-src,
       ...
     }:
     let
+      # A path input inside the checkout has the checkout's revision, so
+      # the file none, and no revision, tells no tree from a tree.
+      built =
+        name: src: final: prev:
+        nixpkgs.lib.optionalAttrs (!builtins.pathExists "${src}/none") {
+          ${name} = prev.${name}.overrideAttrs (old: rec {
+            inherit src;
+            patches = [ ];
+            version = "${old.version}+git${
+              builtins.replaceStrings [ "-" ] [ "." ] (src.shortRev or src.dirtyShortRev or "unknown")
+            }";
+            name = "${old.pname}-${version}";
+          });
+        };
       systems = [
         "x86_64-linux"
         "aarch64-linux"
@@ -62,6 +81,21 @@
       ];
     in
     {
+      # knix's nixpkgs: the patches of its overlays are made for that
+      # release.
+      nixosConfigurations.fio = knix.inputs.nixpkgs.lib.nixosSystem {
+        modules = [
+          knix.nixosModules.backends.imageless
+          {
+            nixpkgs.overlays = [
+              knix.overlays.default
+              (built "fio" fio-src)
+            ];
+          }
+          ./nix/guest/fio.nix
+        ];
+      };
+
       packages = forAllSystems (pkgs: {
         dagu = pkgs.callPackage ./nix/dagu/package.nix { };
       });

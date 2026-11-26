@@ -1,5 +1,17 @@
 {
   "nodes": {
+    "fio-src": {
+      "flake": false,
+      "locked": {
+        "path": "./nix/guest/none",
+        "type": "path"
+      },
+      "original": {
+        "path": "./nix/guest/none",
+        "type": "path"
+      },
+      "parent": []
+    },
     "knix": {
       "inputs": {
         "nixpkgs": "nixpkgs",
@@ -85,6 +97,7 @@
     },
     "root": {
       "inputs": {
+        "fio-src": "fio-src",
         "knix": "knix",
         "kresults": "kresults",
         "nixpkgs": "nixpkgs_2"
