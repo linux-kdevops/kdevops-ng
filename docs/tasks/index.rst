@@ -4,9 +4,10 @@
 Tasks
 =====
 
-A :term:`task <Task>` is a `Bash`_ executable under :src:`tasks`: the commands a
-:term:`developer <Developer>` would type to reach one goal. It runs by hand, and
-``--help`` prints the one form its arguments take:
+A :term:`task <Task>` is a `Bash`_ executable under :src:`tasks`. It holds the
+commands a :term:`developer <Developer>` would type to reach one goal. You can
+run a task by hand, and its ``--help`` prints the one form that the task's
+arguments take:
 
 .. code-block:: console
    :caption: host
@@ -19,11 +20,12 @@ A :term:`task <Task>` is a `Bash`_ executable under :src:`tasks`: the commands a
 
      tasks/kernel/build --directory ~/linux
 
-A task's log is a :term:`transcript <Transcript>`: each command after a ``$``
-prompt, exactly as it ran, then its output. A line copied from it does the
-same in a terminal, so a failed run reproduces from its log. An
-:term:`option <Option>` keeps the name its :term:`tool <Tool>` gives the
-argument, as ``--directory`` is :cmd:`make`'s own.
+A task's log is a :term:`transcript <Transcript>`. The transcript shows each
+command after a ``$`` prompt, exactly as the command ran, followed by the
+command's output. A command line copied from the transcript does the same in
+a terminal, so you can reproduce a failed run from its log. An
+:term:`option <Option>` keeps the name that its :term:`tool <Tool>` gives the
+argument. For example, ``--directory`` is the name :cmd:`make` gives it.
 
 .. toctree::
    :maxdepth: 1
@@ -52,15 +54,17 @@ Systemd unit of a task
 Task output
 -----------
 
-A task runs its tool as a `unit`_ of your `service manager`_, named for the task
-and its process, as ``kernel-build-12345.service``. The task shows the
-tool's output as it comes. It exits well where the tool ran, and a check
-or a test that found something has run: its findings are its result,
-in the record with the tool's own status, and no failure of the task.
-A tool that could not start, crashed or was stopped fails it.
+A task runs its tool as a `unit`_ of your `service manager`_. The unit is
+named after the task and the task's process ID, as
+``kernel-build-12345.service``. The task shows the tool's output as the tool
+prints it. The task succeeds when the tool ran. The task also succeeds when a
+check or a test found something, because the check or the test has run. The
+findings are written to the record, together with the tool's own exit status,
+and are not a failure of the task. The task fails when the tool could not
+start, crashed or was stopped.
 
 systemd writes the tool's output to two files in ``build/logs/`` of
-the :term:`tree <Tree>`, in a directory named for the task:
+the :term:`tree <Tree>`, in a directory named after the task:
 
 .. code-block:: text
 
@@ -76,17 +80,17 @@ the :term:`tree <Tree>`, in a directory named for the task:
        ├── stdout
        └── stderr
 
-A run starts with its two files empty, so they hold the last run of the
-task. :cmd:`krecord` reads them as the tool exits (:doc:`/records`). To
-follow a run from another terminal:
+Each run of a task starts with both files empty. The files therefore hold the
+output of the last run of the task. :cmd:`krecord` reads them when the tool
+exits (:doc:`/records`). To follow a run from another terminal:
 
 .. code-block:: console
    :class: cmd-host
 
    $ tail --follow build/logs/kernel-build/stdout
 
-The unit's command line and its resource usage, processor time and
-memory:
+To show the unit's command line and its resource usage, which covers processor
+time and memory:
 
 .. code-block:: console
    :class: cmd-host
@@ -96,17 +100,22 @@ memory:
 Unit settings
 -------------
 
-The command line a task logs for its tool holds the unit's settings, each an
-option of :cmd:`systemd-run`: the unit runs in the directory it works in,
-sees that directory and your home read-only, and writes only where the
-task's tool keeps what it makes, as ``build/`` of a Linux tree, and
-``~/.local/state``, which holds the records. The ``ExecStopPost=`` among
-them is the :cmd:`krecord` command line that files the run's record
-(:doc:`/records`). A run a signal ended, as ``Ctrl+C``, a stopped unit
-or ``RuntimeMaxSec``, files no record: it did not reach a result.
+The command line that a task logs for its tool holds the unit's settings. Each
+setting is an option of :cmd:`systemd-run`. With these settings, the unit:
 
-A `drop-in`_ of your own changes or adds a setting. One under the task's name,
-with the dash that ends it, holds for every run of the task:
+- runs in the directory that the task works in;
+- sees that directory and your home read-only;
+- writes only where the task's tool keeps what it makes, as ``build/`` of a
+  Linux tree, and in ``~/.local/state``, which holds the records.
+
+The ``ExecStopPost=`` setting among them is the :cmd:`krecord` command line
+that writes the run's record (:doc:`/records`). krecord writes no record for
+a run that a signal ended, as with ``Ctrl+C``, a stopped unit or
+``RuntimeMaxSec``. The tool of such a run was stopped before it exited.
+
+A `drop-in`_ of your own changes a setting or adds one. A drop-in in the
+directory named after the task, followed by a dash, applies to every run of
+the task:
 
 .. code-block:: console
    :class: cmd-host
@@ -125,8 +134,8 @@ with the dash that ends it, holds for every run of the task:
 
    $ systemctl --user daemon-reload
 
-While a task runs, :cmd:`systemctl` ``--user status`` lists the drop-ins
-its unit took. The settings most useful for a build:
+While a task runs, :cmd:`systemctl` ``--user status`` lists the drop-ins that
+its unit loaded. These are the settings most useful for a build:
 
 .. list-table::
    :header-rows: 1
@@ -144,14 +153,14 @@ its unit took. The settings most useful for a build:
    * - :cmd:`OOMPolicy=`
      - ``OOMPolicy=kill``
      - Ends the whole build when the kernel kills one of its processes
-       for memory, where the default lets make go on.
+       for lack of memory. With the default policy, make goes on.
    * - :cmd:`CPUQuota=`
      - ``CPUQuota=800%``
-     - Holds the build to the time of 8 processors.
+     - Limits the build to the processor time of 8 processors.
    * - :cmd:`CPUWeight=`
      - ``CPUWeight=20``
-     - Gives the build a fifth of the default share when processors
-       are contended, so the desktop stays responsive.
+     - Gives the build a fifth of the default share when processes
+       contend for the processors. The desktop then stays responsive.
    * - :cmd:`Nice=`
      - ``Nice=10``
      - Lowers the build's scheduling priority.
@@ -167,11 +176,12 @@ its unit took. The settings most useful for a build:
        in your home.
    * - :cmd:`Environment=`
      - ``Environment=CCACHE_DIR=%h/.cache/ccache``
-     - Sets a variable for make. The unit gets none of your shell's.
+     - Sets a variable for make. The unit inherits no variable from your
+       shell.
    * - :cmd:`Slice=`
      - ``Slice=build.slice``
-     - Puts the build in a slice of your own, whose limits then hold
-       for every unit in it together.
+     - Puts the build in a slice of your own. The slice's limits then
+       apply to all the units in it together.
 
 .. _drop-in: https://www.freedesktop.org/software/systemd/man/latest/systemd.unit.html#Description
 

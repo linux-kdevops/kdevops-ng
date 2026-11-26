@@ -5,9 +5,10 @@ sparse
 ======
 
 Each :term:`distribution <Distribution>` ships `sparse`_, and the kernel
-may want a newer one than it ships. Three :term:`tasks <Task>` build
-sparse in its :term:`tree <Tree>`, install it for you alone, without
-root, and remove it again, as the :doc:`smatch <smatch>` tasks do:
+may want a newer sparse than the distribution ships. Three
+:term:`tasks <Task>` build sparse in its :term:`tree <Tree>`, install it for
+you alone, without root, and remove it again, as the :doc:`smatch <smatch>`
+tasks do:
 
 .. code-block:: console
    :caption: host
@@ -19,10 +20,10 @@ root, and remove it again, as the :doc:`smatch <smatch>` tasks do:
    $ tasks/sparse/install --directory ~/sparse-build
    $ tasks/sparse/uninstall
 
-sparse goes under ``~/.local/lib/sparse``, with ``~/.local/bin/sparse``
-linked to it. That sparse is found before the distribution's sparse on
-your ``PATH``, and :src:`uninstall <tasks/sparse/uninstall>` gives the
-distribution's sparse back.
+The install task puts sparse under ``~/.local/lib/sparse``, and links
+``~/.local/bin/sparse`` to it. On your ``PATH``, that sparse is found before
+the distribution's sparse. :src:`uninstall <tasks/sparse/uninstall>` removes
+it, and the distribution's sparse is then found again.
 
 .. _requirements-sparse:
 

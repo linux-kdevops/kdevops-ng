@@ -5,7 +5,7 @@ Terminology
 ===========
 
 Each term has one meaning across the code, the commits and these pages.
-The words under *Avoid* are not used for it.
+The words listed under *Avoid* are not used for that meaning.
 
 Actors
 ======
@@ -24,8 +24,9 @@ Actors
       Avoid: *node*, *server*.
 
    Distribution
-      What provides a :term:`host <Host>`'s :term:`tools <Tool>`: `Debian`_,
-      `Fedora`_, `Ubuntu`_ or `Nix`_ (:doc:`/getting-started/requirements`).
+      The source of a :term:`host <Host>`'s :term:`tools <Tool>`. It is one
+      of `Debian`_, `Fedora`_, `Ubuntu`_ or `Nix`_
+      (:doc:`/getting-started/requirements`).
 
       Avoid: *distro*, *platform*.
 
@@ -35,54 +36,55 @@ Execution
 .. glossary::
 
    Tool
-      A program that does the work: :cmd:`make`, :cmd:`git`, one of the
-      kernel's scripts. A task runs it by its own command line.
+      A program that does the work, such as :cmd:`make`, :cmd:`git` or one
+      of the kernel's scripts. A task runs a tool by the tool's own command
+      line.
 
       Avoid: *module*, *utility*.
 
    Task
-      A `Bash`_ executable under :src:`tasks`: the commands a developer would
-      type to reach one goal (:doc:`/tasks/index`).
+      A `Bash`_ executable under :src:`tasks`. It holds the commands a
+      developer would type to reach one goal (:doc:`/tasks/index`).
 
       Avoid: *script*, *action*, *recipe*.
 
    Step
-      What a workflow runs between two points a rerun can start from: one
-      task or several. make calls it a goal.
+      What a workflow runs between two points that a rerun can start from.
+      A step is one task or several. make calls it a goal.
 
       Avoid: *stage*, *phase*, *job*.
 
    Option
-      What a task is told to work on, ``--option VALUE``, under the name
-      the task's tool gives that argument: ``--directory`` is an option
-      of make.
+      What a task is told to work on, given as ``--option VALUE``. An option
+      has the name that the task's tool gives that argument. For example,
+      ``--directory`` is an option of make.
 
       Avoid: *parameter*, and *flag*, the word for a tool's own option.
 
    Workflow
-      A file that orders tasks: which run, in what order, for which items
-      of a list, and how often again. It is written in the language of one
-      :term:`engine <Engine>`. Dagu's workflows are under
-      ``engines/dagu/dags``.
+      A file that orders tasks. It says which tasks run, in what order, for
+      which items of a list, and how many times a task runs again. It is
+      written in the language of one :term:`engine <Engine>`. Dagu's
+      workflows are stored under ``engines/dagu/dags``.
 
       Avoid: *pipeline*, *playbook*, *flow*, and an engine's own word for
       it, as *DAG*.
 
    Engine
-      A program that runs workflows, such as `Dagu`_ or `Ansible`_. The tasks
-      are tied to no engine.
+      A program that runs workflows, such as `Dagu`_ or `Ansible`_. No task
+      is tied to an engine.
 
       Avoid: *orchestrator*, *scheduler*.
 
    Run
       One execution of a workflow. A :term:`record <Record>` names the run
-      it was made in; a task started by hand is in the run ``manual``.
+      it was made in. A task started by hand belongs to the run ``manual``.
 
       Avoid: *job*, *build*.
 
    Transcript
-      A task's log: each command after a ``$`` prompt, as it ran, then what
-      it printed.
+      A task's log. It shows each command after a ``$`` prompt, as the
+      command ran, followed by what the command printed.
 
       Avoid: *trace*, *debug log*.
 
@@ -92,27 +94,28 @@ Places
 .. glossary::
 
    Checkout
-      The directory kdevops-ng is cloned in. Tasks are run from it.
+      The directory that kdevops-ng is cloned in. You run tasks from it.
 
       Avoid: *install*, *workspace*.
 
    Project
-      An upstream whose sources tasks work on, under its source
-      directory's name: ``linux``.
+      An upstream whose sources tasks work on. A project is named after its
+      source directory, as ``linux``.
 
       Avoid: *source name*, *repository*.
 
    Tree
-      A directory of a project's sources, a `Git`_ work tree, which a
-      developer gives a task with ``--directory``. It is the developer's
-      own: a task changes no file it tracks.
+      A directory of a project's sources, which is a `Git`_ work tree. A
+      developer gives it to a task with ``--directory``. The tree belongs to
+      the developer, and a task changes no file that the tree tracks.
 
       Avoid: *checkout*, *repo*, *source directory*.
 
    Build
       What `kbuild`_ makes of a tree from one
       :term:`configuration <Configuration>`, for one architecture, with one
-      compiler. It is in ``build/`` of the tree (:doc:`/tasks/kernel`).
+      compiler. A build is stored in ``build/`` of the tree
+      (:doc:`/tasks/kernel`).
 
       Avoid: *build dir*, *output*, *objects*.
 
@@ -124,9 +127,9 @@ Places
       Avoid: *config* and *defconfig* for one.
 
    Configuration
-      A :term:`build <Build>`'s ``.config``, under the name of what made it:
-      the make target, as ``tinyconfig``, or the :term:`profiles <Profile>`
-      the merge_config task merged.
+      A :term:`build <Build>`'s ``.config``, named after what made it. That
+      is either the make target, as ``tinyconfig``, or the
+      :term:`profiles <Profile>` that the merge_config task merged.
 
       Avoid: *config* and *defconfig* for a target of another name.
 
@@ -136,7 +139,7 @@ Records
 .. glossary::
 
    Record
-      The JSON file a task leaves for one command on one commit and one
+      The JSON file that a task writes for one command on one commit and one
       build, in the :term:`kresults` format (:doc:`/records`).
 
       Avoid: *report*, *result*, *artifact*.
@@ -149,14 +152,14 @@ Records
       Avoid: *results*, *database*.
 
    Producer
-      A program that writes records. kdevops-ng is one.
+      A program that writes records. kdevops-ng is a producer.
 
       Avoid: *engine*, *reporter*.
 
    Lab
-      The name a developer gives the place their records are made, set
-      once in Git's configuration. A record carries it, and names no host.
-      The format calls it ``origin``.
+      The name a developer gives the place where their records are made. It
+      is set once in Git's configuration. A record carries the lab, and
+      names no host. The format calls it ``origin``.
 
       Avoid: *site*, *hostname*.
 

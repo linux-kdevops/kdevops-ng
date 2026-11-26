@@ -4,8 +4,9 @@
 git
 ===
 
-Two :term:`tasks <Task>` get the :term:`tree <Tree>` a series is applied
-in, or checked at its base. One adds it with :cmd:`git worktree`:
+Two :term:`tasks <Task>` prepare the :term:`tree <Tree>` that a series is
+applied in, or that is checked at the series' base. The first task adds the
+tree with :cmd:`git worktree`:
 
 .. code-block:: console
    :caption: host
@@ -15,18 +16,20 @@ in, or checked at its base. One adds it with :cmd:`git worktree`:
        --commit-ish HEAD
 
 :src:`worktree <tasks/git/worktree>` adds ``--path`` as a detached
-worktree of the tree in ``--directory``, at ``--commit-ish``, a full
-checkout. Where ``--path`` has a worktree already, it leaves it as it is,
-at whatever commit it has, so the task runs again after a failure. The
-checkout is made at ``--path`` with ``.new`` after it and moved into
-place last, so a run that was cut leaves no ``--path`` that looks done.
-It starts no unit and leaves no :term:`record <Record>`.
+worktree of the tree in ``--directory``, at ``--commit-ish``, as a full
+checkout. Where ``--path`` holds a worktree already, the task leaves that
+worktree as it is, at whatever commit it has. The task can therefore run
+again after a failure. The task makes the checkout at ``--path`` with
+``.new`` appended, and moves the checkout into place last. A run that was
+cut short therefore leaves no ``--path`` that looks complete. The task starts
+no unit and leaves no :term:`record <Record>`.
 
-:src:`fetch <tasks/git/fetch>` fetches every remote of a tree first,
-with ``git fetch --all``: a series names the commit it was made on,
-and a tree fetched last week may not have it. A base that is on no
-remote of yours stays missing, and ``worktree`` then fails at it; add
-the remote of the list's tree, as ``git remote add`` does.
+:src:`fetch <tasks/git/fetch>` runs before ``worktree``, and fetches every
+remote of a tree with ``git fetch --all``. A series names the commit it was
+made on, and a tree fetched last week may not have that commit. A base that
+is on none of your remotes stays missing, and ``worktree`` then fails at it.
+In that case, add the remote of the mailing list's tree with
+``git remote add``.
 
 .. code-block:: console
    :caption: host
@@ -34,11 +37,11 @@ the remote of the list's tree, as ``git remote add`` does.
 
    $ tasks/git/fetch --directory ~/linux
 
-Two more serve a workflow that builds each commit of a series
+Two more tasks serve a workflow that builds each commit of a series
 (:doc:`/engines/dagu`). :src:`commits <tasks/git/commits>` prints each
-commit of a range as ``commit=``, the oldest first, with ``commits=``,
-their count, and :src:`switch <tasks/git/switch>` checks one out,
-detached, in a worktree that ``worktree`` added:
+commit of a range as a ``commit=`` line, the oldest first, and the number of
+commits as ``commits=``. :src:`switch <tasks/git/switch>` checks out one
+commit, detached, in a worktree that ``worktree`` added:
 
 .. code-block:: console
    :caption: host

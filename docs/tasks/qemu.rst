@@ -4,10 +4,10 @@
 QEMU
 ====
 
-The :term:`tasks <Task>` download the subprojects of a `QEMU`_
-:term:`tree <Tree>`, configure it, build it, name its series and check
-its commits. The tree is yours. They change no file it tracks, and
-write only in its ``subprojects/`` and ``build/``.
+The :term:`tasks <Task>` of this page download the subprojects of a `QEMU`_
+:term:`tree <Tree>`, configure the tree, build it, name its series and check
+its commits. The tree is yours. The tasks change no file that it tracks, and
+write only in its ``subprojects/`` and ``build/`` directories.
 
 .. code-block:: console
    :caption: host
@@ -20,11 +20,12 @@ write only in its ``subprojects/`` and ``build/``.
    $ tasks/qemu/checkpatch --directory ~/qemu --range HEAD~3..
 
 :src:`subprojects <tasks/qemu/subprojects>` has `Meson`_ download the Git
-subprojects the tree's wrap files pin. :src:`configure <tasks/qemu/configure>`
-runs ``configure`` in ``build/`` for the targets its ``--target-list``
-names, with ``--disable-download``: it fetches nothing, and takes Meson
-from the host or from the wheel the tree ships. :src:`build
-<tasks/qemu/build>` runs :cmd:`make` there, with a job for each processor.
+subprojects that the tree's wrap files pin.
+:src:`configure <tasks/qemu/configure>` runs ``configure`` in ``build/`` for
+the targets that ``--target-list`` names. It passes ``--disable-download``,
+so ``configure`` fetches nothing, and takes Meson from the host or from the
+wheel that the tree ships. :src:`build <tasks/qemu/build>` runs :cmd:`make`
+in ``build/``, with one job for each processor.
 :src:`series <tasks/qemu/series>` names the commits of a range as the
 series that the tree's records belong to (:ref:`records-series`).
 :src:`checkpatch <tasks/qemu/checkpatch>` checks each commit of a range
@@ -67,14 +68,14 @@ Requirements
              python3-venv flex bison libglib2.0-dev libpixman-1-dev
 
 ``configure`` builds a device or a backend only where it finds the
-library for it, so the libraries installed decide the emulator's
-features.
+library for it. The libraries installed on the host therefore decide which
+features the emulator has.
 
 Compiler
 ========
 
-``CC`` and ``CXX`` come from the environment, and the log shows each one
-that is set:
+``CC`` and ``CXX`` come from the environment. The log shows each of the two
+variables that is set:
 
 .. code-block:: console
    :class: cmd-host
@@ -85,14 +86,14 @@ that is set:
 Systemd unit
 ============
 
-Each task runs its tool in a unit named for the task, as
-``qemu-build-12345.service`` (:ref:`tasks-unit`). In the tree the unit
-of ``subprojects`` may write ``subprojects/`` only, and the others
-``build/`` only. Meson lists
-QEMU's block tests as it configures, and they make a scratch directory:
-the task sets their ``TEST_DIR``, which keeps it in ``build/``. Your home
-is read-only to the unit, so ``configure``'s :cmd:`pip` runs without its
-cache: it installs the tree's own package and downloads nothing. The tasks
+Each task runs its tool in a unit named after the task, as
+``qemu-build-12345.service`` (:ref:`tasks-unit`). Inside the tree, the unit
+of ``subprojects`` may write ``subprojects/`` only, and the units of the other
+tasks may write ``build/`` only. Meson lists QEMU's block tests as it
+configures, and those tests make a scratch directory. ``configure`` sets
+their ``TEST_DIR``, which keeps the scratch directory in ``build/``. Your
+home is read-only to the unit, so ``configure``'s :cmd:`pip` runs without its
+cache. pip installs the tree's own package and downloads nothing. The tasks
 take make's command line and the variables from :src:`tasks/common/qemu`.
 
 .. _Meson: https://mesonbuild.com

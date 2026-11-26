@@ -4,11 +4,13 @@
 Contributing
 ============
 
-Patches go to ``kdevops@lists.linux.dev``. The rules a change follows and is
-reviewed against are in :src:`designs`: :src:`designs/principles.md`,
-:src:`designs/tasks.md` for a :term:`task <Task>`, :src:`designs/workflows.md`
-for a :term:`workflow <Workflow>`, and :src:`designs/writing.md` for a commit,
-a page and a comment.
+Patches go to ``kdevops@lists.linux.dev``. The rules that a change follows and
+is reviewed against are in :src:`designs`:
+
+- :src:`designs/principles.md`;
+- :src:`designs/tasks.md`, for a :term:`task <Task>`;
+- :src:`designs/workflows.md`, for a :term:`workflow <Workflow>`;
+- :src:`designs/writing.md`, for a commit, a page and a comment.
 
 .. toctree::
    :maxdepth: 1
@@ -20,9 +22,10 @@ a page and a comment.
 Requirements
 ============
 
-The checks are `Bash`_ and `Python`_ 3.11 or later, linted by :cmd:`shellcheck`,
-:cmd:`shfmt`, `black`_, `ruff`_ and `pyright`_. The pages are built by `Sphinx`_
-and held to 80 columns by :cmd:`doc8` (:doc:`/getting-started/requirements`):
+The checks are written in `Bash`_ and in `Python`_ 3.11 or later.
+:cmd:`shellcheck`, :cmd:`shfmt`, `black`_, `ruff`_ and `pyright`_ lint them.
+`Sphinx`_ builds the pages, and :cmd:`doc8` checks that the pages fit in 80
+columns (:doc:`/getting-started/requirements`):
 
 .. tab-set::
    :sync-group: distro
@@ -54,7 +57,7 @@ and held to 80 columns by :cmd:`doc8` (:doc:`/getting-started/requirements`):
    .. tab-item:: Ubuntu
       :sync: ubuntu
 
-      Most of these are in ``universe``:
+      Most of these packages are in ``universe``:
 
       .. code-block:: console
          :caption: host
@@ -66,15 +69,16 @@ and held to 80 columns by :cmd:`doc8` (:doc:`/getting-started/requirements`):
              python3-sphinx-copybutton python3-sphinx-design \
              python3-sphinx-autobuild python3-doc8
 
-None of the three distributions packages pyright. `Fedora`_ has no shfmt and
-no doc8, and `Ubuntu`_ no ruff. The `Nix`_ shell has them all.
+None of the three distributions packages pyright. `Fedora`_ has no shfmt
+package and no doc8 package, and `Ubuntu`_ has no ruff package. The `Nix`_
+shell has all of these tools.
 
 .. _contributing-checks:
 
 Checks
 ======
 
-Three scripts hold a change to those rules:
+Three scripts check a change against those rules:
 
 .. code-block:: console
    :class: cmd-host
@@ -83,8 +87,9 @@ Three scripts hold a change to those rules:
    $ scripts/check.py             # each commit of a range
    $ python3 -m unittest discover --start-directory tests
 
-:src:`scripts/check-profiles.sh` holds the kernel profiles to the catalog,
-and the catalog to the fragments the vendored kfragments carries.
+:src:`scripts/check-profiles.sh` checks the kernel profiles against the
+catalog, and the catalog against the fragments that the vendored kfragments
+carries.
 
 With Nix, one command runs the linters, the tests and the build
 of these pages, each with the flake's pinned :term:`tools <Tool>`:
@@ -94,8 +99,8 @@ of these pages, each with the flake's pinned :term:`tools <Tool>`:
 
    $ nix flake check
 
-:src:`scripts/commit-msg` runs the checks of a message as the commit-msg
-hook. Link it once:
+:src:`scripts/commit-msg` runs the checks of a commit message as the
+commit-msg hook. Link the script into your hooks directory once:
 
 .. code-block:: console
    :class: cmd-host
@@ -114,8 +119,8 @@ These pages are reStructuredText, built with :cmd:`sphinx-build`:
    $ scripts/docs                 # render to docs/_build/html
    $ scripts/serve --port 8001    # serve on 127.0.0.1:8001, and render on save
 
-:src:`scripts/docs` fails on a warning, and :cmd:`doc8` holds the pages to
-80 columns:
+:src:`scripts/docs` fails on a warning, and :cmd:`doc8` checks that the pages
+fit in 80 columns:
 
 .. code-block:: console
    :class: cmd-host
