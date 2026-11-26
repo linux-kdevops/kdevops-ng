@@ -1,0 +1,50 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Daniel Gomez <da.gomez@kernel.org>
+Date: Sun, 8 Nov 2026 21:55:23 +0100
+Subject: [PATCH] ssc: space back over the filemarks behind the position
+
+Spacing backward over filemarks counts a filemark when it lies ahead of
+the position, then steps back over the block behind. From inside a
+file, SPACE -1 filemarks crosses the filemark before the file and stops
+one block further back; right before a filemark, as after a file's last
+block, it stops before that block and crosses none.
+
+xfsdump appends a dump by reading the old stream terminator's first
+block, spacing back one filemark and forward one, and writing there. The
+backward space stops before the terminator's block, the forward one
+passes the filemark after it, and the new dump lands after the
+terminator, which xfsrestore then reads as the first block of the dump.
+
+Move first, then count the filemark passed.
+
+Signed-off-by: Daniel Gomez <da.gomez@kernel.org>
+---
+ usr/bs_ssc.c | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/usr/bs_ssc.c b/usr/bs_ssc.c
+index 0aa866f..a2a7515 100644
+--- a/usr/bs_ssc.c
++++ b/usr/bs_ssc.c
+@@ -205,15 +205,15 @@ again:
+ 		return SAM_STAT_CHECK_CONDITION;
+ 	}
+ 
+-	if (h->blk_type == BLK_FILEMARK)
+-		count--;
+-
+ 	if (skip_prev_header(cmd->dev)) {
+ 		sense_data_build(cmd, MEDIUM_ERROR,
+ 				 ASC_MEDIUM_FORMAT_CORRUPT);
+ 		return SAM_STAT_CHECK_CONDITION;
+ 	}
+ 
++	if (h->blk_type == BLK_FILEMARK)
++		count--;
++
+ 	if (count > 0)
+ 		goto again;
+ 
+-- 
+2.53.0
+

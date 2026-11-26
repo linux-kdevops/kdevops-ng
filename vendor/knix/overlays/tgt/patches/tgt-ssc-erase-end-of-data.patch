@@ -1,0 +1,73 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Daniel Gomez <da.gomez@kernel.org>
+Date: Sun, 8 Nov 2026 21:27:52 +0100
+Subject: [PATCH] ssc: support ERASE and report end of data
+
+ERASE has no entry in the SSC command table, so the target rejects it
+as an illegal request, and mt erase fails. Mark end of data at the
+current position, as an erase to the end would.
+
+A read at end of data answers BLANK CHECK with the end-of-medium flag,
+no additional sense and no residue. Linux's st takes such an answer for
+a full read: a read of a blank tape returns the whole buffer as data,
+and xfsdump fails on the tape. Answer BLANK CHECK with END-OF-DATA
+DETECTED and the residue instead, as Linux's scsi_debug tape does.
+
+Signed-off-by: Daniel Gomez <da.gomez@kernel.org>
+---
+ usr/bs_ssc.c | 18 ++++++++++++++++--
+ usr/ssc.c    |  2 +-
+ 2 files changed, 17 insertions(+), 3 deletions(-)
+
+diff --git a/usr/bs_ssc.c b/usr/bs_ssc.c
+index a7a38c3..0aa866f 100644
+--- a/usr/bs_ssc.c
++++ b/usr/bs_ssc.c
+@@ -323,8 +323,9 @@ static int resp_var_read(struct scsi_cmd *cmd, uint8_t *buf, uint32_t length,
+ 		put_unaligned_be32(val, info);
+ 
+ 		if (h->blk_type == BLK_EOD)
+-			sense_data_build(cmd, 0x40 | BLANK_CHECK,
+-					 NO_ADDITIONAL_SENSE);
++			ssc_sense_data_build(cmd, BLANK_CHECK,
++					     ASC_END_OF_DATA,
++					     info, sizeof(info));
+ 		else if (h->blk_type == BLK_FILEMARK)
+ 			ssc_sense_data_build(cmd, NO_SENSE | SENSE_FILEMARK,
+ 					     ASC_MARK, info, sizeof(info));
+@@ -566,6 +567,19 @@ static void tape_rdwr_request(struct scsi_cmd *cmd)
+ 		}
+ 		break;
+ 
++	case ERASE:
++		dprintf("**** Erase ****\n");
++		h->next = h->curr;
++		h->ondisk_sz = 0;
++		h->blk_sz = 0;
++		h->blk_type = BLK_EOD;
++		if (ssc_write_blkhdr(cmd->dev->fd, h, h->curr)) {
++			sense_data_build(cmd, MEDIUM_ERROR, ASC_ERASE_FAILURE);
++			result = SAM_STAT_CHECK_CONDITION;
++		}
++		fsync(cmd->dev->fd);
++		break;
++
+ 	case READ_POSITION:
+ 	{
+ 		int service_action = cmd->scb[1] & 0x1f;
+diff --git a/usr/ssc.c b/usr/ssc.c
+index 60c6926..604941e 100644
+--- a/usr/ssc.c
++++ b/usr/ssc.c
+@@ -246,7 +246,7 @@ static struct device_type_template ssc_template = {
+ 		{spc_illegal_op,},
+ 
+ 		{spc_illegal_op,},
+-		{spc_illegal_op,},
++		{ssc_rw,},
+ 		{ssc_mode_sense,},
+ 		{spc_start_stop,},
+ 		{spc_illegal_op,},
+-- 
+2.53.0
+

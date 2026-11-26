@@ -1,0 +1,12 @@
+; DO NOT EDIT (unless you know what you are doing)
+;
+; This subdirectory is a git "subrepo", and this file is maintained by the
+; git-subrepo command. See https://github.com/ingydotnet/git-subrepo#readme
+;
+[subrepo]
+	remote = https://github.com/linux-kdevops/knix
+	branch = main
+	commit = cbaf457403b38c1c47068a7590e8528e522e9e1a
+	parent = 2838a47e7a78760847a53ab051b24bf398dbb0f2
+	method = merge
+	cmdver = 0.4.9
