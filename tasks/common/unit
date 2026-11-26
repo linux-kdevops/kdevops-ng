@@ -49,8 +49,13 @@ if [ -n "${record[*]-}" ]; then
 	done
 	unit+=(--property=StateDirectory=krecords --property=ExecStopPost="$stop")
 fi
-# A guest's manager keeps its own PATH: the host's names the host's tools.
-[ -n "${host-}" ] || unit+=(--setenv=PATH)
+# A NixOS manager searches systemd's own directory alone, so a guest's
+# unit names the directories of a NixOS guest and of any other.
+if [ -n "${host-}" ]; then
+	unit+=(--property=ExecSearchPath=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/run/current-system/sw/bin)
+else
+	unit+=(--setenv=PATH)
+fi
 # shellcheck disable=SC2154 # a task's tasks/common file sets it, or none
 # krecord files and finds its records under XDG_STATE_HOME where it is set.
 for variable in "${variables[@]}" XDG_STATE_HOME; do
