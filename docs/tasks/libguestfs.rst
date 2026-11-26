@@ -5,10 +5,13 @@ libguestfs
 ==========
 
 These :term:`tasks <Task>` make a guest that runs a distribution's
-cloud image, set up with `libguestfs`_. They work in the guest's state
-directory, which you make first: one downloads the image there, one
-makes the guest's disk from it, one sets the disk up for its first
-boot, and one installs packages in it:
+cloud image, and set the guest up with `libguestfs`_. They work in the
+guest's state directory, which you make first. In the commands below:
+
+- ``download_image`` downloads the image;
+- ``overlay`` makes the guest's disk from the image;
+- ``customize`` sets the disk up for its first boot;
+- ``install`` installs packages in the disk.
 
 .. code-block:: console
    :caption: host
@@ -28,129 +31,155 @@ boot, and one installs packages in it:
    $ tasks/libguestfs/blktests --directory ~/.local/state/qemu-system/guest \
        --copy-in ~/blktests
 
-:src:`download_image <tasks/libguestfs/download_image>` takes the image and
-its checksums with :cmd:`curl`, checks the one against the other, and
-moves the image into the directory only when it passes: until then the
-download lies in ``download/`` there. A run leaves a whole image or
-none, and a link to it named for the distribution,
-``debian-13.qcow2``, so the task that makes a disk of it need not know
-the file's name. The link is made last and replaced whole, and a run cut
-after the image is in place only makes the link.
+:src:`download_image <tasks/libguestfs/download_image>` downloads the
+image and its checksums with :cmd:`curl`, and checks the image against
+the checksums. It moves the image into the directory only when the check
+passes. Until then, the download is stored under ``download/`` in that
+directory.
 
-A distribution is a file under :src:`tasks/libguestfs/files/images` that
-names the image for this host's machine, ``x86_64`` or ``aarch64``, its
-checksums, and how they are checked:
+A run of the task leaves either a whole image or no image. It also
+leaves a link to the image named for the distribution, such as
+``debian-13.qcow2``. The task that makes a disk from the image then does
+not need to know the image's file name. The task makes the link last and
+replaces it whole. When a run is cut off after the image is in place,
+the next run only makes the link.
+
+Each distribution is a file under :src:`tasks/libguestfs/files/images`.
+The file names the image for this host's machine, ``x86_64`` or
+``aarch64``, the image's checksums, and how the checksums are checked:
 
 ``debian-13``, ``debian-14``
-   Debian's generic cloud image; 14 is built daily while it is in
-   testing. Debian signs neither the image nor the checksums, so they
-   are as good as the TLS they come over.
+   Debian's generic cloud image. Debian builds the image of 14 daily
+   while 14 is in testing. Debian signs neither the image nor the
+   checksums, so they are only as trustworthy as the TLS connection
+   that delivers them.
 
 ``ubuntu-26.04``
-   Ubuntu's server cloud image, of the release with long-term support.
+   Ubuntu's server cloud image of the release with long-term support.
    :cmd:`gpg` verifies the checksums' signature against the key of the
    ``ubuntu-keyring`` package.
 
 ``fedora-44``, ``fedora-45``
    Fedora's generic cloud image. :cmd:`gpg` verifies the checksums'
-   signature against the release's key, of the
-   ``distribution-gpg-keys`` package.
+   signature against the release's key, which the
+   ``distribution-gpg-keys`` package provides.
 
-The key goes into a :cmd:`gpg` home made for the run, which holds no
-other key, so a good signature is that key's signature.
+The task puts the key into a :cmd:`gpg` home directory made for the
+run. That directory holds no other key, so a good signature can only
+come from that key.
 
 :src:`overlay <tasks/libguestfs/overlay>` makes ``work.qcow2`` with
-:cmd:`qemu-img`, an overlay of the image: what the guest writes stays in
-it and the image stays as downloaded, so one download serves every
-guest of that distribution. The images lie in ``~/.local/state/machines``
-here, a user's ``/var/lib/machines``: a disk does not start without its
-image, so a cache that may be emptied is no place for it. Making the
-disk again starts the guest over. Stop the guest first.
+:cmd:`qemu-img`. ``work.qcow2`` is an overlay of the image: what the
+guest writes stays in the overlay, and the image stays as it was
+downloaded. One download therefore serves every guest of that
+distribution.
 
-A disk is made in layers, each of these tasks changing ``work.qcow2`` in
-place. A layer is done when its file is in ``layers/`` of the directory,
-``overlay``, ``resize``, ``customize``, ``install``, ``disk``, and a
-suite's own after them, in the order ``blktests``, ``fio``, ``pynfs``,
-``fstests``. A task removes its own file and those of the
-layers after it when it starts and writes its own when it ends, so a
-task that was killed leaves its layer not done, and ``overlay``, the
-first, removes them all. Make the disk again from ``overlay`` where a
-layer is not done.
-
-:src:`customize <tasks/libguestfs/customize>` changes the disk with
-:cmd:`virt-customize`, which takes seconds and needs the guest stopped:
-
-- the guest's name, new host keys, and the public key that opens root
-  over :cmd:`ssh`, the only one;
-- cloud-init off, which would write its own name, keys and network over
-  these at the first boot;
-- DHCP on every Ethernet card, in a file for systemd-networkd, which
-  Debian and Ubuntu run. Fedora's NetworkManager asks by itself. A card
-  no server answers takes a link-local address, and multicast DNS
-  names the guest ``NAME.local`` to the others on its segment;
-- an ``/etc/fstab`` line that mounts the modules of the kernel the
-  guest boots, a share of the host, over ``/usr/lib/modules``. It is
-  marked ``x-initrd.mount``, so the initrd mounts it before the guest's
-  own systemd starts;
-- ``/etc/fstab`` lines that mount your home, which the host shares, at
-  the path it has on the host, so a tree is at the same path on both
-  sides. That home is root's home in the guest: a login lands in your
-  files, with your shell's prompt and aliases, and what either side
-  writes there is yours on the host. Three more lines cover ``~/.ssh``,
-  ``~/.config/systemd`` and ``~/.local/share/systemd`` in the guest,
-  read-only: its root could otherwise read your keys, add one your
-  :cmd:`ssh` trusts, or a unit your service manager starts. Over
-  ``~/.ssh`` lies the one key that opens the guest. Over
-  ``~/.local/lib`` lies the disk's ``/root/.local/lib``, which holds the
-  disk's builds of the suites (`Test suites`_). The guest's root reads
-  and writes the rest of your home, as you do.
-
-:src:`remove <tasks/libguestfs/remove>` deletes a disk with its
-directory with its ``layers/``, as one no machine is an overlay of any
-more.
-
-The machine that boots the disk is in :doc:`/getting-started/guest`.
-Run the task again after a change: it takes its earlier lines and key out
+The commands here store the images in ``~/.local/state/machines``, a
+user's counterpart of ``/var/lib/machines``. A disk does not start
+without its image, so the images do not belong in a cache that may be
+emptied. Making the disk again starts the guest over. Stop the guest
 first.
 
+kdevops-ng makes a disk in layers. Each of these tasks changes
+``work.qcow2`` in place. A layer is done when its file is in ``layers/``
+of the directory. The layers come in this order: ``overlay``,
+``resize``, ``customize``, ``install``, ``disk``, and then the suites'
+own layers, ``blktests``, ``fio``, ``pynfs`` and ``fstests``.
+
+When a task starts, it removes the file of its own layer and the files
+of the layers after it. When the task ends, it writes the file of its
+own layer. A task that was killed therefore leaves its layer not done.
+``overlay``, the first layer, removes the files of all the layers. Where
+a layer is not done, make the disk again, starting from ``overlay``.
+
+:src:`customize <tasks/libguestfs/customize>` changes the disk with
+:cmd:`virt-customize`. The task takes seconds, and the guest must be
+stopped. It sets up:
+
+- the guest's name, new host keys, and the public key that logs in as
+  root over :cmd:`ssh`, which is the only key root accepts;
+- cloud-init disabled. Otherwise cloud-init would write its own name,
+  keys and network over these at the first boot;
+- DHCP on every Ethernet card, in a file for systemd-networkd, which
+  Debian and Ubuntu run. Fedora's NetworkManager asks for an address by
+  itself. A card that no DHCP server answers takes a link-local address.
+  Multicast DNS names the guest ``NAME.local`` to the other machines on
+  its segment;
+- an ``/etc/fstab`` line that mounts a share of the host, the modules of
+  the kernel the guest boots, over ``/usr/lib/modules``. The line is
+  marked ``x-initrd.mount``, so the initrd mounts the share before the
+  guest's own systemd starts;
+- ``/etc/fstab`` lines that mount your home, which the host shares, at
+  the path it has on the host. A tree is then at the same path on the
+  host and in the guest.
+
+Your home is root's home in the guest. A login lands in your files, with
+your shell's prompt and aliases. What the host or the guest writes there
+belongs to you on the host.
+
+Three more ``/etc/fstab`` lines cover ``~/.ssh``, ``~/.config/systemd``
+and ``~/.local/share/systemd`` in the guest, read-only. Without them,
+the guest's root could read your keys, add a key that your :cmd:`ssh`
+trusts, or add a unit that your service manager starts. ``~/.ssh`` in
+the guest holds only the one key that opens the guest. ``~/.local/lib``
+in the guest is the disk's ``/root/.local/lib``, which holds the disk's
+builds of the suites (`Test suites`_). The guest's root reads and writes
+the rest of your home, as you do.
+
+Run ``customize`` again after a change. It takes out its earlier
+``/etc/fstab`` lines and key first.
+
+:src:`remove <tasks/libguestfs/remove>` deletes a disk's ``work.qcow2``,
+its ``layers/`` and its directory. Remove a disk only when no machine's
+disk is an overlay of it any more, since such an overlay no longer
+opens.
+
+:doc:`/getting-started/guest` describes the machine that boots the disk.
+
 :src:`install <tasks/libguestfs/install>` puts a test's requirements in
-the disk before the guest boots. A profile is a file named as the kernel
-:term:`profile <Profile>` of what it tests, and holds
-:cmd:`virt-customize` commands, one a line, as ``--commands-from-file``
-reads them: ``block-layer`` installs fio and blktrace, and
-``nvm-express-driver`` nvme-cli. ``install`` runs the guest's own
-package manager in the disk, and a package's name is the name its
-distribution gives it, so the profiles are kept for each family of
-distributions, under :src:`tasks/libguestfs/files/profiles`:
-``debian``, ``fedora`` and ``ubuntu``. ``--distribution`` takes the name
-``download_image`` took and picks the family. Names joined by ``+`` run
-each profile in turn. The guest must be stopped.
+the disk before the guest boots. A package profile is a file named after
+the kernel :term:`profile <Profile>` of what it tests. It holds
+:cmd:`virt-customize` commands, one per line, as
+``--commands-from-file`` reads them. For example, ``block-layer``
+installs fio and blktrace, and ``nvm-express-driver`` installs
+nvme-cli.
+
+``install`` runs the guest's own package manager in the disk. A
+package's name is the name that its distribution gives it. The profiles
+are therefore kept for each family of distributions, under
+:src:`tasks/libguestfs/files/profiles`: ``debian``, ``fedora`` and
+``ubuntu``. ``--distribution`` takes the same name as ``download_image``
+and picks the family from it. When profile names are joined by ``+``,
+``install`` runs each profile in turn. The guest must be stopped.
 
 :src:`resize <tasks/libguestfs/resize>` gives the disk a size with
-:cmd:`qemu-img`, and :src:`disk <tasks/libguestfs/disk>` has it keep
-its kernels itself, for a machine of the disk family
-(:doc:`/tasks/qemu-system`): it takes the share of the host's modules
+:cmd:`qemu-img`. :src:`disk <tasks/libguestfs/disk>` makes the disk keep
+its own kernels, for a machine of the disk family
+(:doc:`/tasks/qemu-system`). It takes the share of the host's modules
 out of the disk's ``fstab`` and installs ``kernel-install@.service``.
-The ``disk`` profile of ``install`` comes between the two. It installs
-:cmd:`make` and ``strip``, and grows the root into the room ``resize``
-added, since an image's root holds no second kernel. On Fedora it sets
-SELinux to permissive too: root's home is yours, on a share without
-labels, and sshd refuses the key there.
+
+The ``disk`` profile of ``install`` runs between ``resize`` and
+``disk``. It installs :cmd:`make` and ``strip``. It also grows the root
+file system into the room that ``resize`` added, because an image's
+root file system has no room for a second kernel. On Fedora, the
+profile also sets SELinux to permissive. Without that, sshd refuses the
+key in root's home, because root's home is your home, on a share
+without labels.
 
 Test suites
 ===========
 
 A suite's task builds your tree of the suite in the disk, with the
-guest's own compiler and libraries, and installs it as root's
-``~/.local/lib/NAME``. The guest mounts that directory over
-``~/.local/lib`` of your home, so a task names a suite by one path on
-both sides, and each side runs the build made for it: the host its own
-build, where the suite has one, and the guest the disk's.
+guest's own compiler and libraries. It installs the build as root's
+``~/.local/lib/NAME``. The guest mounts root's ``~/.local/lib`` over
+``~/.local/lib`` of your home. A task therefore names a suite by one
+path on the host and in the guest. The host runs its own build, where
+the suite has one, and the guest runs the disk's build.
 
-Every suite takes the same two steps. The ``install`` profile named
-for the suite comes first, once, with the suite's build dependencies
-and the commands its tests call. The suite's task comes after it,
-with the disk's directory and your tree:
+Every suite takes the same two steps. First, ``install`` runs the
+profile named for the suite, once. The profile holds the suite's build
+dependencies and the commands that its tests call. Then the suite's
+task runs, with the disk's directory and your tree:
 
 .. code-block:: console
    :caption: host
@@ -161,13 +190,17 @@ with the disk's directory and your tree:
    $ tasks/libguestfs/fio --directory ~/.local/state/qemu-system/guest \
        --copy-in ~/fio
 
-The task copies the tree into the disk, removes what a build on the
-host left in it, builds it, replaces the earlier install, and deletes
-the copy. Beside the install it writes ``version``, the commit, and
-``url``, the commit's address on the first remote of the tree that has
-the commit and an ``https`` address, for a record to name. Run the task
-alone to take a newer tree: the packages are in the disk already. The
-guest must be stopped.
+The suite's task copies the tree into the disk and removes what a build
+on the host left in it. It then builds the tree, replaces the earlier
+install with the new build, and deletes the copy. Beside the install, it
+writes two files for a record to name:
+
+- ``version``, the commit;
+- ``url``, the commit's address on the first remote of the tree that
+  has the commit and an ``https`` address.
+
+To take a newer tree, run the suite's task alone, since the packages are
+in the disk already. The guest must be stopped.
 
 .. list-table::
    :header-rows: 1
@@ -188,8 +221,8 @@ guest must be stopped.
    * - :src:`fio <tasks/libguestfs/fio>`
      - ``fio``
      - ``~/.local/lib/fio``
-     - Nothing: the build takes the configure options of the host's
-       own, :src:`tasks/fio/files/configure` (:doc:`/tasks/fio`).
+     - Nothing. The build takes the configure options of the host's
+       build, :src:`tasks/fio/files/configure` (:doc:`/tasks/fio`).
    * - :src:`fstests <tasks/libguestfs/fstests>`
      - ``fstests``, ``nfs``
      - ``~/.local/lib/xfstests``
@@ -199,20 +232,20 @@ guest must be stopped.
    * - :src:`pynfs <tasks/libguestfs/pynfs>`
      - ``pynfs``
      - ``~/.local/lib/pynfs``
-     - The export pynfs tests the guest's own NFS server on
+     - The export on which pynfs tests the guest's own NFS server
        (:doc:`/tasks/pynfs`).
 
 .. note::
 
-   fstests installs as ``xfstests``, the name its own install gives
-   it. pynfs runs from the tree it builds in, so its install is that
-   tree, built with ``setup.py``. The ``block-layer`` profile installs
-   the distribution's fio as well, which blktests calls by name; the
-   fio tasks run the build of ``~/.local/lib/fio`` alone.
+   fstests installs as ``xfstests``, the name that fstests' own install
+   gives it. pynfs runs from the tree it was built in, so its install is
+   that tree, built with ``setup.py``. The ``block-layer`` profile also
+   installs the distribution's fio, because blktests calls fio by name.
+   The fio tasks run only the build in ``~/.local/lib/fio``.
 
-Of the four, only fio also has a build on your host, by
-:src:`tasks/fio/build` and :src:`tasks/fio/install`: blktests, fstests
-and pynfs need root, and run in guests alone
+Of the four suites, only fio also has a build on your host, made by
+:src:`tasks/fio/build` and :src:`tasks/fio/install`. blktests, fstests
+and pynfs need root, and run only in guests
 (:doc:`/getting-started/bare-metal`). A new suite follows the same
 pattern, as :src:`designs/suites.md` sets out.
 
