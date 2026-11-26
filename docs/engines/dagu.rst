@@ -28,12 +28,15 @@ its last lines. The full output of a step is a file under
 Install Dagu
 ============
 
-No :term:`distribution <Distribution>` ships Dagu. kdevops-ng runs a
-branch of it, ``kdevops-ng/main``, with the changes Dagu's upstream has
-not merged yet: the running step and its output in ``dagu start``, the
-tree of a run's steps as it ends, and a parameter that keeps its JSON
-type. Three tasks build it in its :term:`tree <Tree>`, install it for
-you alone, without root, and remove it again:
+kdevops-ng runs Dagu with the changes its upstream has not merged yet:
+the running step and its output in ``dagu start``, the tree of a run's
+steps as it ends, and ``dagu status --browse``, which walks a run's
+steps and their logs. They are the branch ``kdevops-ng/main`` of a
+`fork`_ of Dagu. On Nix the flake builds the commit of that branch
+that :src:`nix/dagu/package.nix` pins, and the shell of :cmd:`nix`
+``develop`` has it. No other :term:`distribution <Distribution>` ships
+Dagu. There three tasks build the branch in its :term:`tree <Tree>`,
+install it for you alone, without root, and remove it again:
 
 .. code-block:: console
    :caption: host
@@ -441,4 +444,5 @@ inputs are its options, and nothing else.
 
 .. _b4: https://b4.docs.kernel.org
 .. _Dagu: https://github.com/dagucloud/dagu
+.. _fork: https://github.com/dagomez137/dagu
 .. _Go: https://go.dev

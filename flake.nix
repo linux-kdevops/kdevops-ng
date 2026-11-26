@@ -5,7 +5,7 @@
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
   outputs =
-    { nixpkgs, ... }:
+    { self, nixpkgs, ... }:
     let
       systems = [
         "x86_64-linux"
@@ -49,10 +49,16 @@
       ];
     in
     {
+      packages = forAllSystems (pkgs: {
+        dagu = pkgs.callPackage ./nix/dagu/package.nix { };
+      });
+
       devShells = forAllSystems (pkgs: {
         # Every tool the pages list by another distribution's packages.
         default = pkgs.mkShell {
           packages = checkers pkgs ++ [
+            # What runs the workflows (docs/engines/dagu.rst).
+            self.packages.${pkgs.stdenv.hostPlatform.system}.dagu
             # What keeps vendor/ in step with upstream
             # (docs/contributing/vendor.rst).
             pkgs.git-subrepo
