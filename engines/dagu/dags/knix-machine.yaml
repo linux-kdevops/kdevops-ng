@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: copyleft-next-0.3.1
 description: >-
-  Make a machine of the fio-knix family, stopped, to boot the kernel of
+  Make a machine of a family, stopped, to boot the kernel of
   a Linux tree on a NixOS system of this checkout's flake, built into
   the Nix store. Only a host with Nix runs it (docs/engines/dagu.rst).
 working_dir: ../../..
@@ -13,8 +13,15 @@ params:
     properties:
       machine:
         type: string
-        pattern: "^fio-knix-[a-z0-9-]+$"
-        description: "The machine's name: fio-knix-..."
+        pattern: "^(blktests|fio|fstests|pynfs|guest)-[a-z0-9-]+$"
+        description: "The machine's name, which starts with its family's."
+      family:
+        type: string
+        enum: [blktests, fio, fstests, pynfs, guest]
+        default: fio
+        description: >-
+          The family the name is of: a suite's, or guest for a machine
+          that runs none.
       directory:
         type: string
         description: The Linux tree whose kernel the machine boots.
@@ -72,10 +79,7 @@ steps:
       skipped: true
 
   - id: qemu_system_family
-    run: tasks/qemu-system/family --family fio
-
-  - id: knix_family
-    run: tasks/knix/family --family fio-knix
+    run: tasks/qemu-system/family --family "${family}"
 
   - id: knix_machine
     run: >-

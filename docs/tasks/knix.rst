@@ -18,8 +18,7 @@ make a machine on a :term:`distribution <Distribution>`'s image.
    $ tasks/knix/closure --closure guest --blktests ~/blktests --fio ~/fio \
        --xfstests ~/xfstests-dev --ssh-inject ~/.ssh/guests.pub
    $ tasks/qemu-system/family --family fio
-   $ tasks/knix/family --family fio-knix
-   $ tasks/knix/machine --machine fio-knix-mam-series --directory ~/linux \
+   $ tasks/knix/machine --machine fio-mam-series --directory ~/linux \
        --closure guest
 
 NixOS system
@@ -102,21 +101,22 @@ installs in the store, where the tasks of a suite look for them.
 Machine family
 ==============
 
-A machine is of the ``fio-knix`` family, and its name starts with
-``fio-knix-``. It also reads the lines of the ``fio`` family
-(:doc:`qemu-system`). :src:`family <tasks/knix/family>` writes the lines
-that every family shares, without the disk's line. The other tasks of a
-machine are the same: ``qemu``, ``drop-in``, ``passthrough``, ``start``
-and ``stop``. The fio tasks run in the machine as they run in any guest.
+A machine takes the family of the suite it runs, as a machine on a disk
+does: ``fio-...``, ``blktests-...``, ``fstests-...`` or ``pynfs-...``.
+It reads the lines of its family (:doc:`qemu-system`), and the system
+has every suite. A machine named ``guest-...`` runs no suite, for work
+of your own. Only the machine's own file names a disk, so a machine of
+the Nix store has none. The other tasks of a machine are the same:
+``qemu``, ``drop-in``, ``passthrough``, ``start`` and ``stop``.
 
-The machine's shape is that of its family
-(:ref:`fio-series`):
+``--method knix`` gives the machine's shape, which differs from that of
+a machine of the same family on a disk (:ref:`fio-series`):
 
 .. code-block:: console
    :caption: host
    :class: cmd-host
 
-   $ tasks/qemu-system/shape --family fio-knix --drop-in /dev/null
+   $ tasks/qemu-system/shape --family fio --method knix --drop-in /dev/null
    shape=HEX
 
 .. _requirements-knix:

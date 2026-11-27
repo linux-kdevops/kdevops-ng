@@ -157,7 +157,7 @@ steps:
 
   - id: qemu_system_shape
     run: >-
-      engines/dagu/facts shape -- tasks/qemu-system/shape --family blktests
+      engines/dagu/facts shape -- tasks/qemu-system/shape --family blktests --method disk
       --drop-in ${drop_in}
     outputs:
       - name: shape
@@ -201,7 +201,7 @@ steps:
 
   - id: qemu_system_shape_pynfs
     run: >-
-      engines/dagu/facts shape -- tasks/qemu-system/shape --family pynfs
+      engines/dagu/facts shape -- tasks/qemu-system/shape --family pynfs --method disk
       --drop-in ${drop_in}
     outputs:
       - name: shape
@@ -244,7 +244,7 @@ steps:
 
   - id: qemu_system_shape_fstests
     run: >-
-      engines/dagu/facts shape -- tasks/qemu-system/shape --family fstests
+      engines/dagu/facts shape -- tasks/qemu-system/shape --family fstests --method disk
       --drop-in ${drop_in}
     outputs:
       - name: shape

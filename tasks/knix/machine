@@ -4,15 +4,18 @@
 ##
 ## Describe the machine NAME, which boots the kernel of the Linux tree
 ## in DIR on the system tasks/knix/closure built as the closure NAME,
-## in its file in ~/.config/qemu/systemd, once tasks/knix/family has
-## made the lines of its family:
+## in its file in ~/.config/qemu/systemd, once tasks/qemu-system/family
+## has copied the lines of its family:
 ##
-##   tasks/knix/machine --machine fio-knix-mam-series --directory ~/linux \
+##   tasks/knix/machine --machine fio-mam-series --directory ~/linux \
 ##       --closure guest
 . "$(dirname "$0")/../common/task"
 : "${machine:?} ${directory:?} ${closure:?}"
 directory=$(realpath "$directory")
 files=$(realpath "$(dirname "$0")")/files
+families=$(realpath "$(dirname "$0")/../qemu-system")/files/families
+family=${machine%%-*}
+cmdline=$(sed --quiet "/^[^#]/p" "$families/$family/cmdline" 2>/dev/null || true)
 state=${XDG_STATE_HOME:-$HOME/.local/state}/knix/$closure
 . "$(dirname "$0")/../common/machine"
 
@@ -24,6 +27,7 @@ mkdir --parents --verbose "$config" "$state/machines"
 nix build "$system" --out-link "$state/machines/$machine"
 sed --expression="s|@cid@|$cid|" --expression="s|@directory@|$directory|" \
 	--expression="s|@system@|$system|g" \
+	--expression="s|@crash@|${cmdline:+ $cmdline}|" \
 	"$files/template.qemu" | tee "$config/$machine.qemu.new"
 mv --force --verbose "$config/$machine.qemu.new" "$config/$machine.qemu"
 systemctl --user start qemu-system-generator.service

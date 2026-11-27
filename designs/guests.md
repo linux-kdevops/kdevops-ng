@@ -68,14 +68,15 @@ Nix alone can do, so `tasks/knix/closure` is a task of its own and
   revision, so a revision cannot tell a tree from no tree. Another
   package takes another input, another line of the system's overlays
   and another option of `tasks/knix/closure`.
-- The machine is of the `fio-knix` family and named `fio-knix-...`. The
-  name starts with `fio-`, so `fio-series`, the ssh file and the fio
-  tasks take it as any fio machine. It reads `fio-.qemu.d` too.
-- A drop-in cannot take a line away, and the lines every family shares
-  name the disk. `tasks/knix/family` writes those lines less the
-  disk's as the family's own `10-machine.conf`, which replaces the
-  file of that name in `fio-.qemu.d`. The lines stay in one file of
-  the checkout.
+- The machine takes its suite's family and name, as a disk's machine
+  does, so the workflows, the ssh file and a suite's tasks take it as
+  any machine of the family. A family stands for what the suite needs
+  of a machine; how the machine was made is its method, which the
+  shape names (`--method`) so a record keeps the samples of the two
+  apart.
+- Only a machine's own file, written from its method's template, names
+  a disk: a drop-in cannot take a line away, so the lines every family
+  shares name none.
 - A NixOS manager searches systemd's own directory alone for a unit's
   command. `tasks/common/unit` therefore gives a guest's unit
   `ExecSearchPath=`, with the directories of both kinds of guest, which

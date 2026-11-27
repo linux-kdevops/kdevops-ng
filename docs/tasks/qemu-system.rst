@@ -62,19 +62,20 @@ lines in with ``drop-in``. :src:`tasks/qemu-system/files/families` holds
 the lines:
 
 - ``10-machine.conf``, the lines that the machines of every family
-  share. A machine of the Nix store has them without the disk's line
+  share, whether they boot on a disk or on a system of the Nix store
   (:doc:`knix`).
 - for each family, a directory with the lines that only its machines
   have: the share of its suite
 
 :src:`machine <tasks/qemu-system/machine>` describes a machine of a
 family. Many machines can share the lines of one family, and the first
-word of a machine's name is its family. A machine named ``fio-knix-...``
-is of the ``fio-knix`` family, and reads the lines of ``fio`` as well.
+word of a machine's name is its family. A machine named ``guest-...``
+is of no suite's family and has only the lines every family shares.
 The task writes the machine's file from ``template.qemu`` in the same
 directory. The file holds:
 
 - a vsock number made from the machine's name
+- its disk, ``work.qcow2`` in its state directory (:doc:`libguestfs`)
 - the tree whose kernel the machine boots
 - the root of its distribution's image, named as ``download_image`` takes
   it
@@ -131,10 +132,14 @@ start: the tree's binary or the host's QEMU. The machine must already be
 made.
 
 :src:`shape <tasks/qemu-system/shape>` prints ``shape=HEX``, the SHA-256
-of the files that make a machine of a family. The family lists those
-files in ``shape``, beside its other files, as paths and patterns from
-the top of the checkout. ``--drop-in`` adds a file of yours, or
-``/dev/null`` for none. The same files give the same shape on two hosts,
+of the files that make a machine of a family. ``--method`` names how
+the machine was made. For ``disk``, on a disk of :doc:`libguestfs`, the
+family lists those files in ``shape``, beside its other files, as paths
+and patterns from the top of the checkout. For ``knix``, on a system of
+the Nix store (:doc:`knix`), the task hashes the files that
+:src:`tasks/knix/files/shape` lists, with the family's lines and
+``cmdline``. ``--drop-in`` adds a file of yours, or ``/dev/null`` for
+none. The same files give the same shape on two hosts,
 or twice on one host, whatever home directory they are stored in. A
 record of a group's whole run holds the shape (:doc:`blktests`).
 

@@ -174,7 +174,7 @@ names neither a QEMU nor a shape, and takes ``--machine .host --shape
    :caption: host
    :class: cmd-host
 
-   $ tasks/qemu-system/shape --family fio --drop-in /dev/null
+   $ tasks/qemu-system/shape --family fio --method disk --drop-in /dev/null
    shape=HEX
    $ tasks/fio/record --directory ~/linux --machine fio-atomic-series \
        --job atomic-merge --shape HEX
@@ -309,7 +309,7 @@ the kernel differs:
    $ dagu --config engines/dagu/config.yaml start blktests-machine -- \
        machine=fio-mam-series family=fio directory=~/series \
        qemu=~/qemu drop_in=tasks/qemu-system/files/drop-ins/20-nvme-mam.conf
-   $ tasks/qemu-system/shape --family fio \
+   $ tasks/qemu-system/shape --family fio --method disk \
        --drop-in tasks/qemu-system/files/drop-ins/20-nvme-mam.conf
    shape=HEX
 
@@ -391,7 +391,7 @@ passthrough task writes:
    $ dagu --config engines/dagu/config.yaml start blktests-machine -- \
        machine=fio-mam-series family=fio directory=~/series \
        passthrough=0000:41:00.0
-   $ tasks/qemu-system/shape --family fio \
+   $ tasks/qemu-system/shape --family fio --method disk \
        --drop-in tasks/qemu-system/files/passthrough.conf
    shape=HEX
 

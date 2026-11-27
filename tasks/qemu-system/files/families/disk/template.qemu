@@ -4,3 +4,4 @@
 
 [QEMU]
 device=vhost-vsock-pci-non-transitional,guest-cid=@cid@
+drive=file=work.qcow2,if=virtio,format=qcow2

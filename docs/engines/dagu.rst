@@ -134,7 +134,7 @@ input that the file does not declare:
        tree.
    * - :src:`knix-machine <engines/dagu/dags/knix-machine.yaml>`
      - Builds a NixOS system into the Nix store and makes one machine of
-       the fio-knix family for a tree. Only a host with Nix runs it
+       a family for a tree. Only a host with Nix runs it
        (:doc:`/tasks/knix`).
    * - :src:`blktests <engines/dagu/dags/blktests.yaml>`
      - Starts a machine. When an earlier run was cut short, writes the

@@ -1,23 +1,35 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/qemu-system/shape --family NAME --drop-in FILE
+## Usage: tasks/qemu-system/shape --family NAME --method NAME --drop-in FILE
 ##
 ## Print shape=HEX, the SHA-256 of the files that make a machine of the
-## family NAME, which its files/families/NAME/shape lists, and of the
-## drop-in FILE of yours, /dev/null for none. Two machines of one shape
-## are made of the same files:
+## family NAME, and of the drop-in FILE of yours, /dev/null for none.
+## The method NAME, disk or knix, is how the machine was made, which
+## picks the list of the files (docs/tasks/qemu-system.rst). Two
+## machines of one shape are made of the same files:
 ##
-##   tasks/qemu-system/shape --family blktests --drop-in /dev/null
+##   tasks/qemu-system/shape --family blktests --method disk \
+##       --drop-in /dev/null
 . "$(dirname "$0")/../common/task"
-: "${family:?} ${drop_in:?}"
+: "${family:?} ${method:?} ${drop_in:?}"
+[[ $method =~ ^(disk|knix)$ ]] || usage
 top=$(realpath "$(dirname "$0")/../..")
-list=tasks/qemu-system/files/families/$family/shape
+families=tasks/qemu-system/files/families
 # The order of a pattern's files on any host.
 LC_COLLATE=C
 
 transcript
 # shellcheck disable=SC2164 # errexit ends the task where cd fails
 cd "$top"
-# shellcheck disable=SC2046 # each line of the list is a pattern
-shape=$(sha256sum -- $(sed '/^#/d' "$list") "$drop_in" | sha256sum)
+if [ "$method" = disk ]; then
+	list=$(sed '/^#/d' "$families/$family/shape")
+else
+	list=$(sed '/^#/d' tasks/knix/files/shape)
+	# The family's own lines and cmdline, where it has a directory.
+	if [ -d "$families/$family" ]; then
+		list+=" $(find "$families/$family" -type f ! -name shape | LC_ALL=C sort)"
+	fi
+fi
+# shellcheck disable=SC2086 # each line of the list is a pattern
+shape=$(sha256sum -- $list "$drop_in" | sha256sum)
 echo "shape=${shape%% *}"
