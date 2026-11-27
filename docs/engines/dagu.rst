@@ -182,6 +182,9 @@ input that the file does not declare:
    * - :src:`fio-precondition <engines/dagu/dags/fio-precondition.yaml>`
      - Brings a device to its random write steady state with fio's
        SPRandom, as a run of its own before the samples of a fio job.
+   * - :src:`nvme-format <engines/dagu/dags/nvme-format.yaml>`
+     - Formats an NVMe namespace in a machine with one of its LBA
+       formats, and stops the machine (:doc:`/tasks/nvme`).
    * - :src:`fio-install <engines/dagu/dags/fio-install.yaml>`
      - Builds fio from your tree and installs it for you, in a place
        where a machine finds it too (:doc:`/tasks/fio`).
