@@ -117,22 +117,33 @@
       devShells = forAllSystems (
         pkgs:
         let
-          # The kernel's toolchain and checkers, each tool as its own
-          # wrapper finds what it needs: a task's unit gets PATH alone.
-          kernel = knix.devShells.${pkgs.stdenv.hostPlatform.system}.check-kernel;
+          # QEMU's and the kernel's toolchains, and the kernel's checkers,
+          # whose wrappers find what they need. QEMU's gcc and pkg-config
+          # come first: they find the kernel's libraries too.
+          inherit (knix.devShells.${pkgs.stdenv.hostPlatform.system}) build-qemu check-kernel;
         in
         {
           # What another distribution's developer builds from a tree, the shell
           # has built.
           default = pkgs.mkShell {
-            inputsFrom = [ kernel ];
+            inputsFrom = [
+              build-qemu
+              check-kernel
+            ];
             packages = [
               # First on PATH: checkpatch.pl --codespell finds the dictionary
-              # by importing codespell, and spdxcheck.py imports the others.
+              # by importing codespell, and spdxcheck.py imports ply and
+              # gitpython. QEMU's configure builds its venv with the rest.
               (pkgs.python3.withPackages (ps: [
                 (ps.toPythonModule pkgs.codespell)
                 ps.ply
                 ps.gitpython
+                ps.setuptools
+                ps.wheel
+                ps.pip
+                ps.distlib
+                ps.sphinx
+                ps.sphinx-rtd-theme
               ]))
               kresults.packages.${pkgs.stdenv.hostPlatform.system}.krecord
               # tasks/common/task lists the environment with compgen, which
@@ -182,7 +193,7 @@
             # The kernel sets the flags it is built with itself.
             hardeningDisable = [ "all" ];
             # kbuild reads the Rust standard library's sources from here.
-            inherit (kernel) RUST_LIB_SRC;
+            inherit (check-kernel) RUST_LIB_SRC;
           };
         }
       );
