@@ -3,13 +3,59 @@
 # Build toolchain package sets, shared by the controller NixOS module and the
 # build devShells so a control node and an any-host shell agree on versions.
 { pkgs }:
+let
+  inherit (pkgs) lib;
+  # The libraries kbuild's host programs link: objtool and gendwarfksyms
+  # libelf and libdw, extract-cert and sign-file libcrypto. A shell hands
+  # them to the compiler wrapper in variables, which a systemd unit started
+  # from it, or a NixOS system's PATH, lacks; so the wrapper names them
+  # itself. -idirafter puts them behind the kernel's own headers, and the
+  # rpath lets the programs run without LD_LIBRARY_PATH.
+  hostLibs = [
+    pkgs.elfutils
+    pkgs.openssl
+    pkgs.zlib
+  ];
+  withHostLibs =
+    cc:
+    cc.overrideAttrs (old: {
+      postFixup = old.postFixup + ''
+        echo ${lib.concatMapStringsSep " " (p: "-idirafter ${lib.getDev p}/include") hostLibs} \
+          >>$out/nix-support/cc-cflags
+        echo ${
+          lib.concatMapStringsSep " " (p: "-L${lib.getLib p}/lib -rpath ${lib.getLib p}/lib") hostLibs
+        } >>$out/nix-support/cc-ldflags
+      '';
+    });
+  # Under LLVM=1 kbuild compiles the kernel with -nostdinc, which leaves
+  # the wrapper's -nostdlibinc unused, an error with kbuild's -Werror.
+  # Clang reports no flag between the two markers as unused.
+  clang = withHostLibs (
+    pkgs.clang.overrideAttrs (old: {
+      postFixup = old.postFixup + ''
+        substituteInPlace $out/nix-support/cc-cflags --replace-fail \
+          -nostdlibinc \
+          "--start-no-unused-arguments -nostdlibinc --end-no-unused-arguments"
+      '';
+    })
+  );
+  # bindgen's wrapper passes it the flags of the clang it names, which
+  # kbuild's -nostdinc leaves unused as well.
+  rust-bindgen = pkgs.rust-bindgen.override {
+    rust-bindgen-unwrapped = pkgs.rust-bindgen-unwrapped.overrideAttrs (old: {
+      passthru = old.passthru // {
+        inherit clang;
+      };
+    });
+  };
+in
 {
   # Kernel + Kconfig toolchain a kernel tree's make / `make *config` needs
   # beyond stdenv.
   kernel = with pkgs; [
     ncurses
     pkg-config
-    gcc
+    (withHostLibs gcc)
     gnumake
     bison
     flex

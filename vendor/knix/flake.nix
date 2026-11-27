@@ -193,30 +193,14 @@
             export NIX_CFLAGS_COMPILE="''${NIX_CFLAGS_COMPILE//$out//build-shell}"
             export NIX_LDFLAGS="''${NIX_LDFLAGS//$out//build-shell}"
           '';
-          # A LLVM=1 kernel build needs the unwrapped clang and its resource dir:
-          # the kernel's -nostdinc makes the cc-wrapper's -nostdlibinc a hard error
-          # (bindgen trips on it too). Export both for the build step to pick up.
-          kernelClangHook = ''
-            export KERNEL_CLANG_CC="$(cat "$(dirname "$(dirname "$(command -v clang)")")/nix-support/orig-cc")/bin/clang"
-            export KERNEL_CLANG_RESOURCE="$("$KERNEL_CLANG_CC" -print-resource-dir)/include"
-            export BINDGEN_EXTRA_CLANG_ARGS="-Wno-unused-command-line-argument"
-          '';
         in
         {
           # No qemu inputsFrom: its NIX_CFLAGS_COMPILE overflows the kernel
           # host-tool argv (E2BIG on fixdep).
           build-kernel = pkgs.mkShell {
             packages = kernelPackages;
-            env = {
-              RUST_LIB_SRC = rustLibSrc;
-              # Host tools (gendwarfksyms, extract-cert) need these at runtime.
-              LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath [
-                pkgs.elfutils
-                pkgs.zlib
-                pkgs.openssl
-              ];
-            };
-            shellHook = reproducibleShellHook + kernelClangHook;
+            env.RUST_LIB_SRC = rustLibSrc;
+            shellHook = reproducibleShellHook;
           };
 
           # build-kernel plus the static checkers. A separate shell, so a
@@ -241,15 +225,8 @@
               # its own, which would otherwise come first on PATH.
               packages =
                 builtins.filter (p: pkgs.lib.getName p != "sparse") kernelPackages ++ [ sparse ] ++ tc.kernelChecks;
-              env = {
-                RUST_LIB_SRC = rustLibSrc;
-                LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath [
-                  pkgs.elfutils
-                  pkgs.zlib
-                  pkgs.openssl
-                ];
-              };
-              shellHook = reproducibleShellHook + kernelClangHook;
+              env.RUST_LIB_SRC = rustLibSrc;
+              shellHook = reproducibleShellHook;
             };
 
           # The kernel's userspace test harnesses (tools/testing's
