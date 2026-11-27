@@ -265,6 +265,28 @@ unit of your service manager, a running machine included:
 
    $ sudo systemctl restart "user@$UID.service"
 
+On Ubuntu, AppArmor gives a user namespace its capabilities only for a
+program that a profile names. ``virtiofsd`` sandboxes itself in a user
+namespace, and no profile names the one Nix installs. Without one it
+exits with ``CleanMount`` and ``PermissionDenied``, and the machine with
+``vhost_backend_init failed``. Root writes the profile once:
+
+.. code-block:: text
+   :caption: /etc/apparmor.d/nix-virtiofsd
+
+   abi <abi/4.0>,
+   include <tunables/global>
+
+   profile nix-virtiofsd /nix/store/*-virtiofsd-*/bin/virtiofsd flags=(unconfined) {
+     userns,
+     include if exists <local/nix-virtiofsd>
+   }
+
+.. code-block:: console
+   :class: cmd-host
+
+   $ sudo apparmor_parser --replace /etc/apparmor.d/nix-virtiofsd
+
 .. _requirements-fio-device:
 
 NVMe device
