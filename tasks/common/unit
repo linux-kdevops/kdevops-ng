@@ -5,10 +5,11 @@
 # $host, where a task sets it, names the guest whose system manager runs
 # the unit, as root, at the same paths: your user's manager does without,
 # and root's own in a guest, where a developer runs a task as root.
-# $privileged keeps root's capabilities, which a suite that loads modules
-# and makes devices needs, for a unit of a guest's manager alone. A task
-# whose unit another run joins names it in $unit_name, and one whose
-# tool runs from its own directory names that in $working_directory.
+# $privileged keeps root's capabilities, which a tool that loads modules,
+# makes devices or formats one needs, for a unit of a guest's manager
+# alone. A task whose unit another run joins names it in $unit_name, and
+# one whose tool runs from its own directory names that in
+# $working_directory.
 : "${directory:?} ${settings[*]:?}"
 task=$(basename "$(dirname "$0")")-$(basename "$0")
 name=${unit_name:-$task-$$.service}

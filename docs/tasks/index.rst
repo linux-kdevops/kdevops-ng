@@ -41,6 +41,7 @@ argument. For example, ``--directory`` is the name :cmd:`make` gives it.
    krecords
    libguestfs
    lorefetch
+   nvme
    pynfs
    qemu
    qemu-system

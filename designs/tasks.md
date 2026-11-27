@@ -262,9 +262,10 @@ inputs and values, then the commands.
   Nothing is installed on the host for a task to run, and the line
   reproduces the run on any host (principle 5). The line is not trimmed:
   `--unit=`, `PrivateUsers=yes` and the producer's tree stay on it,
-  whatever a shorter one would save. A suite that needs root's
-  capabilities in a guest, as blktests, sets `PrivateUsers=no` on the
-  line, for a guest's manager alone (`designs/guests.md`, 8).
+  whatever a shorter one would save. A task whose tool needs root's
+  capabilities in a guest, as blktests' `check` and `nvme format`, sets
+  `PrivateUsers=no` on the line, for a guest's manager alone
+  (`designs/guests.md`, 8).
 - U5. A limit, a timeout or one more writable path is a drop-in under
   the task's name, as `kernel-build-.service.d`, the developer's or a
   workflow's to write under `~/.config/systemd/user/`. No task takes an
