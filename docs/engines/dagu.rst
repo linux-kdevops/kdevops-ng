@@ -185,6 +185,9 @@ input that the file does not declare:
    * - :src:`nvme-format <engines/dagu/dags/nvme-format.yaml>`
      - Formats an NVMe namespace in a machine with one of its LBA
        formats, and stops the machine (:doc:`/tasks/nvme`).
+   * - :src:`fio-jobs <engines/dagu/dags/fio-jobs.yaml>`
+     - Runs ``fio-series`` for each of several fio jobs in turn, on the
+       device in the state the runs before it left it.
    * - :src:`fio-install <engines/dagu/dags/fio-install.yaml>`
      - Builds fio from your tree and installs it for you, in a place
        where a machine finds it too (:doc:`/tasks/fio`).
