@@ -5,8 +5,7 @@
 device=vhost-vsock-pci-non-transitional,guest-cid=@cid@
 kernel=@directory@/build/arch/x86_64/boot/bzImage
 initrd=@system@/initrd
-# The key and the home's path are a machine's, so the system has neither.
-append=console=ttyS0 root=tmpfs init=@system@/init TERM=dumb systemd.hostname=%i systemd.set_credential_binary=ssh.authorized_keys.root:@key@ systemd.mount-extra=home:@home@:virtiofs
+append=console=ttyS0 root=tmpfs init=@system@/init TERM=dumb systemd.hostname=%i
 
 [virtiofsd]
 shared-dir=/nix/store

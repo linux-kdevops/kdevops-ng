@@ -1,17 +1,16 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/knix/machine --machine NAME --directory DIR --closure NAME --ssh-inject FILE
+## Usage: tasks/knix/machine --machine NAME --directory DIR --closure NAME
 ##
 ## Describe the machine NAME, which boots the kernel of the Linux tree
 ## in DIR on the system tasks/knix/closure built as the closure NAME,
-## with the public key FILE for its root, in its file in
-## ~/.config/qemu/systemd, once tasks/knix/family has made the lines of
-## its family:
+## in its file in ~/.config/qemu/systemd, once tasks/knix/family has
+## made the lines of its family:
 ##
 ##   tasks/knix/machine --machine fio-knix-mam-series --directory ~/linux \
-##       --closure fio --ssh-inject ~/.ssh/guests.pub
+##       --closure fio
 . "$(dirname "$0")/../common/task"
-: "${machine:?} ${directory:?} ${closure:?} ${ssh_inject:?}"
+: "${machine:?} ${directory:?} ${closure:?}"
 directory=$(realpath "$directory")
 files=$(realpath "$(dirname "$0")")/files
 state=${XDG_STATE_HOME:-$HOME/.local/state}/knix/$closure
@@ -20,13 +19,11 @@ state=${XDG_STATE_HOME:-$HOME/.local/state}/knix/$closure
 transcript
 # The store path, not the link: a later build moves the link.
 system=$(readlink --verbose "$state/closure")
-key=$(base64 --wrap=0 "$ssh_inject")
 mkdir --parents --verbose "$config" "$state/machines"
 # The machine's own link keeps its system once the closure's has moved.
 nix build "$system" --out-link "$state/machines/$machine"
 sed --expression="s|@cid@|$cid|" --expression="s|@directory@|$directory|" \
-	--expression="s|@system@|$system|g" --expression="s|@key@|$key|" \
-	--expression="s|@home@|$HOME|" \
+	--expression="s|@system@|$system|g" \
 	"$files/template.qemu" | tee "$config/$machine.qemu.new"
 mv --force --verbose "$config/$machine.qemu.new" "$config/$machine.qemu"
 systemctl --user start qemu-system-generator.service

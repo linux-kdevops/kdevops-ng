@@ -27,10 +27,27 @@ which Nix builds into the store. Adding a build to the store is what
 Nix alone can do, so `tasks/knix/closure` is a task of its own and
 `knix-machine` a workflow that only a host with Nix runs (principle 2).
 
-- The system holds no kernel, no key and no path of a host. QEMU loads
-  the tree's kernel, the kernel's command line gives root's key as a
-  systemd credential, and `systemd.mount-extra=` mounts the home. One
-  build then serves every tree, machine and developer.
+- The system holds the guest's side of the machine, and the machine's
+  file holds the host's side. nixpkgs' `qemu-vm.nix` splits a share the
+  same way: the mount point, `target`, is the system's, and the host's
+  directory, `source`, is the runner's. Here the runner is virtiofsd's
+  `shared-dir=`. The kernel is the tree's, and QEMU loads it. One build
+  then serves every tree and every machine of a developer.
+- The home is shared at its host path, so that path is a mount point
+  of the guest, and the system mounts it with `fileSystems`, as it
+  mounts the store. Root's home is that path, as
+  `tasks/libguestfs/customize` sets it, and the guests' key lets root
+  in. Both values are the developer's. `tasks/knix/closure` writes them
+  as the files of the flake's `host` input, which `--override-input`
+  names, so the evaluation stays pure. Reading `HOME` in the flake
+  would need `--impure`. A flake for each developer would be Nix that a
+  task generates, with a lock of its own to keep.
+- Empty read-only tmpfs mounts cover `~/.ssh`, `~/.config/systemd`,
+  `~/.local/share/systemd` and `~/.local/lib`, for the reasons of
+  section 5. sshd reads no `authorized_keys` in the home, since the
+  host's file would let in whoever the host lets in. No suite of this
+  guest lies in `~/.local/lib`, and the host's builds there link the
+  host's libraries.
 - The machine's file names the system by its path in the store, not by
   the link in `~/.local/state/knix`, which a later build moves.
   `tasks/knix/machine` makes the machine a link of its own beside it,

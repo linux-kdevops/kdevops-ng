@@ -1,22 +1,28 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/knix/closure --closure NAME --fio TREE
+## Usage: tasks/knix/closure --closure NAME --fio TREE --ssh-inject FILE
 ##
 ## Build the system NAME of this checkout's flake into the Nix store,
-## with fio built from your tree TREE, or as knix ships it where TREE is
-## empty, and keep it from the store's garbage collection as
-## ~/.local/state/knix/NAME/closure. Only a host with Nix runs it:
+## for your home as root's and with the public key FILE for root, with
+## fio built from your tree TREE, or as knix ships it where TREE is
+## empty. ~/.local/state/knix/NAME/closure keeps it from the store's
+## garbage collection. Only a host with Nix runs it:
 ##
-##   tasks/knix/closure --closure fio --fio ~/fio
+##   tasks/knix/closure --closure fio --fio ~/fio --ssh-inject ~/.ssh/guests.pub
 . "$(dirname "$0")/../common/task"
-: "${closure:?} ${fio?}"
+: "${closure:?} ${fio?} ${ssh_inject:?}"
 checkout=$(realpath "$(dirname "$0")/../..")
 state=${XDG_STATE_HOME:-$HOME/.local/state}/knix/$closure
 # git+file takes a tree's uncommitted changes to its tracked files too.
-override=()
-[ -z "$fio" ] || override=(--override-input fio-src "git+file://$(realpath "$fio")")
+override=(--override-input host "path:$state/host")
+[ -z "$fio" ] || override+=(--override-input fio-src "git+file://$(realpath "$fio")")
 
 transcript
-mkdir --parents --verbose "$state"
+rm --recursive --force --verbose "$state/host.new"
+mkdir --parents --verbose "$state/host.new"
+printf '%s\n' "$HOME" | tee "$state/host.new/home"
+cp --verbose "$ssh_inject" "$state/host.new/authorized_keys"
+rm --recursive --force --verbose "$state/host"
+mv --verbose "$state/host.new" "$state/host"
 nix build "$checkout#nixosConfigurations.$closure.config.system.build.toplevel" \
 	"${override[@]}" --out-link "$state/closure"

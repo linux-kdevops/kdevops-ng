@@ -15,11 +15,11 @@ make a machine on a :term:`distribution <Distribution>`'s image.
    :caption: host
    :class: cmd-host
 
-   $ tasks/knix/closure --closure fio --fio ~/fio
+   $ tasks/knix/closure --closure fio --fio ~/fio --ssh-inject ~/.ssh/guests.pub
    $ tasks/qemu-system/family --family fio
    $ tasks/knix/family --family fio-knix
    $ tasks/knix/machine --machine fio-knix-mam-series --directory ~/linux \
-       --closure fio --ssh-inject ~/.ssh/guests.pub
+       --closure fio
 
 NixOS system
 ============
@@ -31,9 +31,17 @@ it in the store. The task links the system from
 ``~/.local/state/knix/NAME/closure``, and that link keeps the store's
 garbage collection from removing it.
 
-The system holds ``init`` and ``initrd`` and nothing of a machine: no
-kernel, no disk and no key. One build therefore serves every
-:term:`tree <Tree>` and every machine.
+The system holds ``init`` and ``initrd``, and no kernel and no disk.
+It mounts your home at its own path, as root's home, and lets root in
+with the public key of ``--ssh-inject``. The task writes the two in
+``~/.local/state/knix/NAME/host/``, the files ``home`` and
+``authorized_keys``, which the flake's ``host`` input reads. One build
+therefore serves every :term:`tree <Tree>` and every machine of yours.
+
+In the guest, ``~/.ssh``, ``~/.config/systemd``,
+``~/.local/share/systemd`` and ``~/.local/lib`` are empty and
+read-only, as in a guest of :doc:`libguestfs`. Root writes the rest of
+your home as you: a file it makes there is yours on the host.
 
 Boot
 ====
@@ -53,9 +61,8 @@ system it was made for. The machine boots in these steps:
    ``/nix/store`` over virtiofs, read-only, and the kernel's modules,
    ``build/mod-install/lib/modules`` of the tree, on ``/lib/modules``.
 #. ``init`` fills the root with links into the store and starts systemd.
-#. systemd gives root the public key of ``--ssh-inject``, which the
-   command line holds as a credential. It mounts your home at its own
-   path, where the tasks' files are.
+#. systemd mounts your home at its own path, where the tasks' files
+   are, and the empty directories over it.
 
 Nothing a guest writes outlasts the machine's stop, except under your
 home.
@@ -74,7 +81,7 @@ The tree's commit goes in the package's version:
    :caption: host
    :class: cmd-host
 
-   $ tasks/knix/closure --closure fio --fio ~/fio
+   $ tasks/knix/closure --closure fio --fio ~/fio --ssh-inject ~/.ssh/guests.pub
    $ readlink --canonicalize ~/.local/state/knix/fio/closure/sw/bin/fio
    /nix/store/...-fio-3.41+git6288088/bin/fio
 

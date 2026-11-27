@@ -9,6 +9,11 @@
       url = "path:./nix/guest/none";
       flake = false;
     };
+    # What tasks/knix/closure writes of a developer (nix/guest/home.nix).
+    host = {
+      url = "path:./nix/guest/none";
+      flake = false;
+    };
     kresults = {
       url = "github:linux-kdevops/kresults";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -22,6 +27,7 @@
       knix,
       kresults,
       fio-src,
+      host,
       ...
     }:
     let
@@ -84,6 +90,7 @@
       # knix's nixpkgs: the patches of its overlays are made for that
       # release.
       nixosConfigurations.fio = knix.inputs.nixpkgs.lib.nixosSystem {
+        specialArgs = { inherit host; };
         modules = [
           knix.nixosModules.backends.imageless
           {
@@ -93,6 +100,7 @@
             ];
           }
           ./nix/guest/fio.nix
+          ./nix/guest/home.nix
         ];
       };
 

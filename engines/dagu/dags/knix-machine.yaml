@@ -49,7 +49,9 @@ params:
 
 steps:
   - id: knix_closure
-    run: tasks/knix/closure --closure "${closure}" --fio ""
+    run: >-
+      tasks/knix/closure --closure "${closure}" --fio ""
+      --ssh-inject ${ssh_inject}
     preconditions:
       - condition: "${fio}"
         expected: "re:."
@@ -58,7 +60,9 @@ steps:
       skipped: true
 
   - id: knix_closure_fio
-    run: tasks/knix/closure --closure "${closure}" --fio ${fio}
+    run: >-
+      tasks/knix/closure --closure "${closure}" --fio ${fio}
+      --ssh-inject ${ssh_inject}
     preconditions:
       - condition: "${fio}"
         expected: "re:."
@@ -74,7 +78,7 @@ steps:
   - id: knix_machine
     run: >-
       tasks/knix/machine --machine "${machine}" --directory ${directory}
-      --closure "${closure}" --ssh-inject ${ssh_inject}
+      --closure "${closure}"
 
   - id: qemu_system_qemu
     run: tasks/qemu-system/qemu --machine "${machine}" --directory ${qemu}
