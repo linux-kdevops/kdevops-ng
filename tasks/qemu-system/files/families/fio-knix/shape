@@ -4,7 +4,7 @@
 # samples of two shapes apart.
 flake.lock
 flake.nix
-nix/guest/fio.nix
+nix/guest/guest.nix
 nix/guest/home.nix
 tasks/knix/closure
 tasks/knix/family

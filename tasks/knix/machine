@@ -8,7 +8,7 @@
 ## made the lines of its family:
 ##
 ##   tasks/knix/machine --machine fio-knix-mam-series --directory ~/linux \
-##       --closure fio
+##       --closure guest
 . "$(dirname "$0")/../common/task"
 : "${machine:?} ${directory:?} ${closure:?}"
 directory=$(realpath "$directory")

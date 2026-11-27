@@ -42,12 +42,18 @@ Nix alone can do, so `tasks/knix/closure` is a task of its own and
   names, so the evaluation stays pure. Reading `HOME` in the flake
   would need `--impure`. A flake for each developer would be Nix that a
   task generates, with a lock of its own to keep.
-- Empty read-only tmpfs mounts cover `~/.ssh`, `~/.config/systemd`,
-  `~/.local/share/systemd` and `~/.local/lib`, for the reasons of
-  section 5. sshd reads no `authorized_keys` in the home, since the
-  host's file would let in whoever the host lets in. No suite of this
-  guest lies in `~/.local/lib`, and the host's builds there link the
-  host's libraries.
+- Empty read-only tmpfs mounts cover `~/.ssh`, `~/.config/systemd` and
+  `~/.local/share/systemd`, for the reasons of section 5. sshd reads no
+  `authorized_keys` in the home, since the host's file would let in
+  whoever the host lets in.
+- `~/.local/lib` is a read-only bind of a directory of the store that
+  links each suite's install, so a task finds a suite at the path it
+  has in a disk's guest (section 7). The host's builds there link the
+  host's libraries, and the guest never sees them.
+- One system has every suite: each suite's module of knix brings the
+  users, services and programs its tests ask for, as a disk's profile
+  does. A module's own units, as `blktests@.service`, stay unused,
+  since a task runs its suite as a transient unit (section 8).
 - The machine's file names the system by its path in the store, not by
   the link in `~/.local/state/knix`, which a later build moves.
   `tasks/knix/machine` makes the machine a link of its own beside it,

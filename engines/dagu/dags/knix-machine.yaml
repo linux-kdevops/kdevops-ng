@@ -20,7 +20,7 @@ params:
         description: The Linux tree whose kernel the machine boots.
       closure:
         type: string
-        default: fio
+        default: guest
         description: The system of the flake that the machine boots.
       fio:
         type: string
@@ -50,7 +50,8 @@ params:
 steps:
   - id: knix_closure
     run: >-
-      tasks/knix/closure --closure "${closure}" --fio ""
+      tasks/knix/closure --closure "${closure}" --blktests "" --fio ""
+      --xfstests ""
       --ssh-inject ${ssh_inject}
     preconditions:
       - condition: "${fio}"
@@ -61,7 +62,8 @@ steps:
 
   - id: knix_closure_fio
     run: >-
-      tasks/knix/closure --closure "${closure}" --fio ${fio}
+      tasks/knix/closure --closure "${closure}" --blktests "" --fio ${fio}
+      --xfstests ""
       --ssh-inject ${ssh_inject}
     preconditions:
       - condition: "${fio}"

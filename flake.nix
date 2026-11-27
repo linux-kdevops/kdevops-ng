@@ -5,7 +5,15 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     knix.url = "path:./vendor/knix";
+    blktests-src = {
+      url = "path:./nix/guest/none";
+      flake = false;
+    };
     fio-src = {
+      url = "path:./nix/guest/none";
+      flake = false;
+    };
+    xfstests-src = {
       url = "path:./nix/guest/none";
       flake = false;
     };
@@ -26,7 +34,9 @@
       nixpkgs,
       knix,
       kresults,
+      blktests-src,
       fio-src,
+      xfstests-src,
       host,
       ...
     }:
@@ -89,17 +99,19 @@
     {
       # knix's nixpkgs: the patches of its overlays are made for that
       # release.
-      nixosConfigurations.fio = knix.inputs.nixpkgs.lib.nixosSystem {
-        specialArgs = { inherit host; };
+      nixosConfigurations.guest = knix.inputs.nixpkgs.lib.nixosSystem {
+        specialArgs = { inherit host knix; };
         modules = [
           knix.nixosModules.backends.imageless
           {
             nixpkgs.overlays = [
               knix.overlays.default
+              (built "blktests" blktests-src)
               (built "fio" fio-src)
+              (built "xfstests" xfstests-src)
             ];
           }
-          ./nix/guest/fio.nix
+          ./nix/guest/guest.nix
           ./nix/guest/home.nix
         ];
       };

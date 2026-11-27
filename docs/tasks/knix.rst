@@ -15,11 +15,12 @@ make a machine on a :term:`distribution <Distribution>`'s image.
    :caption: host
    :class: cmd-host
 
-   $ tasks/knix/closure --closure fio --fio ~/fio --ssh-inject ~/.ssh/guests.pub
+   $ tasks/knix/closure --closure guest --blktests ~/blktests --fio ~/fio \
+       --xfstests ~/xfstests-dev --ssh-inject ~/.ssh/guests.pub
    $ tasks/qemu-system/family --family fio
    $ tasks/knix/family --family fio-knix
    $ tasks/knix/machine --machine fio-knix-mam-series --directory ~/linux \
-       --closure fio
+       --closure guest
 
 NixOS system
 ============
@@ -72,17 +73,21 @@ home.
 Packages from your trees
 ========================
 
-The system has the packages that knix ships. ``--fio`` names a fio tree
-of yours to build in place of knix's fio. Nix builds the tree as it
-stands, with the changes to its tracked files that are not committed.
+The system has blktests, fio and fstests as knix ships them, and the
+programs pynfs runs with. Each suite comes with the users, services and
+programs its tests ask for. ``--blktests``, ``--fio`` and ``--xfstests``
+each name a tree of yours to build in place of knix's package, and an
+empty one keeps knix's. Nix builds the tree as it stands, with the
+changes to its tracked files that are not committed.
 The tree's commit goes in the package's version:
 
 .. code-block:: console
    :caption: host
    :class: cmd-host
 
-   $ tasks/knix/closure --closure fio --fio ~/fio --ssh-inject ~/.ssh/guests.pub
-   $ readlink --canonicalize ~/.local/state/knix/fio/closure/sw/bin/fio
+   $ tasks/knix/closure --closure guest --blktests "" --fio ~/fio \
+       --xfstests "" --ssh-inject ~/.ssh/guests.pub
+   $ readlink --canonicalize ~/.local/state/knix/guest/closure/sw/bin/fio
    /nix/store/...-fio-3.41+git6288088/bin/fio
 
 With an empty ``--fio``, the system has knix's fio. A
@@ -90,7 +95,9 @@ With an empty ``--fio``, the system has knix's fio. A
 (:doc:`fio`).
 
 Each package that a tree may replace has an input in :src:`flake.nix`,
-which is ``fio-src`` for fio.
+which is ``blktests-src``, ``fio-src`` and ``xfstests-src``. In the
+guest, ``~/.local/lib/blktests`` and ``~/.local/lib/xfstests`` link the
+installs in the store, where the tasks of a suite look for them.
 
 Machine family
 ==============
