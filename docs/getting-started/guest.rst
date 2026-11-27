@@ -133,6 +133,16 @@ Include the file from your own configuration:
    +Include ~/.ssh/guests.conf
     Host *
 
+The :cmd:`ssh` of the flake's shell stops with ``Bad owner or
+permissions`` on a file that your group can write. Debian and Ubuntu
+create such files, and their own :cmd:`ssh` reads them. Take the write
+permission from your group:
+
+.. code-block:: console
+   :class: cmd-host
+
+   $ chmod go-w ~/.ssh/config ~/.ssh/guests.conf
+
 Disk
 ====
 
