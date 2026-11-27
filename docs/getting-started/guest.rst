@@ -53,7 +53,9 @@ alone:
    $ ssh-keygen -t ed25519 -N '' -C guests -f ~/.ssh/guests
 
 One file tells :cmd:`ssh` how to reach every guest by the name of its
-machine, with that key:
+machine, with that key. The file differs by the systemd version of your
+service manager. :cmd:`systemctl` ``--version`` prints that version when
+you run it outside the flake's shell. Ubuntu 24.04 has systemd 255:
 
 .. tab-set::
 
