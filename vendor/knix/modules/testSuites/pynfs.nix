@@ -2,12 +2,12 @@
 #
 # pynfs: Python-based NFSv4 protocol conformance tests.
 #
-# Upstream: https://git.linux-nfs.org/?p=bfields/pynfs.git
+# Upstream: https://github.com/linux-nfs/pynfs
 #
 # pynfs is cloned and driven by the consumer's own tooling. This
 # module supplies only the Python runtime and ply parser-generator
 # the harness imports, plus the NFS userland the scripts shell out
-# to for server-side fixtures. A pre-built pynfs binary is
+# to for server-side fixtures. A built pynfs tree is
 # available as a custom package in this flake (pkgs/pynfs/package.nix) but
 # is not installed by default to avoid duplicating the consumer's
 # own checkout.

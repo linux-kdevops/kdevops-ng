@@ -3,62 +3,66 @@
 # pynfs: Python NFSv4 conformance test suite covering NFSv4.0,
 # NFSv4.1, and pNFS block layouts with Kerberos bindings.
 #
-# The top-level setup.py delegates to 4 sub-packages (xdr, rpc,
-# nfs4.1, nfs4.0). pip cannot handle this; we use setup.py directly.
-# The build includes SWIG-generated Kerberos bindings (compiled C).
+# pynfs has no install of its own: the top-level setup.py builds the
+# 4 sub-packages (xdr, rpc, nfs4.1, nfs4.0) in place, generating the
+# XDR code and SWIG Kerberos bindings beside the sources. Each
+# version's testserver.py imports them from the tree, by paths relative
+# to the directory it runs in, which is therefore the version's
+# directory. The whole built tree is the package, under $out/lib/pynfs.
 #
 # No formal releases exist. We pin to a commit.
 #
-# Source: https://github.com/ffilz/pynfs
+# Source: https://github.com/linux-nfs/pynfs
 {
   lib,
-  python3Packages,
+  stdenv,
+  python3,
   fetchFromGitHub,
   swig,
   krb5,
 }:
 
-python3Packages.buildPythonApplication {
+let
+  python = python3.withPackages (ps: [
+    ps.gssapi
+    ps.ply
+    ps.setuptools
+    # Python 3.13 removed xdrlib, which the RPC code imports.
+    (ps.buildPythonPackage rec {
+      pname = "standard-xdrlib";
+      version = "3.13.0";
+      pyproject = true;
+      src = ps.fetchPypi {
+        pname = "standard_xdrlib";
+        inherit version;
+        hash = "sha256-ktt5qm8VZcSDpe9zyzZ6K4tKRRMOSiuV6W/ixDGbzVU=";
+      };
+      build-system = [ ps.setuptools ];
+    })
+  ]);
+in
+stdenv.mkDerivation {
   pname = "pynfs";
-  version = "unstable-2025-03-05";
-  pyproject = false;
+  version = "0-unstable-2026-11-20";
 
   src = fetchFromGitHub {
-    owner = "ffilz";
+    owner = "linux-nfs";
     repo = "pynfs";
-    rev = "d3a1610815117cb6bdf6567e575baedb0d88095e";
-    hash = "sha256-grigxIDAQG4hnwA/YmsHNP3aKX61uw76I/ClgT0+u8Q=";
+    rev = "e315fb80532a0d304d5abc8b5cd2801c00a4fe4e";
+    hash = "sha256-T7MF0gOvKZ0BZPDfNfOQGeWOhPQydFC1sv0eH7sDcWc=";
   };
 
   nativeBuildInputs = [
+    python
     swig
     krb5.dev
-    python3Packages.setuptools
   ];
 
-  buildInputs = [ krb5 ];
-
-  dependencies = with python3Packages; [
-    gssapi
-    ply
+  buildInputs = [
+    python
+    krb5
   ];
 
-  # Upstream uses distutils which was removed in Python 3.12.
-  # Patch to use setuptools instead.
-  postPatch = ''
-    substituteInPlace setup.py \
-      --replace-fail 'from distutils.core import setup' \
-                     'from setuptools import setup'
-    for f in xdr/setup.py rpc/setup.py nfs4.1/setup.py nfs4.0/setup.py; do
-      if [ -f "$f" ]; then
-        substituteInPlace "$f" \
-          --replace-fail 'from distutils.core import setup' \
-                         'from setuptools import setup'
-      fi
-    done
-  '';
-
-  # The delegating setup.py handles all 4 sub-packages.
   buildPhase = ''
     runHook preBuild
     python setup.py build
@@ -67,30 +71,17 @@ python3Packages.buildPythonApplication {
 
   installPhase = ''
     runHook preInstall
-    python setup.py install --prefix=$out --optimize=1
-
-    # The delegating setup.py installs libraries but not scripts.
-    # Install the test runners from the sub-packages manually.
-    mkdir --parents $out/bin
-    install --mode=755 nfs4.0/testserver.py $out/bin/nfs4-testserver
-    install --mode=755 nfs4.0/showresults.py $out/bin/nfs4-showresults
-    if [ -f nfs4.1/testserver.py ]; then
-      install --mode=755 nfs4.1/testserver.py $out/bin/nfs41-testserver
-    fi
-
-    # Patch shebangs.
-    patchShebangs $out/bin
+    mkdir --parents $out/lib
+    cp --recursive . $out/lib/pynfs
+    patchShebangs --host $out/lib/pynfs
     runHook postInstall
   '';
 
-  doCheck = false;
-
   meta = {
     description = "Python NFSv4 conformance test suite";
-    homepage = "https://github.com/ffilz/pynfs";
+    homepage = "https://github.com/linux-nfs/pynfs";
     license = lib.licenses.gpl2Only;
     platforms = lib.platforms.linux;
-    mainProgram = "nfs4-testserver";
     maintainers = [ ];
   };
 }

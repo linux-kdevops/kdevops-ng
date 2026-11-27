@@ -10,12 +10,13 @@
 # liburing gates the io_uring helpers and recent kernel headers gate
 # miniublk; both are feature-detected by src/Makefile.
 #
-# The carried patch runs each test in a transient systemd scope with
-# an optional RuntimeMaxSec deadline (TEST_TIMEOUT/TEST_TIMEOUTS), so
-# a hung test is observable and killable from outside. patches
-# applies to any src, so a source override keeps it.
+# The source is linux-kdevops' fork, upstream's head with the changes
+# queued for it: each test runs in a transient systemd scope with a
+# time limit, a hung test's blocked tasks are logged, and the sg
+# helpers install under src/sg, where the tests resolve them.
 #
-# Source: https://github.com/linux-blktests/blktests
+# Source: https://github.com/linux-kdevops/blktests
+# Upstream: https://github.com/linux-blktests/blktests
 {
   lib,
   stdenv,
@@ -25,30 +26,18 @@
 
 stdenv.mkDerivation {
   pname = "blktests";
-  version = "0-unstable-2026-08-02";
+  version = "0-unstable-2026-11-27";
 
   src = fetchFromGitHub {
-    owner = "linux-blktests";
+    owner = "linux-kdevops";
     repo = "blktests";
-    rev = "fc6e3ffbd58c58c1eec213552479030a396e3476";
-    hash = "sha256-Gy5mr8xdXcc+CrzbRyp48cKSwhfCLjL7gKUpldDVxik=";
+    rev = "fdd0d0c263a4dfdade77da0231180d46b5cf376a";
+    hash = "sha256-jFogG7Ypp81gybEWsoIsTBMnc3SO9RFX8zQqSNTmT3M=";
   };
-
-  patches = [ ./patches/blktests-runtime-max-sec.patch ];
 
   buildInputs = [ liburing ];
 
   makeFlags = [ "prefix=${placeholder "out"}" ];
-
-  # Upstream `make install` flattens the sg/ helpers into src/, but the
-  # tests resolve them as src/sg/<name>, so scsi/001 and scsi/002 would
-  # skip. Restore the source layout.
-  postInstall = ''
-    mkdir --parents $out/blktests/src/sg
-    mv $out/blktests/src/dxfer-from-dev \
-      $out/blktests/src/syzkaller1 \
-      $out/blktests/src/sg/
-  '';
 
   enableParallelBuilding = true;
 

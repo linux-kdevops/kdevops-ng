@@ -4,20 +4,28 @@
 # (2023.05.14) fails to build with modern GCC due to
 # -Werror=implicit-function-declaration in ltp/fsx.c.
 #
+# The source is linux-kdevops' fork: the for-next branch of
+# xfstests-dev with the changes queued for it. Each test's scope gets a
+# time limit (TEST_TIMEOUT, TEST_TIMEOUTS), RECREATE_TEST_DEV formats a
+# test device that was never formatted, XUNIT_TESTCASES keeps each
+# test's xunit result on storage that outlives the guest, and
+# REQUIRE_ONLY=yes stops a test after its requirements.
+#
 # The nixpkgs recipe handles the packaging quirks (path patching,
-# wrapper script, libtool workaround). Beside the version and hash,
-# the override adds libraries, carried patches and install fixes,
-# each explained where it is set.
-final: prev:
-let
-  version = "2026.10.15";
-in
-{
+# wrapper script, libtool workaround). Beside the version and source,
+# the override adds libraries and install fixes, each explained where
+# it is set.
+#
+# Source: https://github.com/linux-kdevops/fstests
+# Upstream: https://git.kernel.org/pub/scm/fs/xfs/xfstests-dev.git
+final: prev: {
   xfstests = prev.xfstests.overrideAttrs (prevAttrs: {
-    inherit version;
-    src = prev.fetchzip {
-      url = "https://git.kernel.org/pub/scm/fs/xfs/xfstests-dev.git/snapshot/xfstests-dev-v${version}.tar.gz";
-      hash = "sha256-+AGZhmBLz5nATD8KMn8SHgiWkJ2FbQFL3v2McRvijvk=";
+    version = "2026.10.15-unstable-2026-11-27";
+    src = prev.fetchFromGitHub {
+      owner = "linux-kdevops";
+      repo = "fstests";
+      rev = "70f5b53eae5b77f79034298f28e501800e0fa380";
+      hash = "sha256-4cRYHf6K/6QRgt+wbkmbywX9bnXvVhMHMUSiCWBgqy0=";
     };
     # Newer xfstests needs pkg-config for autoconf macros.
     nativeBuildInputs = (prevAttrs.nativeBuildInputs or [ ]) ++ [ prev.pkg-config ];
@@ -42,38 +50,6 @@ in
       prev.gdbm
       prev.liburing
     ];
-    # Downstream patches, each queued for xfstests upstream; drop one on the
-    # version bump that includes it.
-    patches = (prevAttrs.patches or [ ]) ++ [
-      # Upstream check already runs every test in its own transient systemd
-      # scope (fs<seq>.scope, feature-detected) so a hung test's whole
-      # process tree can be killed from outside, but nothing bounds a test's
-      # runtime. When TEST_TIMEOUT (seconds, global) or TEST_TIMEOUTS
-      # ("<seq>:<seconds> ..." per-test overrides) is set in check's
-      # environment, the scope gets RuntimeMaxSec, so systemd kills an
-      # overrunning test and check records the failure and moves on. Unset
-      # keeps upstream behavior: no limit.
-      ./patches/xfstests-runtime-max-sec.patch
-      # With RECREATE_TEST_DEV set, check mounts TEST_DEV from init_rc at
-      # startup, before the first section recreates it, so a fresh,
-      # never-formatted test device fails that mount and check exits. Format
-      # TEST_DEV up front under RECREATE_TEST_DEV, so a raw device is
-      # initialised on its first run.
-      ./patches/xfstests-recreate-test-dev-bootstrap.patch
-      # check keeps each test's xunit testcase under its private $tmp until
-      # the section ends, so a guest that crashes mid-section loses the
-      # results of every test that finished. XUNIT_TESTCASES names a file to
-      # append them to instead, on storage that outlives the guest, so the
-      # run can resume with -E. Unset keeps upstream behaviour.
-      ./patches/xfstests-xunit-testcases.patch
-      # Which tests a system can run shows only from a run of each, though a
-      # test settles it in its first lines. With REQUIRE_ONLY=yes, a test
-      # stops after its last _require_*, _exclude_* or _notrun line and
-      # skips with "requirements met", so a run of the auto group takes
-      # minutes.
-      ./patches/xfstests-require-only.patch
-    ];
-
     # The recipe replaces patchPhase wholesale and never applies `patches`;
     # apply them here, as stdenv's own patchPhase would.
     #
