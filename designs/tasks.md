@@ -250,7 +250,11 @@ inputs and values, then the commands.
 - U3. The unit gets none of the caller's environment. `tasks/common/unit`
   names `PATH` and each of the tool's variables that is set with
   `--setenv`, which puts them in the log (I2). Nothing of kdevops-ng's
-  own goes through the unit's environment.
+  own goes through the unit's environment. Nor does what a distribution
+  sets for its compiler to find a library, as Nix's `NIX_CFLAGS_COMPILE`
+  and `PKG_CONFIG_PATH`: such a variable says nothing of what to build
+  (I2), so the flake's compilers and pkg-config are wrapped to find
+  their libraries with `PATH` alone.
 - U4. The unit's settings are options of `systemd-run` on the logged
   line: the directory it runs in, what it sees read-only (principle 4),
   what it may write. `tasks/common/unit` holds the ones every unit takes

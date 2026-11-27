@@ -163,6 +163,10 @@
             ]
             ++ checkers pkgs
             ++ [
+              # What tasks/knix/closure runs: the shell has no PATH of the host.
+              pkgs.nix
+              # git's pager, which the host's PATH gave the shell before.
+              pkgs.less
               # What runs the workflows (docs/engines/dagu.rst).
               self.packages.${pkgs.stdenv.hostPlatform.system}.dagu
               # What keeps vendor/ in step with upstream

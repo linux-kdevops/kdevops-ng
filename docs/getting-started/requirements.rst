@@ -87,16 +87,24 @@ Tools
 With Nix, the flake of kdevops-ng replaces the package lists on these
 pages, apart from what root installs for the host: the keys of the
 distributions' images (:ref:`requirements-libguestfs`) and driverctl.
-The flake follows the ``nixos-unstable`` branch of `nixpkgs`_, and
-:src:`flake.lock` pins each commit that Nix builds a tool from. In the
-:term:`checkout <Checkout>`, one command opens a shell that has the
-tools:
+The flake follows the ``nixos-unstable`` branch of `nixpkgs`_. The
+kernel's toolchain and checkers come from the ``nixos-26.05`` release
+that knix follows. :src:`flake.lock` pins each commit that Nix builds a
+tool from. :src:`tasks/nix/develop` opens a shell that has these tools
+and none of the host's:
 
 .. code-block:: console
    :caption: host
    :class: cmd-host
 
-   $ nix develop
+   $ tasks/nix/develop
+
+The task runs :cmd:`nix` ``develop`` with ``--ignore-env``, which leaves
+your ``PATH`` out of the shell. It keeps ``HOME``, ``XDG_RUNTIME_DIR``
+and ``DBUS_SESSION_BUS_ADDRESS``, what a task takes from your session:
+your home, and the bus of your service manager. The shell still reads
+your ``~/.bashrc``, and a directory that it adds to ``PATH`` comes after
+the shell's own.
 
 Debian, Fedora and Ubuntu
 -------------------------

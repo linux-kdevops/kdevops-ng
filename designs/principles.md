@@ -27,7 +27,11 @@ reproducibility: its flake pins each tool it provides, so two hosts
 given the same inputs run the same tools and a bug found on one
 reproduces on the other. The others ship what they ship that day. Nix
 also installs beside another distribution, whose kernel, systemd and
-files under `/usr/share` the host then keeps.
+files under `/usr/share` the host then keeps. A host that takes its
+tools from Nix takes them all there: `tasks/nix/develop` opens the
+flake's shell without the host's `PATH`. A tool the flake lacks is then
+missing, where the host's would run unpinned with nothing in a log to
+tell.
 
 What only one distribution can do, such as adding a build to the Nix
 store, is a task of its own, which a workflow runs only there:

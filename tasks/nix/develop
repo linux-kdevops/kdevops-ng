@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/nix/develop
+##
+## Open a shell with the tools of this checkout's flake, from the Nix
+## store, and none of the host's. Only a host with Nix runs it:
+##
+##   tasks/nix/develop
+. "$(dirname "$0")/../common/task"
+checkout=$(realpath "$(dirname "$0")/../..")
+
+transcript
+exec nix develop "$checkout" --ignore-env --keep-env-var HOME \
+	--keep-env-var XDG_RUNTIME_DIR --keep-env-var DBUS_SESSION_BUS_ADDRESS
