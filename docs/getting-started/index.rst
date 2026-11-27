@@ -11,3 +11,4 @@ Getting started
    quickstart
    guest
    bare-metal
+   nvme-passthrough

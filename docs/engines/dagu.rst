@@ -187,7 +187,8 @@ input that the file does not declare:
        formats, and stops the machine (:doc:`/tasks/nvme`).
    * - :src:`fio-jobs <engines/dagu/dags/fio-jobs.yaml>`
      - Runs ``fio-series`` for each of several fio jobs in turn, on the
-       device in the state the runs before it left it.
+       device in the state the runs before it left it
+       (:doc:`/getting-started/nvme-passthrough`).
    * - :src:`fio-install <engines/dagu/dags/fio-install.yaml>`
      - Builds fio from your tree and installs it for you, in a place
        where a machine finds it too (:doc:`/tasks/fio`).

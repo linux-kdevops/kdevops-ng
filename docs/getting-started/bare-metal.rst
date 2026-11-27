@@ -195,7 +195,7 @@ controller is bound to ``vfio-pci``. The runs on bare metal come after.
 
 #. Make the two machines with ``passthrough``, print their shape, and
    run ``fio-series`` with ``alone=true``, after ``fio-precondition``,
-   as :ref:`fio-passthrough` shows.
+   as :ref:`fio-passthrough` and :doc:`nvme-passthrough` show.
 #. Read the first record before any record is committed. The record
    should name the device by its kernel name and hold no serial number.
    ``records_commit`` is off by default.

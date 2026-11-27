@@ -3,7 +3,7 @@ description: >-
   Run fio-series for each of several fio jobs, one job after the other,
   on the device in whatever state the runs before it left it: its
   format and its preconditioning are workflows of their own
-  (docs/tasks/fio.rst).
+  (docs/getting-started/nvme-passthrough.rst).
 working_dir: ../../..
 type: chain
 params:
