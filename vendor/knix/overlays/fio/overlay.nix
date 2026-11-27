@@ -1,14 +1,23 @@
 # SPDX-License-Identifier: copyleft-next-0.3.1
 #
-# Override fio to enable io_uring support via liburing and install
-# the storage stack test suite, io_uring exerciser, and example
-# job files that nixpkgs omits.
+# Override fio to its latest release, enable io_uring support via
+# liburing, and install the storage stack test suite, io_uring
+# exerciser, and example job files that nixpkgs omits.
 #
 # nixpkgs fio (pkgs/by-name/fi/fio/package.nix) builds with libaio
 # and libnbd but does not enable liburing or install t/io_uring,
 # the Python NVMe test scripts, or the example .fio files.
 final: prev: {
-  fio = prev.fio.overrideAttrs (prevAttrs: {
+  fio = prev.fio.overrideAttrs (prevAttrs: rec {
+    version = "3.43";
+    src = prev.fetchFromGitHub {
+      owner = "axboe";
+      repo = "fio";
+      rev = "fio-${version}";
+      hash = "sha256-5/3Q4ObLIxL2EukxGzujrN6n7kagjI8WYZYDkmYH4cE=";
+    };
+    # nixpkgs' one patch, a zoned-device fix, is in the release.
+    patches = [ ];
     buildInputs = (prevAttrs.buildInputs or [ ]) ++ [ final.liburing ];
 
     postInstall = (prevAttrs.postInstall or "") + ''
