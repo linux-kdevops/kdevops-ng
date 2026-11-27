@@ -58,11 +58,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795702600,
-        "narHash": "sha256-m4zYQ6yO8AjI7sxmadC03rwagzTIzgCfGH/0Whg/lN8=",
+        "lastModified": 1795807022,
+        "narHash": "sha256-6CCiEEynMlaosF3RgTte5wvk06FFnD9HQR3L2SnwdYQ=",
         "owner": "linux-kdevops",
         "repo": "kresults",
-        "rev": "4e6d79fc755cf3f55076bc70fa2bffe6b136db06",
+        "rev": "8d5fa8be7ace03aae9d260a724bbb9178b3b0807",
         "type": "github"
       },
       "original": {

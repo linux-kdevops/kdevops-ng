@@ -188,8 +188,6 @@
               pkgs.virtiofsd
               pkgs.socat
               pkgs.openssh
-              # krecord runs lscpu.
-              pkgs.util-linux
               pkgs.cargo
               # What tasks/kernel/clang-tidy runs.
               pkgs.clang-tools
