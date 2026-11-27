@@ -14,16 +14,16 @@
 # for a git src.
 #
 # The release follows the kernel's: xfsprogs 6.19 has no `xfs_io healthmon`,
-# which the XFS health monitor tests in xfstests need, so take 7.2.0.
+# which the XFS health monitor tests in xfstests need, so take 7.2.0 or later.
 #
 # configure builds `xfs_io log_writes`, which marks a dm-log-writes device,
 # only when it finds libdevmapper; xfstests' generic/470 skips without it.
 final: prev: {
   xfsprogs = prev.xfsprogs.overrideAttrs (prevAttrs: rec {
-    version = "7.2.0";
+    version = "7.3.0";
     src = prev.fetchurl {
       url = "mirror://kernel/linux/utils/fs/xfs/xfsprogs/xfsprogs-${version}.tar.xz";
-      hash = "sha256-UB36NjzY4ZmXpKGnH3De2IJBtF6dsjPoh1wjuAUgzIM=";
+      hash = "sha256-MQwR6eHTNgZJIcwSPeXISjMdWr48O4KurbiaGR00tEk=";
     };
     buildInputs = (prevAttrs.buildInputs or [ ]) ++ [ prev.lvm2 ];
     postConfigure = (prevAttrs.postConfigure or "") + ''

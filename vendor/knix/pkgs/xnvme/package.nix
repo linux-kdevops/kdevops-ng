@@ -2,8 +2,9 @@
 #
 # xNVMe: cross-platform NVMe user space library and tools.
 #
-# Built with libaio and liburing backends. SPDK, libvfn, and ISA-L
-# are disabled (not needed for kernel development).
+# Built with libaio and liburing backends. SPDK, libvfn, ISA-L, the GPU
+# paths (CUDA, HIP) and the HOMI systemd unit are disabled (not needed for
+# kernel development).
 #
 # Source: https://github.com/xnvme/xnvme
 {
@@ -19,11 +20,11 @@
 
 stdenv.mkDerivation (finalAttrs: {
   pname = "xnvme";
-  version = "0.7.5";
+  version = "0.8.1";
 
   src = fetchurl {
     url = "https://github.com/xnvme/xnvme/releases/download/v${finalAttrs.version}/xnvme-${finalAttrs.version}.tar.gz";
-    hash = "sha256-2VGjEV9oaVb1xrg5s5D/tQu0Q/dxH+NfV6B/TQZnJ38=";
+    hash = "sha256-/AbOIhS91hQ7RhG1kjqXgLxP55m1Lko8HIz1lL/03O4=";
   };
 
   nativeBuildInputs = [
@@ -41,6 +42,9 @@ stdenv.mkDerivation (finalAttrs: {
     "-Dwith-spdk=disabled"
     "-Dwith-libvfn=disabled"
     "-Dwith-isal=disabled"
+    "-Dwith-cuda=disabled"
+    "-Dwith-hip=disabled"
+    "-Dsystemd=disabled"
     "-Dexamples=false"
     "-Dtests=false"
     "-Dbuild_subprojects=false"

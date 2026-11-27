@@ -23,14 +23,14 @@
 
 python3Packages.buildPythonApplication rec {
   pname = "damo";
-  version = "3.2.0";
+  version = "3.4.7";
   pyproject = true;
 
   src = fetchFromGitHub {
     owner = "damonitor";
     repo = "damo";
     rev = "v${version}";
-    hash = "sha256-DflgnU7/tepLwnDOOVahqsPXMSu0GJ/OWYnVd5qSCQA=";
+    hash = "sha256-xNf38jZS8jtc3W/6yQCOTSrSkk0SSirPi1YY8g6mjOQ=";
   };
 
   # Reorganize flat src/*.py into a proper Python package at

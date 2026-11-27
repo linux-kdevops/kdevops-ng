@@ -46,13 +46,13 @@
 
 rustPlatform.buildRustPackage (finalAttrs: {
   pname = "systing";
-  version = "1.17.8";
+  version = "1.31.14";
 
   src = fetchFromGitHub {
     owner = "josefbacik";
     repo = "systing";
     rev = "v${finalAttrs.version}";
-    hash = "sha256-tRA/5X7CnPchUZroIniwqfvapWy6sCxTd1tZ176QTEU=";
+    hash = "sha256-6XF5p1orPU+7cmkhdgW2obY3aAgnNatIwyqiniR7k2I=";
   };
 
   # The crate set is vendored from the lockfile of whatever src is being

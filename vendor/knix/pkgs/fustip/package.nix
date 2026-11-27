@@ -60,13 +60,13 @@ let
 in
 stdenv.mkDerivation (finalAttrs: {
   pname = "fustip";
-  version = "0-unstable-2026-06-28";
+  version = "0-unstable-2026-09-02";
 
   src = fetchFromGitHub {
     owner = "mottosen";
     repo = "FuStIP";
-    rev = "620ce68a62dd0e7013b1aaf783ac7deda79b16a8";
-    hash = "sha256-JiyGIY2Ms1WzoN5WrTdwFRjs6ot1FvS7cC0JIV0VgXs=";
+    rev = "217040237f2d48995115217c28a48d2f8d97a2dd";
+    hash = "sha256-PRCSYQDLLe+IEnDrKe1zy8ycYkZQGNPacZvU7nauyQg=";
   };
 
   nativeBuildInputs = [

@@ -18,9 +18,10 @@
 #
 # The build pins its build-system requirements to exact versions for the
 # release wheels. Those pins are stripped by pattern rather than by exact
-# string, so a source override to another ref still builds. Three runtime
-# requirements are absent from nixpkgs and optional at runtime: nvtx and
-# cufile-python are imported behind ImportError fallbacks, and the CUDA
+# string, so a source override to another ref still builds. Four runtime
+# requirements are absent from nixpkgs and optional at runtime: nvtx,
+# cufile-python and grpcio-observability (gRPC's own metrics) are imported
+# behind ImportError fallbacks, and the CUDA
 # bindings are reached through cuda-bindings, the module cuda-python
 # re-exports. setuptools and setuptools_scm are listed as runtime
 # requirements but never imported.
@@ -91,14 +92,14 @@ buildPythonPackage.override
   { stdenv = if cudaSupport then cudaPackages.backendStdenv else torch.stdenv; }
   (finalAttrs: {
     pname = "lmcache";
-    version = "0.5.5";
+    version = "0.5.8";
     pyproject = true;
 
     src = fetchFromGitHub {
       owner = "LMCache";
       repo = "LMCache";
       tag = "v${finalAttrs.version}";
-      hash = "sha256-fz6wBevgaGlz6UIIVgPiKbvAKULa5LHEKr8P0agTTtE=";
+      hash = "sha256-l1pCXsitGmAxT4aEEDL/2QCC8RfVPjFHtlB/oKWA4+M=";
     };
 
     postPatch = ''
@@ -194,6 +195,7 @@ buildPythonPackage.override
       "cufile-python"
       "cupy-cuda12x"
       "cupy-cuda13x"
+      "grpcio-observability"
       "nvtx"
       "pytest"
       "setuptools"

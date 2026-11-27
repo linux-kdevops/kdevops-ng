@@ -50,15 +50,27 @@
   libbpf-tools,
 }:
 
+let
+  # kvio's fio iolog verifier (`kvio fio-certify`), a crate with its own
+  # lockfile, which kvio looks for at tools/kvio/build/kvio-ir.
+  kvio-ir =
+    src:
+    rustPlatform.buildRustPackage {
+      pname = "kvio-ir";
+      version = "0.1.0";
+      src = "${src}/tools/kvio/rust/kvio-ir";
+      cargoHash = "sha256-hMx7HmDfreY15TZjfAIIhlP2Xg4mjfg+5Jnx5nSt0IQ=";
+    };
+in
 stdenv.mkDerivation (finalAttrs: {
   pname = "ebpf-syscall";
-  version = "0-unstable-2026-09-02";
+  version = "0-unstable-2026-09-25";
 
   src = fetchFromGitHub {
     owner = "SamsungDS";
     repo = "ebpf-syscall";
-    rev = "9349e4815f377c0fb303f84561bcb71760bb0136";
-    hash = "sha256-9AWM+qcdxFY75jlWMdAg1XfDxk80S/ERgqwEsuh0hAM=";
+    rev = "f620df63614e494a13f5102cfe5a82202d7fafc8";
+    hash = "sha256-AbUHWjvZiW8YgFP5mJ882KZEP2qRTz3fUXo7Vfhfbl8=";
   };
 
   nativeBuildInputs = [
@@ -120,6 +132,7 @@ stdenv.mkDerivation (finalAttrs: {
     mkdir --parents tools/kvio/build
     cp ${finalAttrs.cargoRoot}/target/release/liblmcache_rust_raw_block_io.so \
       tools/kvio/build/lmcache_rust_raw_block_io.so
+    cp ${kvio-ir finalAttrs.src}/bin/kvio-ir tools/kvio/build/kvio-ir
     runHook postBuild
   '';
 

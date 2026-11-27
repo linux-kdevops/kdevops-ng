@@ -32,13 +32,13 @@
 
 stdenv.mkDerivation (finalAttrs: {
   pname = "libbpf-tools";
-  version = "0.36.1";
+  version = "0.37.0";
 
   src = fetchFromGitHub {
     owner = "iovisor";
     repo = "bcc";
     tag = "v${finalAttrs.version}";
-    hash = "sha256-yfIyV+NKaSYMNjqFpxPwCgetPacC8OrBBGxRG3P2z0o=";
+    hash = "sha256-y6mEpDNEAncUy8ebJAgYfHWtQJohF71saPq3O6xTfA0=";
     fetchSubmodules = true;
   };
 

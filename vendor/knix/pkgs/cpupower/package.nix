@@ -4,20 +4,25 @@
 #
 # nixpkgs cpupower is tied to linuxPackages and requires a
 # NixOS-built kernel. This package builds from any kernel source,
-# defaulting to linux_latest when no override is provided.
+# defaulting to the latest stable release when no override is provided:
+# nixpkgs' linux_latest trails it.
 {
   lib,
   stdenv,
   buildPackages,
-  linux_latest,
+  fetchurl,
   pciutils,
   gettext,
   which,
 }:
 
-stdenv.mkDerivation {
+stdenv.mkDerivation rec {
   pname = "cpupower";
-  inherit (linux_latest) version src;
+  version = "7.3.6";
+  src = fetchurl {
+    url = "mirror://kernel/linux/kernel/v${lib.versions.major version}.x/linux-${version}.tar.xz";
+    hash = "sha256-gYPUdadqD6/6ktbNUAr0IfWJ39AwCg8QYLuHXhHUVyM=";
+  };
 
   nativeBuildInputs = [
     gettext
