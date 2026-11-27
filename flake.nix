@@ -75,18 +75,6 @@
           ps.sphinx-design
           ps.pydata-sphinx-theme
         ]);
-      # Under LLVM=1 kbuild compiles the kernel with -nostdinc, which leaves
-      # the wrapper's -nostdlibinc unused, an error with kbuild's -Werror.
-      # Clang reports no flag between the two markers as unused.
-      clang =
-        pkgs:
-        pkgs.clang.overrideAttrs (old: {
-          postFixup = old.postFixup + ''
-            substituteInPlace $out/nix-support/cc-cflags --replace-fail \
-              -nostdlibinc \
-              "--start-no-unused-arguments -nostdlibinc --end-no-unused-arguments"
-          '';
-        });
       # What the checks run (docs/contributing/index.rst).
       checkers = pkgs: [
         pkgs.git
@@ -126,102 +114,78 @@
         dagu = pkgs.callPackage ./nix/dagu/package.nix { };
       });
 
-      devShells = forAllSystems (pkgs: {
-        # What another distribution's developer builds from a tree, the shell
-        # has built.
-        default = pkgs.mkShell {
-          packages = [
-            # First on PATH: checkpatch.pl --codespell finds the dictionary
-            # by importing codespell, and spdxcheck.py imports the others.
-            (pkgs.python3.withPackages (ps: [
-              (ps.toPythonModule pkgs.codespell)
-              ps.ply
-              ps.gitpython
-            ]))
-            kresults.packages.${pkgs.stdenv.hostPlatform.system}.krecord
-            # tasks/common/task lists the environment with compgen, which
-            # the bash of nixpkgs' build environment is built without.
-            pkgs.bashInteractive
-            # The tasks take mv --exchange, journalctl --invocation and
-            # systemd-ssh-proxy, which an older host's coreutils and
-            # systemd lack.
-            pkgs.coreutils
-            pkgs.systemd
-            # systemd keeps it outside bin, and ssh's ProxyCommand runs it
-            # by name.
-            (pkgs.runCommand "systemd-ssh-proxy" { } ''
-              mkdir --parents $out/bin
-              ln --symbolic ${pkgs.systemd}/lib/systemd/systemd-ssh-proxy $out/bin
-            '')
-          ]
-          ++ checkers pkgs
-          ++ [
-            # What runs the workflows (docs/engines/dagu.rst).
-            self.packages.${pkgs.stdenv.hostPlatform.system}.dagu
-            # What keeps vendor/ in step with upstream
-            # (docs/contributing/vendor.rst).
-            pkgs.git-subrepo
-            pkgs.gnumake
-            pkgs.bc
-            pkgs.b4
-            pkgs.gnupg
-            # nixpkgs has neither Ubuntu's keyring nor distribution-gpg-keys:
-            # the host provides those two.
-            pkgs.curl
-            pkgs.guestfs-tools
-            pkgs.dracut
-            # What tasks/fio/record reads fio's JSON with.
-            pkgs.jq
-            pkgs.nvme-cli
-            knix.packages.${pkgs.stdenv.hostPlatform.system}.lorefetch
-            # fio with io_uring, which nixpkgs builds without.
-            (pkgs.extend knix.overlays.fio).fio
-            # qemu-img comes with it.
-            pkgs.qemu
-            pkgs.virtiofsd
-            pkgs.socat
-            pkgs.sparse
-            pkgs.smatch
-            pkgs.which
-          ]
-          # nixos-unstable marks coccinelle broken, so it comes from the
-          # release that knix follows, with the OCaml it was built with.
-          ++ (with knix.inputs.nixpkgs.legacyPackages.${pkgs.stdenv.hostPlatform.system}; [
-            coccinelle
-            ocaml-ng.ocamlPackages_4_14.ocaml
-            ocaml-ng.ocamlPackages_4_14.findlib
-          ])
-          ++ [
-            pkgs.bison
-            pkgs.flex
-            # depmod, for modules_install.
-            pkgs.kmod
-            pkgs.perl
-            # What a kernel with Rust and its checks take.
-            pkgs.cargo
-            pkgs.rustc
-            pkgs.rust-bindgen
-            pkgs.rustfmt
-            pkgs.clippy
-            # What make runs under LLVM=1.
-            (clang pkgs)
-            pkgs.lld
-            pkgs.llvm
-            # What the checks of tasks/kernel run: clang-tidy and abidiff.
-            pkgs.clang-tools
-            pkgs.libabigail
-          ];
-          # kbuild's host programs link against these.
-          buildInputs = [
-            pkgs.elfutils
-            pkgs.openssl
-          ];
-          # The kernel sets the flags it is built with itself.
-          hardeningDisable = [ "all" ];
-          # kbuild reads the Rust standard library's sources from here.
-          RUST_LIB_SRC = "${pkgs.rustPlatform.rustLibSrc}";
-        };
-      });
+      devShells = forAllSystems (
+        pkgs:
+        let
+          # The kernel's toolchain and checkers, each tool as its own
+          # wrapper finds what it needs: a task's unit gets PATH alone.
+          kernel = knix.devShells.${pkgs.stdenv.hostPlatform.system}.check-kernel;
+        in
+        {
+          # What another distribution's developer builds from a tree, the shell
+          # has built.
+          default = pkgs.mkShell {
+            inputsFrom = [ kernel ];
+            packages = [
+              # First on PATH: checkpatch.pl --codespell finds the dictionary
+              # by importing codespell, and spdxcheck.py imports the others.
+              (pkgs.python3.withPackages (ps: [
+                (ps.toPythonModule pkgs.codespell)
+                ps.ply
+                ps.gitpython
+              ]))
+              kresults.packages.${pkgs.stdenv.hostPlatform.system}.krecord
+              # tasks/common/task lists the environment with compgen, which
+              # the bash of nixpkgs' build environment is built without.
+              pkgs.bashInteractive
+              # The tasks take mv --exchange, journalctl --invocation and
+              # systemd-ssh-proxy, which an older host's coreutils and
+              # systemd lack.
+              pkgs.coreutils
+              pkgs.systemd
+              # systemd keeps it outside bin, and ssh's ProxyCommand runs it
+              # by name.
+              (pkgs.runCommand "systemd-ssh-proxy" { } ''
+                mkdir --parents $out/bin
+                ln --symbolic ${pkgs.systemd}/lib/systemd/systemd-ssh-proxy $out/bin
+              '')
+            ]
+            ++ checkers pkgs
+            ++ [
+              # What runs the workflows (docs/engines/dagu.rst).
+              self.packages.${pkgs.stdenv.hostPlatform.system}.dagu
+              # What keeps vendor/ in step with upstream
+              # (docs/contributing/vendor.rst).
+              pkgs.git-subrepo
+              # nixpkgs has neither Ubuntu's keyring nor distribution-gpg-keys:
+              # the host provides those two.
+              pkgs.curl
+              pkgs.guestfs-tools
+              pkgs.dracut
+              # What tasks/fio/record reads fio's JSON with.
+              pkgs.jq
+              pkgs.nvme-cli
+              knix.packages.${pkgs.stdenv.hostPlatform.system}.lorefetch
+              # fio with io_uring, which nixpkgs builds without.
+              (pkgs.extend knix.overlays.fio).fio
+              # qemu-img comes with it.
+              pkgs.qemu
+              pkgs.virtiofsd
+              pkgs.socat
+              pkgs.openssh
+              # krecord runs lscpu.
+              pkgs.util-linux
+              pkgs.cargo
+              # What tasks/kernel/clang-tidy runs.
+              pkgs.clang-tools
+            ];
+            # The kernel sets the flags it is built with itself.
+            hardeningDisable = [ "all" ];
+            # kbuild reads the Rust standard library's sources from here.
+            inherit (kernel) RUST_LIB_SRC;
+          };
+        }
+      );
 
       checks = forAllSystems (pkgs: {
         lint =
