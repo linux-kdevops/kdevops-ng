@@ -255,6 +255,16 @@ A machine opens ``/dev/kvm`` and ``/dev/vhost-vsock``, which belong to the
 
    $ sudo usermod --append --groups kvm "$USER"
 
+Your service manager starts the machine, and has the group only once it
+starts again. It starts again after your last session ends, unless
+lingering keeps it, and root can restart it. The restart stops every
+unit of your service manager, a running machine included:
+
+.. code-block:: console
+   :class: cmd-host
+
+   $ sudo systemctl restart "user@$UID.service"
+
 .. _requirements-fio-device:
 
 NVMe device
