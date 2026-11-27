@@ -414,16 +414,30 @@ still take turns:
    $ dagu --config engines/dagu/config.yaml start fio-series -- \
        machine=fio-mam series=~/series base=~/base job=atomic-write \
        shape=HEX device=/dev/disk/by-id/nvme-eui.0123456789abcdef \
-       alone=true precondition=true
+       alone=true
+
+.. _fio-preconditioning:
 
 Drive preconditioning
 ---------------------
 
 A drive's throughput depends on what was written to it before. A new or
 discarded drive writes into free blocks. A drive that was written over
-many times collects garbage as it writes. ``precondition=true`` brings the
-drive to the second state once, before the first sample, with the
-``precondition`` job. In that job, fio's SPRandom writes the drive's
+many times collects garbage as it writes. ``fio-precondition`` brings the
+drive to the second state, with the ``precondition`` job, as a run of its
+own. ``fio``, ``fio-series`` and ``fio-host`` take the drive in whatever
+state the runs before them left it, so run ``fio-precondition`` first
+where the samples are to be of a preconditioned drive:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ dagu --config engines/dagu/config.yaml start fio-precondition -- \
+       machine=fio-mam-base directory=~/base \
+       device=/dev/disk/by-id/nvme-eui.0123456789abcdef
+
+In that job, fio's SPRandom writes the drive's
 physical capacity once, at offsets that leave its regions as random writes
 leave them at steady state. SPRandom takes the time of one pass. Filling
 the drive twice and writing at random until fio's steady state check holds
@@ -476,15 +490,16 @@ host's samples, with no shape. It then prints the kernel to boot next:
    $ dagu --config engines/dagu/config.yaml start fio-host -- \
        base=~/base series=~/series job=atomic-write \
        device=/dev/disk/by-id/nvme-eui.0123456789abcdef \
-       precondition=true 'samples=[1,2]'
+       'samples=[1,2]'
    booted=base
    next=series
 
 Root then boots the kernel that ``next`` names, and you run the same
 command line again, until each kernel has its samples. With two samples on
 each boot, five boots of each kernel give each kernel ten samples.
-``precondition=true`` brings the drive to the same state on each boot,
-which costs a pass over the drive each time. On a host that runs neither
+To start each boot from the same state of the drive, run
+``fio-precondition`` with ``machine=.host`` before ``fio-host``, which
+costs a pass over the drive each time. On a host that runs neither
 tree's kernel, the run fails before it takes a sample.
 
 Run on bare metal

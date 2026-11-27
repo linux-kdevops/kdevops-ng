@@ -194,8 +194,8 @@ controller is bound to ``vfio-pci``. The runs on bare metal come after.
           directory=~/linux
 
 #. Make the two machines with ``passthrough``, print their shape, and
-   run ``fio-series`` with ``alone=true precondition=true``, as
-   :ref:`fio-passthrough` shows.
+   run ``fio-series`` with ``alone=true``, after ``fio-precondition``,
+   as :ref:`fio-passthrough` shows.
 #. Read the first record before any record is committed. The record
    should name the device by its kernel name and hold no serial number.
    ``records_commit`` is off by default.
@@ -230,7 +230,7 @@ controller is bound to ``vfio-pci``. The runs on bare metal come after.
           series=~/.local/state/b4/CHANGE-ID/series \
           job=atomic-write \
           device=/dev/disk/by-id/nvme-eui.0123456789abcdef \
-          precondition=true 'samples=[1,2]'
+          'samples=[1,2]'
       booted=base
       next=series
 

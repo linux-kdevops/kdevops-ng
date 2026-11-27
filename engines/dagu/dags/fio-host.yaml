@@ -21,12 +21,6 @@ params:
         items: {type: integer}
         default: [1, 2]
         description: One number for each run on this boot.
-      precondition:
-        type: boolean
-        default: false
-        description: >-
-          Whether to bring the device to its random write steady state
-          first, on each boot, so that every boot starts alike.
 
 steps:
   - id: kernel_booted
@@ -45,7 +39,6 @@ steps:
         job: ${job}
         device: ${device}
         samples: ${samples}
-        precondition: ${precondition}
     preconditions:
       - condition: "${steps.kernel_booted.outputs.booted}"
         expected: base
@@ -62,7 +55,6 @@ steps:
         job: ${job}
         device: ${device}
         samples: ${samples}
-        precondition: ${precondition}
     preconditions:
       - condition: "${steps.kernel_booted.outputs.booted}"
         expected: series

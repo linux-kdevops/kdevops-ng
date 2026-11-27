@@ -39,12 +39,6 @@ params:
         description: >-
           Whether each machine runs alone, started for its sample and
           stopped after it: for machines given one device of the host.
-      precondition:
-        type: boolean
-        default: false
-        description: >-
-          Whether to bring the device to its random write steady state
-          first, with fio's SPRandom, once.
       records_commit:
         type: boolean
         default: false
@@ -66,20 +60,6 @@ handler_on:
         expected: "true"
 
 steps:
-  - id: precondition
-    action: dag.run
-    with:
-      dag: fio-precondition
-      params:
-        machine: ${machine}-base
-        directory: ${base}
-        device: ${device}
-    preconditions:
-      - condition: "${precondition}"
-        expected: "true"
-    continue_on:
-      skipped: true
-
   - id: start_base
     run: tasks/qemu-system/start --machine "${machine}-base"
     preconditions:
