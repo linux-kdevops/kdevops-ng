@@ -68,6 +68,11 @@ Nix alone can do, so `tasks/knix/closure` is a task of its own and
   revision, so a revision cannot tell a tree from no tree. Another
   package takes another input, another line of the system's overlays
   and another option of `tasks/knix/closure`.
+- A suite that kdevops-ng changes is a fork in linux-kdevops, whose
+  `kdevops-ng/main` branch carries the changes rebased on upstream, and
+  knix's package builds the fork. A patch carried in a package breaks
+  at each version bump, where the branch is rebased once for every
+  consumer.
 - The machine takes its suite's family and name, as a disk's machine
   does, so the workflows, the ssh file and a suite's tasks take it as
   any machine of the family. A family stands for what the suite needs

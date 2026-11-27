@@ -58,7 +58,7 @@ steps:
   - id: knix_closure
     run: >-
       tasks/knix/closure --closure "${closure}" --blktests "" --fio ""
-      --xfstests ""
+      --pynfs "" --xfstests ""
       --ssh-inject ${ssh_inject}
     preconditions:
       - condition: "${fio}"
@@ -70,7 +70,7 @@ steps:
   - id: knix_closure_fio
     run: >-
       tasks/knix/closure --closure "${closure}" --blktests "" --fio ${fio}
-      --xfstests ""
+      --pynfs "" --xfstests ""
       --ssh-inject ${ssh_inject}
     preconditions:
       - condition: "${fio}"

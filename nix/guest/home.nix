@@ -5,6 +5,23 @@
 { lib, pkgs, host, ... }:
 let
   home = lib.fileContents "${host}/home";
+  # A suite's install, with the commit and where to read it, the two
+  # files tasks/common/facts reads of it, as the disk's tasks write them.
+  suite =
+    name: pkg: dir:
+    let
+      rev = pkg.src.rev or pkg.src.dirtyRev or "";
+    in
+    pkgs.runCommand "local-${name}" { } ''
+      mkdir $out
+      ln --symbolic ${pkg}/${dir}/* $out/
+      echo ${lib.substring 0 12 rev} >$out/version
+      echo ${
+        lib.optionalString (
+          pkg.src ? gitRepoUrl && pkg.src ? rev
+        ) "${lib.removeSuffix ".git" pkg.src.gitRepoUrl}/commit/${rev}"
+      } >$out/url
+    '';
   # Read-only and empty, as tasks/libguestfs/customize mounts them.
   masked = {
     fsType = "tmpfs";
@@ -29,8 +46,9 @@ lib.optionalAttrs (!builtins.pathExists "${host}/none") {
   # the host's libraries.
   fileSystems."${home}/.local/lib" = {
     device = "${pkgs.linkFarm "local-lib" {
-      blktests = "${pkgs.blktests}/blktests";
-      xfstests = "${pkgs.xfstests}/lib/xfstests";
+      blktests = suite "blktests" pkgs.blktests "blktests";
+      pynfs = suite "pynfs" pkgs.pynfs "lib/pynfs";
+      xfstests = suite "xfstests" pkgs.xfstests "lib/xfstests";
     }}";
     fsType = "none";
     options = [

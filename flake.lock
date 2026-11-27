@@ -119,6 +119,18 @@
         "type": "github"
       }
     },
+    "pynfs-src": {
+      "flake": false,
+      "locked": {
+        "path": "./nix/guest/none",
+        "type": "path"
+      },
+      "original": {
+        "path": "./nix/guest/none",
+        "type": "path"
+      },
+      "parent": []
+    },
     "root": {
       "inputs": {
         "blktests-src": "blktests-src",
@@ -127,6 +139,7 @@
         "knix": "knix",
         "kresults": "kresults",
         "nixpkgs": "nixpkgs_2",
+        "pynfs-src": "pynfs-src",
         "xfstests-src": "xfstests-src"
       }
     },

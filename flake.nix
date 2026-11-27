@@ -13,6 +13,10 @@
       url = "path:./nix/guest/none";
       flake = false;
     };
+    pynfs-src = {
+      url = "path:./nix/guest/none";
+      flake = false;
+    };
     xfstests-src = {
       url = "path:./nix/guest/none";
       flake = false;
@@ -36,6 +40,7 @@
       kresults,
       blktests-src,
       fio-src,
+      pynfs-src,
       xfstests-src,
       host,
       ...
@@ -108,6 +113,7 @@
               knix.overlays.default
               (built "blktests" blktests-src)
               (built "fio" fio-src)
+              (built "pynfs" pynfs-src)
               (built "xfstests" xfstests-src)
             ];
           }

@@ -16,7 +16,7 @@ make a machine on a :term:`distribution <Distribution>`'s image.
    :class: cmd-host
 
    $ tasks/knix/closure --closure guest --blktests ~/blktests --fio ~/fio \
-       --xfstests ~/xfstests-dev --ssh-inject ~/.ssh/guests.pub
+       --pynfs ~/pynfs --xfstests ~/xfstests-dev --ssh-inject ~/.ssh/guests.pub
    $ tasks/qemu-system/family --family fio
    $ tasks/knix/machine --machine fio-mam-series --directory ~/linux \
        --closure guest
@@ -38,9 +38,10 @@ with the public key of ``--ssh-inject``. The task writes the two in
 ``authorized_keys``, which the flake's ``host`` input reads. One build
 therefore serves every :term:`tree <Tree>` and every machine of yours.
 
-In the guest, ``~/.ssh``, ``~/.config/systemd``,
-``~/.local/share/systemd`` and ``~/.local/lib`` are empty and
-read-only, as in a guest of :doc:`libguestfs`. Root writes the rest of
+In the guest, ``~/.ssh``, ``~/.config/systemd`` and
+``~/.local/share/systemd`` are empty and read-only, and
+``~/.local/lib`` holds the suites read-only (:ref:`knix-packages`), as
+in a guest of :doc:`libguestfs`. Root writes the rest of
 your home as you: a file it makes there is yours on the host.
 
 Boot
@@ -72,9 +73,11 @@ home.
 Packages from your trees
 ========================
 
-The system has blktests, fio and fstests as knix ships them, and the
-programs pynfs runs with. Each suite comes with the users, services and
-programs its tests ask for. ``--blktests``, ``--fio`` and ``--xfstests``
+The system has blktests, fio, fstests and pynfs as knix ships them.
+knix builds blktests and fstests from the forks of `linux-kdevops`_,
+which carry the changes kdevops-ng makes to them, and pynfs from
+linux-nfs. Each suite comes with the users, services and programs its
+tests ask for. ``--blktests``, ``--fio``, ``--pynfs`` and ``--xfstests``
 each name a tree of yours to build in place of knix's package, and an
 empty one keeps knix's. Nix builds the tree as it stands, with the
 changes to its tracked files that are not committed.
@@ -85,7 +88,7 @@ The tree's commit goes in the package's version:
    :class: cmd-host
 
    $ tasks/knix/closure --closure guest --blktests "" --fio ~/fio \
-       --xfstests "" --ssh-inject ~/.ssh/guests.pub
+       --pynfs "" --xfstests "" --ssh-inject ~/.ssh/guests.pub
    $ readlink --canonicalize ~/.local/state/knix/guest/closure/sw/bin/fio
    /nix/store/...-fio-3.41+git6288088/bin/fio
 
@@ -94,9 +97,12 @@ With an empty ``--fio``, the system has knix's fio. A
 (:doc:`fio`).
 
 Each package that a tree may replace has an input in :src:`flake.nix`,
-which is ``blktests-src``, ``fio-src`` and ``xfstests-src``. In the
-guest, ``~/.local/lib/blktests`` and ``~/.local/lib/xfstests`` link the
-installs in the store, where the tasks of a suite look for them.
+which is ``blktests-src``, ``fio-src``, ``pynfs-src`` and
+``xfstests-src``. In the guest, ``~/.local/lib/blktests``,
+``~/.local/lib/pynfs`` and ``~/.local/lib/xfstests`` hold the installs
+in the store, where the tasks of a suite look for them, with the files
+``version`` and ``url`` that a record names the suite by. ``url`` is
+empty for a tree of yours.
 
 Machine family
 ==============
@@ -128,6 +134,7 @@ The tasks need Nix, with the :cmd:`nix` command and flakes enabled, and
 qemu-system-generator (:doc:`/getting-started/requirements`).
 
 .. _knix: https://github.com/linux-kdevops/knix
+.. _linux-kdevops: https://github.com/linux-kdevops
 .. _Nix: https://nixos.org
 .. _NixOS: https://nixos.org/manual/nixos/stable/
 .. _QEMU: https://www.qemu.org
