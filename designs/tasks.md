@@ -393,7 +393,15 @@ format: its `validate` accepts every file a task leaves.
   tasks read them there, so neither can ask for a run the other would
   not file.
 
-## 8. Review
+## 8. Open
+
+- `tasks/fio/record`, `tasks/fio/install` and `tasks/fstests/requirements`
+  write files through a redirection, which Bash's trace does not show,
+  so their logs do not name those files (section 5).
+- No task removes a machine's drop-in. A developer removes the file and
+  starts `qemu-system-generator.service`.
+
+## 9. Review
 
 Check each changed task against T1 to T6, I1 to I3, O1, U1 to U8 and R1.
 A finding names the rule, the file and line, what fails, and the smaller

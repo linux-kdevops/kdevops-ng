@@ -36,5 +36,7 @@ fi
 
 transcript
 mkdir --parents --verbose "$config"
-sed "s/@address@/$address/" "$files/passthrough.conf" >"$config/30-passthrough.conf"
+cp --verbose "$files/passthrough.conf" "$config/30-passthrough.conf.new"
+sed --in-place "s/@address@/$address/" "$config/30-passthrough.conf.new"
+mv --verbose "$config/30-passthrough.conf.new" "$config/30-passthrough.conf"
 systemctl --user start qemu-system-generator.service
