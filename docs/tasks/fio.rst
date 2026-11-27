@@ -60,9 +60,15 @@ what the job shows.
    compare a series with its base. ``atomic-merge`` only shows that
    writes merge.
 
+``atomic-write-256k``
+   ``atomic-write`` with 16 writes in a batch, which makes 256 KiB, for a
+   device whose largest command is 256 KiB, as its ``max_hw_sectors_kb``
+   says.
+
 ``atomic-write-2m``
    ``atomic-write`` with 128 writes in a batch, which makes 2 MiB, for a
-   device that takes a command of that size.
+   device that takes a command of that size. On a device whose largest
+   command is smaller, the batch splits into several commands.
 
 ``atomic-verify``
    Ten jobs write random 4k blocks of one range with atomic writes, and

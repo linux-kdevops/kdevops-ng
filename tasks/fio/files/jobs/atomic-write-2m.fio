@@ -2,7 +2,8 @@
 ;
 ; atomic-write with 128 writes in a batch, 2 MiB: what a device that
 ; takes a command of that size gains where every write is an atomic
-; unit of its own.
+; unit of its own. On a device whose largest command is smaller, the
+; batch splits, and the job measures a deeper queue.
 
 [atomic-write-2m]
 filename=${DEVICE}
