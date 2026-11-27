@@ -37,7 +37,7 @@ Nix alone can do, so `tasks/knix/closure` is a task of its own and
   of the guest, and the system mounts it with `fileSystems`, as it
   mounts the store. Root's home is that path, as
   `tasks/libguestfs/customize` sets it, and the guests' key lets root
-  in. Both values are the developer's. `tasks/knix/closure` writes them
+  in. Both values are the developer's. `tasks/knix/host` writes them
   as the files of the flake's `host` input, which `--override-input`
   names, so the evaluation stays pure. Reading `HOME` in the flake
   would need `--impure`. A flake for each developer would be Nix that a
@@ -66,8 +66,11 @@ Nix alone can do, so `tasks/knix/closure` is a task of its own and
   apply. The input's default is `nix/guest/none`, a directory with a
   file `none`: a path input inside the checkout has the checkout's
   revision, so a revision cannot tell a tree from no tree. Another
-  package takes another input, another line of the system's overlays
-  and another option of `tasks/knix/closure`.
+  package takes another input and another line of the system's
+  overlays. `tasks/knix/closure` builds knix's packages and
+  `tasks/knix/closure-tree` replaces one, so a task keeps one form
+  (I1) whatever the number of packages, and a vanilla build names
+  none of them.
 - A suite that kdevops-ng changes is a fork in linux-kdevops, whose
   `kdevops-ng/main` branch carries the changes rebased on upstream, and
   knix's package builds the fork. A patch carried in a package breaks

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: copyleft-next-0.3.1
 # The developer's home at its host path, as root's, and the guests' key
 # (designs/guests.md, 1a). The host input holds the two files that
-# tasks/knix/closure writes, home and authorized_keys.
+# tasks/knix/host writes, home and authorized_keys.
 { lib, pkgs, host, ... }:
 let
   home = lib.fileContents "${host}/home";

@@ -15,8 +15,8 @@ make a machine on a :term:`distribution <Distribution>`'s image.
    :caption: host
    :class: cmd-host
 
-   $ tasks/knix/closure --closure guest --blktests ~/blktests --fio ~/fio \
-       --pynfs ~/pynfs --xfstests ~/xfstests-dev --ssh-inject ~/.ssh/guests.pub
+   $ tasks/knix/host --ssh-inject ~/.ssh/guests.pub
+   $ tasks/knix/closure --closure guest
    $ tasks/qemu-system/family --family fio
    $ tasks/knix/machine --machine fio-mam-series --directory ~/linux \
        --closure guest
@@ -33,10 +33,11 @@ garbage collection from removing it.
 
 The system holds ``init`` and ``initrd``, and no kernel and no disk.
 It mounts your home at its own path, as root's home, and lets root in
-with the public key of ``--ssh-inject``. The task writes the two in
-``~/.local/state/knix/NAME/host/``, the files ``home`` and
-``authorized_keys``, which the flake's ``host`` input reads. One build
-therefore serves every :term:`tree <Tree>` and every machine of yours.
+with your public key. :src:`host <tasks/knix/host>` writes the two once
+in ``~/.local/state/knix/host/``, as the files ``home`` and
+``authorized_keys``, from its ``--ssh-inject``. The flake's ``host``
+input reads them. One build therefore serves every :term:`tree <Tree>`
+and every machine of yours.
 
 In the guest, ``~/.ssh``, ``~/.config/systemd`` and
 ``~/.local/share/systemd`` are empty and read-only, and
@@ -77,32 +78,34 @@ The system has blktests, fio, fstests and pynfs as knix ships them.
 knix builds blktests and fstests from the forks of `linux-kdevops`_,
 which carry the changes kdevops-ng makes to them, and pynfs from
 linux-nfs. Each suite comes with the users, services and programs its
-tests ask for. ``--blktests``, ``--fio``, ``--pynfs`` and ``--xfstests``
-each name a tree of yours to build in place of knix's package, and an
-empty one keeps knix's. Nix builds the tree as it stands, with the
-changes to its tracked files that are not committed.
+tests ask for.
+
+:src:`closure-tree <tasks/knix/closure-tree>` builds the system with
+one package from a tree of yours in place of knix's: ``--package`` names
+the package, and ``--directory`` the tree. Nix builds the tree as it
+stands, with the changes to its tracked files that are not committed.
 The tree's commit goes in the package's version:
 
 .. code-block:: console
    :caption: host
    :class: cmd-host
 
-   $ tasks/knix/closure --closure guest --blktests "" --fio ~/fio \
-       --pynfs "" --xfstests "" --ssh-inject ~/.ssh/guests.pub
+   $ tasks/knix/closure-tree --closure guest --package fio --directory ~/fio
    $ readlink --canonicalize ~/.local/state/knix/guest/closure/sw/bin/fio
-   /nix/store/...-fio-3.41+git6288088/bin/fio
+   /nix/store/...-fio-3.43+git4b513f9/bin/fio
 
-With an empty ``--fio``, the system has knix's fio. A
+``closure`` builds knix's fio again. A machine keeps the system it was
+made with until :src:`machine <tasks/knix/machine>` makes it again. A
 :term:`record <Record>` names the fio that ran by its path in the store
 (:doc:`fio`).
 
-Each package that a tree may replace has an input in :src:`flake.nix`,
-which is ``blktests-src``, ``fio-src``, ``pynfs-src`` and
-``xfstests-src``. In the guest, ``~/.local/lib/blktests``,
-``~/.local/lib/pynfs`` and ``~/.local/lib/xfstests`` hold the installs
-in the store, where the tasks of a suite look for them, with the files
-``version`` and ``url`` that a record names the suite by. ``url`` is
-empty for a tree of yours.
+Each package that a tree may replace, and that ``--package`` names, has
+an input ``NAME-src`` in :src:`flake.nix`: ``blktests-src``,
+``fio-src``, ``pynfs-src`` and ``xfstests-src``. In the guest,
+``~/.local/lib/blktests``, ``~/.local/lib/pynfs`` and
+``~/.local/lib/xfstests`` hold the installs in the store, where the
+tasks of a suite look for them, with the files ``version`` and ``url``
+that a record names the suite by. ``url`` is empty for a tree of yours.
 
 Machine family
 ==============
@@ -130,8 +133,9 @@ a machine of the same family on a disk (:ref:`fio-series`):
 Requirements
 ============
 
-The tasks need Nix, with the :cmd:`nix` command and flakes enabled, and
-qemu-system-generator (:doc:`/getting-started/requirements`).
+The tasks need Nix, with the :cmd:`nix` command and flakes enabled,
+:cmd:`jq` for ``closure-tree``, and qemu-system-generator
+(:doc:`/getting-started/requirements`).
 
 .. _knix: https://github.com/linux-kdevops/knix
 .. _linux-kdevops: https://github.com/linux-kdevops

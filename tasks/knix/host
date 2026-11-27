@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/knix/host --ssh-inject FILE
+##
+## Write what a system of the Nix store takes of you, your home as
+## root's and the public key FILE for root, in ~/.local/state/knix/host,
+## which tasks/knix/closure builds into each system. Only a host with Nix
+## runs it:
+##
+##   tasks/knix/host --ssh-inject ~/.ssh/guests.pub
+. "$(dirname "$0")/../common/task"
+: "${ssh_inject:?}"
+host=${XDG_STATE_HOME:-$HOME/.local/state}/knix/host
+
+transcript
+rm --recursive --force --verbose "$host.new"
+mkdir --parents --verbose "$host.new"
+printf '%s\n' "$HOME" | tee "$host.new/home"
+cp --verbose "$ssh_inject" "$host.new/authorized_keys"
+rm --recursive --force --verbose "$host"
+mv --verbose "$host.new" "$host"

@@ -55,11 +55,11 @@ params:
           through VFIO, or none.
 
 steps:
+  - id: knix_host
+    run: tasks/knix/host --ssh-inject ${ssh_inject}
+
   - id: knix_closure
-    run: >-
-      tasks/knix/closure --closure "${closure}" --blktests "" --fio ""
-      --pynfs "" --xfstests ""
-      --ssh-inject ${ssh_inject}
+    run: tasks/knix/closure --closure "${closure}"
     preconditions:
       - condition: "${fio}"
         expected: "re:."
@@ -69,9 +69,8 @@ steps:
 
   - id: knix_closure_fio
     run: >-
-      tasks/knix/closure --closure "${closure}" --blktests "" --fio ${fio}
-      --pynfs "" --xfstests ""
-      --ssh-inject ${ssh_inject}
+      tasks/knix/closure-tree --closure "${closure}" --package fio
+      --directory ${fio}
     preconditions:
       - condition: "${fio}"
         expected: "re:."

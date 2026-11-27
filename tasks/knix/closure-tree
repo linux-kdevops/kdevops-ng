@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/knix/closure-tree --closure NAME --package NAME --directory DIR
+##
+## Build the system NAME as tasks/knix/closure does, with the package
+## NAME built from your tree in DIR in place of knix's. Each package a
+## tree may replace has an input NAME-src in flake.nix:
+##
+##   tasks/knix/closure-tree --closure guest --package fio --directory ~/fio
+. "$(dirname "$0")/../common/task"
+: "${closure:?} ${package:?} ${directory:?}"
+checkout=$(realpath "$(dirname "$0")/../..")
+state=${XDG_STATE_HOME:-$HOME/.local/state}/knix
+directory=$(realpath "$directory")
+
+transcript
+# Nix only warns of an input the flake lacks, and builds knix's package.
+nix flake metadata --json "$checkout" |
+	jq --exit-status ".locks.nodes.root.inputs[\"$package-src\"]"
+# git+file takes a tree's uncommitted changes to its tracked files too.
+nix build "$checkout#nixosConfigurations.$closure.config.system.build.toplevel" \
+	--override-input host "path:$state/host" \
+	--override-input "$package-src" "git+file://$directory" \
+	--out-link "$state/$closure/closure"

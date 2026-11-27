@@ -21,7 +21,7 @@
       url = "path:./nix/guest/none";
       flake = false;
     };
-    # What tasks/knix/closure writes of a developer (nix/guest/home.nix).
+    # What tasks/knix/host writes of a developer (nix/guest/home.nix).
     host = {
       url = "path:./nix/guest/none";
       flake = false;
