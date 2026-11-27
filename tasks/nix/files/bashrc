@@ -1,0 +1,8 @@
+# shellcheck shell=bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# What tasks/nix/develop's shell reads in place of ~/.bashrc, at its
+# first prompt: the colours of the flake's coreutils and grep.
+eval "$(dircolors --sh)"
+alias ls='ls --color=auto' grep='grep --color=auto' diff='diff --color=auto'
+PS1='(nix) \[\e[01;32m\]\u@\h\[\e[00m\]:\[\e[01;34m\]\w\[\e[00m\]\$ '
+unset PROMPT_COMMAND

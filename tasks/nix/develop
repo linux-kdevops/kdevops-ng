@@ -10,5 +10,9 @@
 checkout=$(realpath "$(dirname "$0")/../..")
 
 transcript
+# --rcfile would read the host's /etc/bashrc first, and --norc reads no
+# file, so the shell reads its own at the first prompt.
 exec nix develop "$checkout" --ignore-env --keep-env-var HOME \
-	--keep-env-var XDG_RUNTIME_DIR --keep-env-var DBUS_SESSION_BUS_ADDRESS
+	--keep-env-var XDG_RUNTIME_DIR --keep-env-var DBUS_SESSION_BUS_ADDRESS \
+	--keep-env-var TERM --command env PROMPT_COMMAND=". '$checkout/tasks/nix/files/bashrc'" \
+	bash --norc
