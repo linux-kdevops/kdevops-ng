@@ -780,7 +780,10 @@ differs from blktests in these.
   `group_reporting`, which gives fio one entry in `jobs[]`, and the
   write direction of that entry is what the metrics are. The counts of
   writes and merges come from the device's `stat`, since fio gives no
-  `disk_util` for a device named by a link. A sample starts at
+  `disk_util` for a device named by a link. For an NVMe multipath head
+  they come from the `stat` of its one path, which `before` names in
+  `device/counters`: the head counts bios, and requests merge on the
+  path's queue. A sample starts at
   `job_start`: `timestamp_ms` is when fio wrote the document.
 - A pass means the job ran to the end. Whether its numbers are good is
   for the records to say, against another build's.

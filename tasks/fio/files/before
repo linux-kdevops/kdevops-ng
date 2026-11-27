@@ -85,4 +85,11 @@ if grep --quiet '^atomic=1' "$job" && [ -n "$bs" ]; then
 	[ "$bs" -le "$max" ] ||
 		fail "$(basename "$job") writes $bs bytes atomically, and $name takes $max at most"
 fi
-cp --verbose stat "$log/stat.before"
+# An NVMe multipath head counts the bios it passes on, and its path the
+# commands they merge into: the counters are the path's.
+paths=(multipath/*)
+[ "${#paths[@]}" -eq 1 ] || fail "$name has ${#paths[@]} paths, and a sample counts on one"
+counters=$name
+[ ! -e "${paths[0]}" ] || counters=$(basename "${paths[0]}")
+echo "$counters" >"$log/device/counters"
+cp --verbose "/sys/class/block/$counters/stat" "$log/stat.before"

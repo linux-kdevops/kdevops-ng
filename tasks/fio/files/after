@@ -13,8 +13,8 @@ shift 2
 # fio's stdout and stderr are the record's.
 exec >"$log/after.log" 2>&1
 echo "$EXIT_STATUS" >"$log/exit"
-name=$(<"$log/device/name")
-cp --verbose "/sys/class/block/$name/stat" "$log/stat.after"
+counters=$(<"$log/device/counters")
+cp --verbose "/sys/class/block/$counters/stat" "$log/stat.after"
 systemctl "$@" show --property=ExecStart "$unit" >"$log/unit"
 mkdir --verbose "$log/cgroup"
 cd "/sys/fs/cgroup$(cut --delimiter=: --fields=3 /proc/self/cgroup)"

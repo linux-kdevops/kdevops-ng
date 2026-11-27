@@ -221,9 +221,10 @@ difference between two builds. It says nothing about a single sample.
 sysfs, which the unit reads before and after the job. ``write_ios`` counts
 the writes the device completed, and ``write_merges`` the writes the block
 layer merged. Under ``atomic-merge``, a change in merging therefore shows
-as a change in these two counts. A job file that starts several jobs sets
-``group_reporting``, so fio reports the jobs as one entry. The task reads
-the first entry.
+as a change in these two counts. For an NVMe multipath device the unit
+reads the ``stat`` of the device's one path, where requests merge. A job
+file that starts several jobs sets ``group_reporting``, so fio reports
+the jobs as one entry. The task reads the first entry.
 
 The record's exit status is fio's own exit status, which the unit writes
 beside the JSON. The record's start time is the job's start time. Its
