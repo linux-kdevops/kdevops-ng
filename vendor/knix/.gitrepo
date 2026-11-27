@@ -6,7 +6,7 @@
 [subrepo]
 	remote = https://github.com/linux-kdevops/knix
 	branch = main
-	commit = 5d1c56a558a224e9a05908582e8ba93ead86722d
-	parent = 01de5a05d62f1b8cd34f021a0d87b494ca0c2a14
+	commit = aa2e078281429166808846e780b11bf60471ec81
+	parent = cc247d23537326890373420b914e6e0c14003eec
 	method = merge
 	cmdver = 0.4.9

@@ -5,32 +5,65 @@
 { pkgs }:
 let
   inherit (pkgs) lib;
+  # What a shell hands the compiler wrapper and pkg-config for libs, and
+  # for the libraries they propagate, in NIX_CFLAGS_COMPILE, NIX_LDFLAGS
+  # and PKG_CONFIG_PATH, as a build that takes them sees it. A systemd
+  # unit started from the shell, and a NixOS system's PATH, have none of
+  # those variables, so the wrappers below read these files instead.
+  # -idirafter puts the headers behind a tree's own, as the kernel's; the
+  # seed and the paths of $out are this build's own.
+  flagsOf =
+    libs:
+    pkgs.runCommandCC "build-flags"
+      {
+        buildInputs = libs;
+        nativeBuildInputs = [ pkgs.pkg-config ];
+      }
+      ''
+        mkdir $out
+        sed --expression 's/-isystem /-idirafter /g' \
+          --expression 's/-frandom-seed=[^ ]*//' <<<"$NIX_CFLAGS_COMPILE" >$out/cflags
+        sed --expression "s|-rpath $out/lib||" --expression "s|-L$out/lib||" \
+          <<<"$NIX_LDFLAGS" >$out/ldflags
+        echo "$PKG_CONFIG_PATH" >$out/pkg-config-path
+      '';
+  withLibs =
+    libs: cc:
+    cc.overrideAttrs (old: {
+      postFixup = old.postFixup + ''
+        cat ${flagsOf libs}/cflags >>$out/nix-support/cc-cflags
+        cat ${flagsOf libs}/ldflags >>$out/nix-support/cc-ldflags
+      '';
+    });
+  pkgConfigWith =
+    libs:
+    pkgs.writeShellScriptBin "pkg-config" ''
+      export PKG_CONFIG_PATH=''${PKG_CONFIG_PATH:+$PKG_CONFIG_PATH:}$(<${flagsOf libs}/pkg-config-path)
+      exec ${pkgs.pkg-config-unwrapped}/bin/pkg-config "$@"
+    '';
   # The libraries kbuild's host programs link: objtool and gendwarfksyms
-  # libelf and libdw, extract-cert and sign-file libcrypto. A shell hands
-  # them to the compiler wrapper in variables, which a systemd unit started
-  # from it, or a NixOS system's PATH, lacks; so the wrapper names them
-  # itself. -idirafter puts them behind the kernel's own headers, and the
-  # rpath lets the programs run without LD_LIBRARY_PATH.
+  # libelf and libdw, extract-cert and sign-file libcrypto, menuconfig
+  # ncurses.
   hostLibs = [
+    pkgs.ncurses
     pkgs.elfutils
     pkgs.openssl
     pkgs.zlib
   ];
-  withHostLibs =
-    cc:
-    cc.overrideAttrs (old: {
-      postFixup = old.postFixup + ''
-        echo ${lib.concatMapStringsSep " " (p: "-idirafter ${lib.getDev p}/include") hostLibs} \
-          >>$out/nix-support/cc-cflags
-        echo ${
-          lib.concatMapStringsSep " " (p: "-L${lib.getLib p}/lib -rpath ${lib.getLib p}/lib") hostLibs
-        } >>$out/nix-support/cc-ldflags
-      '';
-    });
+  # nixpkgs' QEMU's, and json-c and cmocka, which the libvfio-user
+  # subproject of --enable-vfio-user-server needs and nixpkgs, which
+  # leaves the server off, does not list.
+  qemuLibs =
+    hostLibs
+    ++ pkgs.qemu.buildInputs
+    ++ [
+      pkgs.json_c
+      pkgs.cmocka
+    ];
   # Under LLVM=1 kbuild compiles the kernel with -nostdinc, which leaves
   # the wrapper's -nostdlibinc unused, an error with kbuild's -Werror.
   # Clang reports no flag between the two markers as unused.
-  clang = withHostLibs (
+  clang = withLibs hostLibs (
     pkgs.clang.overrideAttrs (old: {
       postFixup = old.postFixup + ''
         substituteInPlace $out/nix-support/cc-cflags --replace-fail \
@@ -50,12 +83,40 @@ let
   };
 in
 {
+  # What QEMU's configure and make run, with a gcc and a pkg-config that
+  # find its libraries and kbuild's: a shell that puts these ahead of the
+  # kernel set builds both trees.
+  qemu = [
+    (pkgConfigWith qemuLibs)
+    (withLibs qemuLibs pkgs.gcc)
+    # configure's mkvenv installs the tree's Meson wheel with the first
+    # four, and the docs take sphinx and its theme.
+    (pkgs.python3.withPackages (
+      ps: with ps; [
+        setuptools
+        wheel
+        pip
+        distlib
+        sphinx
+        sphinx-rtd-theme
+      ]
+    ))
+  ]
+  ++ (with pkgs; [
+    meson
+    ninja
+    flex
+    bison
+    perl
+    dtc
+    glib
+  ]);
   # Kernel + Kconfig toolchain a kernel tree's make / `make *config` needs
   # beyond stdenv.
   kernel = with pkgs; [
     ncurses
-    pkg-config
-    (withHostLibs gcc)
+    (pkgConfigWith hostLibs)
+    (withLibs hostLibs gcc)
     gnumake
     bison
     flex

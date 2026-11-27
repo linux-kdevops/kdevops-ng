@@ -195,8 +195,6 @@
           '';
         in
         {
-          # No qemu inputsFrom: its NIX_CFLAGS_COMPILE overflows the kernel
-          # host-tool argv (E2BIG on fixdep).
           build-kernel = pkgs.mkShell {
             packages = kernelPackages;
             env.RUST_LIB_SRC = rustLibSrc;
@@ -281,24 +279,8 @@
             hardeningDisable = [ "all" ];
           };
 
-          # Adds qemu's build inputs via inputsFrom + the python deps qemu's
-          # offline configure venv (mkvenv) needs.
           build-qemu = pkgs.mkShell {
-            inputsFrom = [ pkgs.qemu ];
-            packages = kernelPackages ++ [
-              (pkgs.python3.withPackages (
-                ps: with ps; [
-                  setuptools
-                  wheel
-                  pip
-                ]
-              ))
-              # --enable-vfio-user-server builds the libvfio-user subproject
-              # qemu vendors, which needs json-c and cmocka that qemu does not.
-              # Nixpkgs qemu leaves the server off, so neither is in inputsFrom.
-              pkgs.json_c
-              pkgs.cmocka
-            ];
+            packages = tc.qemu ++ kernelPackages;
             env.RUST_LIB_SRC = rustLibSrc;
             shellHook = reproducibleShellHook;
           };
