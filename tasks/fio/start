@@ -16,8 +16,8 @@
 object=$job
 [ "$machine" = .host ] || host=$machine
 # What the kernel counts of the unit, which after keeps for the record.
-settings+=(--property=CPUAccounting=yes --property=IOAccounting=yes
-	--property=MemoryAccounting=yes)
+# cgroup v2 always counts CPU time, so systemd 258 ignores CPUAccounting.
+settings+=(--property=IOAccounting=yes --property=MemoryAccounting=yes)
 . "$(dirname "$0")/../common/unit"
 files=$(realpath "$(dirname "$0")")/files
 release=$(<"$build/include/config/kernel.release")
