@@ -1,0 +1,29 @@
+; SPDX-License-Identifier: copyleft-next-0.3.1
+;
+; atomic-verify with sequential writes of 16k submitted 16 at a time,
+; which the block layer merges into commands of several atomic units:
+; a unit torn inside a merged command fails the crc64 check of the
+; block, where atomic-verify's random writes seldom merge. The jobs
+; share atomic-verify's range, so the checks of verify_write_sequence
+; and verify_header_seed are off for the same reasons. metrics.jq needs group_reporting.
+
+[atomic-verify-merge]
+filename=${DEVICE}
+rw=write
+bs=16k
+size=256m
+direct=1
+; Direct I/O passes the page cache, whose flush needs CAP_SYS_ADMIN.
+invalidate=0
+ioengine=io_uring
+iodepth=16
+iodepth_batch_submit=16
+iodepth_batch_complete_min=16
+verify=crc64
+atomic=1
+verify_write_sequence=0
+verify_header_seed=0
+; A run is one sample, and resumes no verify from a state file.
+verify_state_save=0
+numjobs=10
+group_reporting

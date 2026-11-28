@@ -77,6 +77,11 @@ what the job shows.
    256 MiB. fio's check of the seed of each block is off, since the jobs
    overwrite each other's blocks.
 
+``atomic-verify-merge``
+   ``atomic-verify`` with sequential writes of 16k, 16 to a batch, which
+   the block layer merges into commands of several atomic units. A unit
+   torn inside a merged command fails the check.
+
 ``precondition``
    One pass of random writes over the whole device with fio's SPRandom.
    The pass leaves the device as hours of random writes would. A drive's
