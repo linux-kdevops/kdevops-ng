@@ -1,0 +1,82 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+description: >-
+  Add a worktree of a Linux tree at a commit, build its kernel, and make
+  the fio machine that boots it: one side of prep-fio
+  (docs/engines/dagu.rst).
+working_dir: ../../..
+type: chain
+params:
+  schema:
+    type: object
+    required: [directory, path, commit, machine]
+    additionalProperties: false
+    properties:
+      directory:
+        type: string
+        description: The Linux tree the worktree is of.
+      path:
+        type: string
+        description: The worktree's directory.
+      commit:
+        type: string
+        description: The commit the worktree builds.
+      range:
+        type: string
+        default: ""
+        description: >-
+          The series' commits, base..branch, for the worktree of a
+          series, or none for its base.
+      machine:
+        type: string
+        pattern: "^fio-[a-z0-9-]+$"
+        description: The machine's name.
+      passthrough:
+        type: string
+        default: ""
+        description: >-
+          The PCI address of a device of the host the machine takes
+          through VFIO, or none.
+      drop_in:
+        type: string
+        default: /dev/null
+        description: A file of settings of yours for the machine, /dev/null for none.
+      profile:
+        type: string
+        default: guest+block-layer+nvm-express-driver
+        description: The kernel profiles, joined by +.
+
+steps:
+  - id: git_worktree
+    run: >-
+      tasks/git/worktree --directory ${directory} --path ${path}
+      --commit-ish "${commit}"
+
+  - id: git_switch
+    run: tasks/git/switch --directory ${path} --commit-ish "${commit}"
+
+  # The build's records, and the samples after it, are of this series.
+  - id: kernel_series
+    run: tasks/kernel/series --directory ${path} --range "${range}"
+    preconditions:
+      - condition: "${range}"
+        expected: "re:."
+    continue_on:
+      skipped: true
+
+  - id: kernel
+    action: dag.run
+    with:
+      dag: kernel
+      params:
+        directory: ${path}
+        profile: ${profile}
+
+  - id: knix_machine
+    action: dag.run
+    with:
+      dag: knix-machine
+      params:
+        machine: ${machine}
+        directory: ${path}
+        passthrough: ${passthrough}
+        drop_in: ${drop_in}

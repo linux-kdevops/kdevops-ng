@@ -10,8 +10,10 @@ guests are NixOS systems from the Nix store (:doc:`/tasks/knix`), one
 booting the series' kernel and one the base's. Each step is a workflow
 of :doc:`/engines/dagu`, whose page names the tasks it runs.
 
-Three workflows each leave the drive in a state, and the samples take
-the drive in the state they find it:
+``prep-fio`` runs the whole of it: it builds the series of a b4 prep
+branch and its base, makes the two machines, and runs ``fio-jobs`` on
+them. Three workflows of their own each leave the drive in a state, and
+the samples take the drive in the state they find it:
 
 - ``nvme-format`` formats the namespace with one of its LBA formats.
 - ``fio-precondition`` brings the drive to its random write steady
@@ -28,45 +30,44 @@ Requirements
 
 - Root's setup of the host, once: the controller bound to ``vfio-pci``
   and the rest of :ref:`requirements-passthrough`.
+- The namespace's ``wwid``, read before the binding
+  (:ref:`requirements-fio-device`). The guests name the namespace
+  ``/dev/disk/by-id/nvme-`` and the ``wwid``.
 - The flake's shell, opened with :src:`tasks/nix/develop`.
 - The guests' ssh key and file (:ref:`guest-ssh`). The shell's
   :cmd:`ssh` refuses a file that the group can write, which the
   distribution's :cmd:`ssh` may accept.
-- The series' tree, built for a guest with the ``kernel`` workflow.
+- A Linux tree with the series on a b4 prep branch, checked out and
+  committed (:doc:`/tasks/b4`).
 
-Machines
-========
+Run
+===
 
-The base's tree is a worktree of the series' tree at the base's commit,
-built with the same profiles, which ``build/.config.name`` of the
-series' tree names:
-
-.. code-block:: console
-   :caption: host
-   :class: cmd-host
-
-   $ git -C ~/linux worktree add ~/linux-base v7.4-rc4
-   $ dagu --config engines/dagu/config.yaml start kernel -- \
-       directory=~/linux-base profile=guest+block-layer+nvm-express-driver
-
-The two trees' ``build/include/config/kernel.release`` must differ: a
-record names a kernel by its release.
-
-``knix-machine`` makes each machine, on the system of the ``guest``
-closure, and gives it the controller at its PCI address:
+``prep-fio`` takes the tree, a name for the machines, the controller's
+PCI address and the namespace. It builds the series and its base in
+worktrees under ``~/.local/state/b4``, in a directory named for the
+branch's change-id, ``ID`` in the commands below. It makes the machines
+``fio-knix-mam-series`` and ``fio-knix-mam-base``, which boot the two
+kernels and take the controller, and runs ``fio-jobs`` on them with the
+drive as it finds it. ``records_commit=true`` commits the records:
 
 .. code-block:: console
    :caption: host
    :class: cmd-host
 
-   $ dagu --config engines/dagu/config.yaml start knix-machine -- \
-       machine=fio-knix-mam-series directory=~/linux \
-       passthrough=0000:41:00.0
-   $ dagu --config engines/dagu/config.yaml start knix-machine -- \
-       machine=fio-knix-mam-base directory=~/linux-base \
-       passthrough=0000:41:00.0
+   $ dagu --config engines/dagu/config.yaml start prep-fio -- \
+       directory=~/linux machine=fio-knix-mam passthrough=0000:41:00.0 \
+       device=/dev/disk/by-id/nvme-eui.0123456789abcdef \
+       records_commit=true
 
-The two machines have one shape, which ``fio-jobs`` takes:
+For each sample, ``fio-jobs`` starts the base's machine, runs the job,
+files the run and stops the machine, then does the same on the series'
+machine. The two kernels take turns at every sample, so that what drifts
+on the drive over the hours of a run lands on both kernels alike.
+
+The runs after the first need no build. They run ``fio-jobs`` on the two
+trees ``prep-fio`` built, and give it the machines' shape, which
+:src:`tasks/qemu-system/shape` prints:
 
 .. code-block:: console
    :caption: host
@@ -80,8 +81,8 @@ Device format
 =============
 
 Read the format in use and the limits the kernel takes from it, in
-either machine. The atomic write limits count logical blocks, so they
-change with the format:
+either machine, once ``prep-fio`` has made them. The atomic write
+limits count logical blocks, so they change with the format:
 
 .. code-block:: console
    :caption: host
@@ -107,7 +108,7 @@ stops the machine:
    :class: cmd-host
 
    $ dagu --config engines/dagu/config.yaml start nvme-format -- \
-       machine=fio-knix-mam-series directory=~/linux \
+       machine=fio-knix-mam-series directory=~/.local/state/b4/ID/series \
        device=/dev/disk/by-id/nvme-eui.0123456789abcdef lbaf=2
 
 Read the format and the limits again after it.
@@ -124,24 +125,22 @@ since both take the drive as the run leaves it:
    :class: cmd-host
 
    $ dagu --config engines/dagu/config.yaml start fio-precondition -- \
-       machine=fio-knix-mam-base directory=~/linux-base \
+       machine=fio-knix-mam-base directory=~/.local/state/b4/ID/base \
        device=/dev/disk/by-id/nvme-eui.0123456789abcdef
 
 Samples
 =======
 
-``fio-jobs`` runs ``fio-series`` for each job, one after the other. For
-each sample it starts the base's machine, runs the job, files the run
-and stops the machine, then does the same on the series' machine, so the
-two kernels take turns at the controller. ``records_commit=true``
-commits each job's samples once the job ends:
+``fio-jobs`` runs the jobs again on the drive as the workflows before it
+left it:
 
 .. code-block:: console
    :caption: host
    :class: cmd-host
 
    $ dagu --config engines/dagu/config.yaml start fio-jobs -- \
-       machine=fio-knix-mam series=~/linux base=~/linux-base shape=HEX \
+       machine=fio-knix-mam series=~/.local/state/b4/ID/series \
+       base=~/.local/state/b4/ID/base shape=HEX \
        device=/dev/disk/by-id/nvme-eui.0123456789abcdef \
        records_commit=true
 
@@ -150,7 +149,7 @@ commits each job's samples once the job ends:
 ``atomic-write-256k``, ``atomic-write-2m``, ``atomic-verify`` and
 ``atomic-verify-merge``, and ``samples`` to ten a kernel.
 ``'jobs=["atomic-write"]'`` runs one job, and ``'samples=[1]'`` one
-sample of each, as a look at the drive before it is preconditioned.
+sample of each.
 
 A format changes what the drive reports of itself, so the records keep
 the samples of each format apart. For a second format, run

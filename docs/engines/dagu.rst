@@ -213,6 +213,14 @@ input that the file does not declare:
    * - :src:`prep-kernel <engines/dagu/dags/prep-kernel.yaml>`
      - Builds only the kernel of the b4 prep branch, and has machines
        boot that kernel.
+   * - :src:`prep-fio <engines/dagu/dags/prep-fio.yaml>`
+     - Builds the b4 prep branch's series and its base, makes the two fio
+       machines that take an NVMe controller through VFIO in turn, and
+       runs ``fio-jobs`` on them (:doc:`/getting-started/nvme-passthrough`).
+   * - :src:`fio-tree-machine <engines/dagu/dags/fio-tree-machine.yaml>`
+     - Adds a worktree at a commit, builds its kernel and makes the fio
+       machine that boots it. ``prep-fio`` runs it for the series and
+       for the base.
    * - :src:`lore <engines/dagu/dags/lore.yaml>`
      - Fetches from lore the series that change the files of a kernel
        profile's ``MAINTAINERS`` entry, and writes each series as a
