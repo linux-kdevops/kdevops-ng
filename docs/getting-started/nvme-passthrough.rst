@@ -146,10 +146,11 @@ commits each job's samples once the job ends:
        records_commit=true
 
 ``jobs`` defaults to ``atomic-merge``, ``atomic-write``,
-``atomic-write-256k``, ``atomic-write-2m`` and ``atomic-verify``, and
-``samples`` to ten a kernel. ``'jobs=["atomic-write"]'`` runs one job,
-and ``'samples=[1]'`` one sample of each, as a look at the drive before
-it is preconditioned.
+``atomic-write-libaio``, ``atomic-write-pvsync2``,
+``atomic-write-256k``, ``atomic-write-2m``, ``atomic-verify`` and
+``atomic-verify-merge``, and ``samples`` to ten a kernel.
+``'jobs=["atomic-write"]'`` runs one job, and ``'samples=[1]'`` one
+sample of each, as a look at the drive before it is preconditioned.
 
 A format changes what the drive reports of itself, so the records keep
 the samples of each format apart. For a second format, run
@@ -165,10 +166,11 @@ Run times
 A sample of a two-minute job takes about 2.5 minutes: the machine's
 boot, about 9 s, fio's 10 s of ramp and 120 s of run, the record, and
 the machine's stop. Ten samples a kernel make 20 samples, about 50
-minutes a job. ``atomic-merge`` and ``atomic-verify`` run for seconds,
-so the 20 samples of each take about 10 minutes, mostly boots. The five
-jobs take about 3 hours. These times are worked out from the parts
-named here, and none is measured on a drive.
+minutes a job. ``atomic-merge``, ``atomic-verify`` and
+``atomic-verify-merge`` run for seconds, so the 20 samples of each take
+about 10 minutes, mostly boots. The eight jobs take about 5 hours.
+These times are worked out from the parts named here, and none is
+measured on a drive.
 
 ``fio-precondition`` writes the drive's capacity once. The pass takes
 at least the capacity divided by the drive's rate of sequential writes,
