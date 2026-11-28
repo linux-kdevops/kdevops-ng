@@ -1,0 +1,21 @@
+; SPDX-License-Identifier: copyleft-next-0.3.1
+;
+; atomic-write through libaio, the path of a program that submits with
+; io_submit: the kernel plugs a call of more than two iocbs, so its
+; batches merge as io_uring's do.
+
+[atomic-write-libaio]
+filename=${DEVICE}
+rw=write
+bs=16k
+ioengine=libaio
+iodepth=32
+iodepth_batch_submit=32
+iodepth_batch_complete_min=32
+atomic=1
+direct=1
+; Direct I/O passes the page cache, whose flush needs CAP_SYS_ADMIN.
+invalidate=0
+time_based
+ramp_time=10
+runtime=120

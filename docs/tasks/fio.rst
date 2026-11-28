@@ -70,6 +70,10 @@ what the job shows.
    device that takes a command of that size. On a device whose largest
    command is smaller, the batch splits into several commands.
 
+``atomic-write-libaio``
+   ``atomic-write`` through ``libaio``, whose ``io_submit`` of a batch
+   the block layer merges as it does ``io_uring``'s.
+
 ``atomic-verify``
    Ten jobs write random 4k blocks of one range with atomic writes, and
    check the crc64 of each block as they read it back. A torn write fails
