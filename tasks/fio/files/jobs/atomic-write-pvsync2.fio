@@ -1,0 +1,24 @@
+; SPDX-License-Identifier: copyleft-next-0.3.1
+;
+; Atomic writes of 16k through pwritev2 with RWF_ATOMIC, one a call,
+; from four jobs that each write a quarter of the device in order. A
+; write alone in its call merges with none, so both kernels should count
+; no merge, and a difference between them is what the series costs a
+; write it cannot merge. metrics.jq needs group_reporting.
+
+[atomic-write-pvsync2]
+filename=${DEVICE}
+rw=write
+bs=16k
+ioengine=pvsync2
+atomic=1
+direct=1
+; Direct I/O passes the page cache, whose flush needs CAP_SYS_ADMIN.
+invalidate=0
+numjobs=4
+size=25%
+offset_increment=25%
+group_reporting
+time_based
+ramp_time=10
+runtime=120

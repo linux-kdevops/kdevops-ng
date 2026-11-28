@@ -74,6 +74,12 @@ what the job shows.
    ``atomic-write`` through ``libaio``, whose ``io_submit`` of a batch
    the block layer merges as it does ``io_uring``'s.
 
+``atomic-write-pvsync2``
+   Two minutes of atomic writes of 16k through ``pwritev2``, one a call,
+   from four jobs that each write a quarter of the device. No write
+   merges on either kernel, so the job shows what the series costs the
+   writes it cannot merge.
+
 ``atomic-verify``
    Ten jobs write random 4k blocks of one range with atomic writes, and
    check the crc64 of each block as they read it back. A torn write fails
