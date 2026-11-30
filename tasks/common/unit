@@ -3,6 +3,8 @@
 # "${unit[@]}" goes before a tool's command (designs/tasks.md, 6, and
 # designs/output.md). $settings is what of $directory the tool may write.
 # A guest that a task names in $host runs the unit at the same paths.
+# A task whose runs share one log directory names the two files of each
+# in $stem, as GROUP for GROUP.stdout.
 # $privileged keeps root's capabilities, which a tool that loads modules,
 # makes devices or formats one needs, for a unit of a guest's manager
 # alone. A task whose unit another run joins names it in $unit_name, and
@@ -25,8 +27,8 @@ unit=(systemd-run "${manager[@]}" --unit="$name" --wait --collect
 	--working-directory="${working_directory:-$directory}"
 	--property=PrivateUsers="$users" --property=ProtectHome=read-only
 	"${settings[@]}" --property=ReadWritePaths="$directory/$log"
-	--property=StandardOutput="append:$directory/$log/stdout"
-	--property=StandardError="append:$directory/$log/stderr")
+	--property=StandardOutput="append:$directory/$log/${stem:+$stem.}stdout"
+	--property=StandardError="append:$directory/$log/${stem:+$stem.}stderr")
 # $producer is for a task that hands krecord its options itself.
 producer=(--producer kdevops-ng --producer-tree "$(realpath "$(dirname "$0")")")
 if [ -n "${record[*]-}" ]; then
@@ -57,14 +59,19 @@ for variable in "${variables[@]}" XDG_STATE_HOME; do
 		unit+=(--setenv="$variable=${!variable}")
 	fi
 done
+streams=("$log/${stem:+$stem.}stdout" "$log/${stem:+$stem.}stderr")
+# A start that joins a run keeps what the run printed: the task empties
+# the files of a run that another may join, once it knows of none.
+empty=(truncate --size=0)
+[ -z "${stem-}" ] || empty=(touch)
 prepare() {
 	set -o xtrace
 	# shellcheck disable=SC2164 # errexit ends the task where cd fails
 	cd "$directory"
 	mkdir --parents "$log"
-	truncate --size=0 "$log/stdout" "$log/stderr"
+	"${empty[@]}" "${streams[@]}"
 	sleep infinity &
-	tail --quiet --follow --sleep-interval=0.1 --pid=$! "$log/stdout" "$log/stderr" &
+	tail --quiet --follow --lines=0 --sleep-interval=0.1 --pid=$! "${streams[@]}" &
 }
 settle() {
 	kill %sleep && wait

@@ -70,7 +70,9 @@ once on the kernel the Linux tree in DIR built, as one transient unit of
 - A suite that needs root's capabilities sets `privileged`, which a
   guest's manager alone accepts. One that runs for hours sets
   `unit_name`, so a later start joins a run still going. One that runs
-  from its own directory sets `working_directory`.
+  from its own directory sets `working_directory`. One whose runs share
+  a machine's directory sets `stem`, which names the two files of each
+  run, as `GROUP.stdout`.
 - `tasks/common/facts`, or a script of the suite's own as fio's
   `before`, is an `ExecStartPre=` that keeps the machine's facts, the
   install's commit and the kernel's build.

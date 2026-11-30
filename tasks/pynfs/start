@@ -22,6 +22,7 @@ host=$machine
 privileged=yes
 # A later run joins this one by its name.
 unit_name=pynfs-start-$instance.service
+stem=$instance
 # testserver.py runs from its version's directory.
 working_directory=$HOME/.local/lib/pynfs/nfs$version
 . "$(dirname "$0")/../common/unit"
@@ -40,15 +41,14 @@ if state=$(systemctl "${manager[@]}" show --property=ActiveState --value "$name"
 	exit
 fi
 # The host filed what the run before left.
-rm --force --verbose "${results:?}/$instance".{stdout,stderr,json,done}
+rm --force --verbose "${results:?}/$instance".{json,done}
+truncate --size=0 "${streams[@]}"
 # The server started before the file system was mounted, and in its
 # grace period it refuses what the tests open. --showomit prints each
 # test left out for one it depends on, with why.
 "${unit[@]}" --property=Type=oneshot \
 	--property=Requires="export-pynfs.mount nfs-server.service" \
 	--property=After="export-pynfs.mount nfs-server.service" \
-	--property=StandardOutput="append:$results/$instance.stdout" \
-	--property=StandardError="append:$results/$instance.stderr" \
 	--property=ExecStartPre="$common/facts $results $HOME/.local/lib/pynfs $files/tools" \
 	--property=ExecStartPre="exportfs -ra" \
 	--property=ExecStartPre="sh -c 'until grep --quiet Y /proc/fs/nfsd/v4_end_grace; do sleep 1; done'" \

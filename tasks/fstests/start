@@ -22,6 +22,7 @@ host=$machine
 privileged=yes
 # A later run joins this one by its name.
 unit_name=fstests-start-$instance.service
+stem=$instance
 # check runs from its own directory.
 working_directory=$HOME/.local/lib/xfstests
 . "$(dirname "$0")/../common/unit"
@@ -42,8 +43,8 @@ if state=$(systemctl "${manager[@]}" show --property=ActiveState --value "$name"
 	exit
 fi
 # The host filed what the run before left.
-rm --recursive --force --verbose "${results:?}/$instance" "$results/$instance.stdout" \
-	"$results/$instance.stderr" "$results/$instance.done"
+rm --recursive --force --verbose "${results:?}/$instance" "$results/$instance.done"
+truncate --size=0 "${streams[@]}"
 # One section, named: check then puts its results under the name, and
 # its report says which section a test ran in. check takes no -s, so
 # its line is the whole of what ran.
@@ -58,8 +59,6 @@ rm --recursive --force --verbose "${results:?}/$instance" "$results/$instance.st
 	--property=IgnoreSIGPIPE=no \
 	--property=Wants="export-test.mount export-scratch.mount nfs-server.service" \
 	--property=After="export-test.mount export-scratch.mount nfs-server.service" \
-	--property=StandardOutput="append:$results/$instance.stdout" \
-	--property=StandardError="append:$results/$instance.stderr" \
 	--setenv=HOST_OPTIONS="$results/local.config" \
 	--setenv=RESULT_BASE="$results/$instance" \
 	--property=ExecStartPre="$common/facts $results $prefix $files/tools" \

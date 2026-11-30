@@ -24,6 +24,7 @@ host=$machine
 privileged=yes
 # A later run joins this one by its name.
 unit_name=blktests-start-$instance.service
+stem=$instance
 # check runs from its own directory.
 working_directory=$HOME/.local/lib/blktests
 . "$(dirname "$0")/../common/unit"
@@ -41,8 +42,8 @@ fi
 # The host filed what the run before left. GROUP.exclude and
 # GROUP.crashed stay: tasks/blktests/resume wrote them for this run
 # (designs/guests.md, 9d).
-rm --recursive --force --verbose "${results:?}/$group" "$results/$instance.stdout" \
-	"$results/$instance.stderr" "$results/$instance.done"
+rm --recursive --force --verbose "${results:?}/$group" "$results/$instance.done"
+truncate --size=0 "${streams[@]}"
 # check exits 1 for a failed test, a group that ran, and 2 or 3 for its
 # own error or a wedged device. The fallback devices' run ends nothing.
 # config reads the group, the results and the transports from these.
@@ -50,8 +51,6 @@ rm --recursive --force --verbose "${results:?}/$group" "$results/$instance.stdou
 	--property=SuccessExitStatus=1 \
 	--property=Wants="blktests-zoned.service blktests-fscrypt.service" \
 	--property=After="blktests-zoned.service blktests-fscrypt.service" \
-	--property=StandardOutput="append:$results/$instance.stdout" \
-	--property=StandardError="append:$results/$instance.stderr" \
 	--setenv=BLKTESTS_TESTS="$group" --setenv=BLKTESTS_RESULTS="$results" \
 	--setenv=BLKTESTS_TRANSPORTS="$transports" \
 	--property=ExecStartPre="$common/facts $results $prefix $files/tools" \
