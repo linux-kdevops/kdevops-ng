@@ -4,8 +4,9 @@
 ##
 ## Run fstests in the guest of the machine NAME, which boots the kernel
 ## the Linux tree in DIR built, in the section its name says, and return
-## when it is done. WORD is a group, as auto, or a test, as generic/001.
-## Its results go to build/logs/fstests-start/NAME/ of DIR:
+## when it is done. NAME is .host in the guest itself, as root. WORD is
+## a group, as auto, or a test, as generic/001. Its results go to
+## build/logs/fstests-start/NAME/ of DIR:
 ##
 ##   tasks/fstests/start --directory ~/linux --machine fstests-nfs-v42 \
 ##       --group auto
@@ -14,10 +15,10 @@
 . "$(dirname "$0")/../common/task"
 : "${machine:?} ${group:?}"
 . "$(dirname "$0")/../common/kbuild"
+. "$(dirname "$0")/../common/host"
 . "$(dirname "$0")/../common/fstests"
 instance=${group//\//-}
 object=$machine
-host=$machine
 # fstests makes file systems and mounts them.
 privileged=yes
 # A later run joins this one by its name.

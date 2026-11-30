@@ -332,9 +332,9 @@ exports.
 run the suite as a transient unit of the guest's system manager, reached with
 `systemd-run --host`, as `tasks/fio/start` runs fio (9b). Nothing is
 installed in the guest to run it, and the line the task logs is the
-whole of what ran (U4). In the guest, `tasks/blktests/start` runs as
-root with `--machine .host`, on root's own manager, so no second task
-runs the suite inside the guest (8a).
+whole of what ran (U4). In the guest, the same task runs as root with
+`--machine .host`, on root's own manager, so no second task runs the
+suite inside the guest (8a).
 
 - blktests and fstests run as root with root's capabilities: they load
   modules, make devices and file systems, and mount them. A unit of a
@@ -389,8 +389,16 @@ Two things say where work happens, and each has one owner.
 names. A task whose unit runs in its machine hands that file the name
 as `$host`. A guest's system manager is reached with `--host`. The
 machine `.host` is the developer's own manager, and root's own where
-root runs the task in a guest. `tasks/common/unit` and
-`tasks/blktests/is-active` take the manager from that file.
+root runs the task in a guest. `tasks/common/unit` and the `is-active`
+tasks take the manager from that file.
+
+`.host` is the machine a task runs on, and that machine's hostname is
+its name: a family's template boots each guest with
+`systemd.hostname=` set to the machine's name. `tasks/common/host`
+reads it for the tasks of blktests, fstests and pynfs. A task in the
+guest thus takes the transport, the section or the version from the
+same name as on the host, and writes its results to the same
+directory, where `record` on the host finds them.
 
 An engine does not reach the machine under test for a task:
 
@@ -430,9 +438,6 @@ only a guest that shares the developer's home has (5).
 
 Open:
 
-- `tasks/fstests/start` and `tasks/pynfs/start` take no `.host`. The
-  section of fstests and the version of pynfs come from the machine's
-  name, and `.host` names neither.
 - `tasks/qemu-system/kernel-install` asks with `--host` alone.
 - No workflow is sent to a second host, and Dagu's configuration names
   no worker. Nothing carries a tree, a build or the records from the

@@ -127,7 +127,9 @@ out.
 ``testserver.py`` exits 0 when it ran, whatever its tests found.
 ``start`` therefore fails only when the run did not happen.
 :src:`is-active <tasks/pynfs/is-active>` says whether the unit is
-running.
+running. In the guest, as root, you run either task with ``--machine
+.host``, and the task reads the version from the guest's hostname
+(:doc:`blktests`).
 
 ``--group`` also takes the code of one test, such as ``EID4``. That test
 then runs alone, and its files are named ``4.1-EID4.json`` and so on. A

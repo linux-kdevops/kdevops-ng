@@ -10,8 +10,7 @@
 ##
 ##   tasks/blktests/is-active --machine blktests-nvme-tcp-series
 . "$(dirname "$0")/../common/task"
-: "${machine:?}"
-host=$machine
+. "$(dirname "$0")/../common/host"
 . "$(dirname "$0")/../common/manager"
 
 transcript

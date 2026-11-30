@@ -162,7 +162,9 @@ Run and records
 xunit -g auto``, or a single test, as ``check -R xunit generic/001``. It
 runs ``check`` in one unit of the guest's service manager, as root with
 root's capabilities. When a run of the same group or test is still going
-in the guest, ``start`` joins it.
+in the guest, ``start`` joins it. In the guest, as root, you run the same
+command line with ``--machine .host``, and the task reads the section
+from the guest's hostname (:doc:`blktests`).
 
 ``check`` exits 1 when a test failed. The unit counts that exit status
 as a run that happened. The results go to

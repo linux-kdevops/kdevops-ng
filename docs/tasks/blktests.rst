@@ -72,7 +72,9 @@ ended.
 In the guest, as root, you run the same command line with ``--machine
 .host``. The group then runs on the guest's own service manager. The
 guest has your home at its host path, so the checkout and the tree are
-there under the same names as on the host.
+there under the same names as on the host. The guest's hostname is the
+name of its machine, so the task reads the transport from the hostname
+and writes the results to the machine's directory.
 
 Results
 =======

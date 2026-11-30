@@ -13,11 +13,11 @@
 . "$(dirname "$0")/../common/task"
 : "${machine:?} ${group:?}"
 . "$(dirname "$0")/../common/kbuild"
+. "$(dirname "$0")/../common/host"
 asked=$group
 . "$(dirname "$0")/../common/group"
 group=$asked
 object=$machine
-host=$machine
 privileged=yes
 # check runs from its own directory.
 working_directory=$HOME/.local/lib/blktests

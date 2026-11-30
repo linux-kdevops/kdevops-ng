@@ -1,0 +1,8 @@
+# shellcheck shell=bash disable=SC2034 # the task that sources this reads them
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# For a task whose unit runs in its machine: $host is the machine as
+# tasks/common/manager takes it, and $machine its name. .host is the
+# machine the task runs on, and a guest's hostname is its machine's name.
+: "${machine:?}"
+host=$machine
+[ "$machine" != .host ] || machine=$(</proc/sys/kernel/hostname)

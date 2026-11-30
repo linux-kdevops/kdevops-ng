@@ -4,19 +4,20 @@
 ##
 ## Run pynfs in the guest of the machine NAME, which boots the kernel the
 ## Linux tree in DIR built, against the guest's own NFS server, for the
-## version its name says, and return when it is done. WORD is all, every
-## test the version's flags ask for, or the code of one test
-## (docs/tasks/pynfs.rst). Its results go to build/logs/pynfs-start/NAME/:
+## version its name says, and return when it is done. NAME is .host in
+## the guest itself, as root. WORD is all, every test the version's
+## flags ask for, or the code of one test (docs/tasks/pynfs.rst). Its
+## results go to build/logs/pynfs-start/NAME/:
 ##
 ##   tasks/pynfs/start --directory ~/linux --machine pynfs-v41-series --group all
 . "$(dirname "$0")/../common/task"
 : "${machine:?} ${group:?}"
 . "$(dirname "$0")/../common/kbuild"
+. "$(dirname "$0")/../common/host"
 . "$(dirname "$0")/../common/pynfs"
 instance=$version
 [ "$group" = all ] || instance=$version-$group
 object=$machine
-host=$machine
 # pynfs runs as root against the server, and the server's grace period
 # is read from nfsd's own files.
 privileged=yes
