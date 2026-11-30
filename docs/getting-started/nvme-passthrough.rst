@@ -161,12 +161,14 @@ merges on both kernels:
    :caption: host
    :class: cmd-host
 
-   $ dagu --config engines/dagu/config.yaml start fio-jobs -- \
-       machine=fio-knix-mam series=~/.local/state/b4/ID/series \
-       base=~/.local/state/b4/ID/base shape=HEX \
+   $ dagu --config engines/dagu/config.yaml start prep-fio -- \
+       directory=~/linux machine=fio-knix-mam passthrough=0000:41:00.0 \
        device=/dev/disk/by-id/nvme-eui.0123456789abcdef \
        'jobs=["atomic-write-max-nomerge","atomic-write-max","write-max"]' \
        records_commit=true
+
+``prep-fio`` takes ``jobs`` and ``samples`` as ``fio-jobs`` does, and
+needs neither the two trees nor the shape.
 
 A format changes what the drive reports of itself, so the records keep
 the samples of each format apart. For a second format, run
@@ -195,15 +197,15 @@ It runs two sets of jobs on them, from one fio job to each queue:
   a depth of 1, 4, 16 and 64. The most the drive writes in a second is
   where their count stops rising.
 
-It takes the two trees ``prep-fio`` built:
+It takes the tree as ``prep-fio`` does, and builds nothing that
+``prep-fio`` built already:
 
 .. code-block:: console
    :caption: host
    :class: cmd-host
 
    $ dagu --config engines/dagu/config.yaml start fio-limits -- \
-       machine=fio-knix-limits series=~/.local/state/b4/ID/series \
-       base=~/.local/state/b4/ID/base passthrough=0000:41:00.0 \
+       directory=~/linux machine=fio-knix-limits passthrough=0000:41:00.0 \
        device=/dev/disk/by-id/nvme-eui.0123456789abcdef \
        records_commit=true
 

@@ -34,6 +34,23 @@ params:
         type: string
         default: guest+block-layer+nvm-express-driver
         description: The kernel profiles, joined by +.
+      jobs:
+        type: array
+        items: {type: string}
+        default:
+          - atomic-merge
+          - atomic-write
+          - atomic-write-libaio
+          - atomic-write-pvsync2
+          - atomic-write-max
+          - atomic-verify
+          - atomic-verify-merge
+        description: Jobs under tasks/fio/files/jobs, in the order they run.
+      samples:
+        type: array
+        items: {type: integer}
+        default: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        description: One number for each run of a job on each machine.
       records_commit:
         type: boolean
         default: false
@@ -108,5 +125,7 @@ steps:
         series: ~/.local/state/b4/${steps.b4_prep.outputs.change_id}/series
         base: ~/.local/state/b4/${steps.b4_prep.outputs.change_id}/base
         shape: ${steps.qemu_system_shape.outputs.shape}
+        jobs: ${jobs}
         device: ${device}
+        samples: ${samples}
         records_commit: ${records_commit}

@@ -1,27 +1,29 @@
 # SPDX-License-Identifier: copyleft-next-0.3.1
 description: >-
-  Make two fio machines with the processors of the host next to a device
-  of the host, one that boots a series' kernel and one its base's, which
-  take the device through VFIO in turn, and run on them the jobs that find what the
-  device writes at most: the depth jobs for its throughput and the
-  randwrite-depth jobs for its writes a second
+  Build the series of the b4 prep branch a Linux tree has checked out
+  and its base as prep-fio does, make two fio machines that boot them
+  with the processors of the host next to a device of the host, which
+  take the device through VFIO in turn, and run on them the jobs that
+  find what the device writes at most: the depth jobs for its
+  throughput and the randwrite-depth jobs for its writes a second
   (docs/getting-started/nvme-passthrough.rst).
 working_dir: ../../..
 type: chain
 params:
   schema:
     type: object
-    required: [machine, series, base, passthrough, device]
+    required: [directory, machine, passthrough, device]
     additionalProperties: false
     properties:
+      directory:
+        type: string
+        description: The Linux tree with the b4 prep branch checked out.
       machine:
         type: string
         pattern: "^fio-[a-z0-9-]+$"
         description: >-
           The machines' name without the kernel: fio-... makes
           fio-...-series and fio-...-base.
-      series: {type: string, description: "The Linux tree of the series, built."}
-      base: {type: string, description: "The Linux tree of the series' base, built."}
       passthrough:
         type: string
         pattern: "^[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\\.[0-7]$"
@@ -31,6 +33,10 @@ params:
         description: >-
           The namespace the jobs write to, and overwrite, as the guests
           name it in /dev/disk/by-id.
+      profile:
+        type: string
+        default: guest+block-layer+nvm-express-driver
+        description: The kernel profiles, joined by +.
       jobs:
         type: array
         items: {type: string}
@@ -68,14 +74,28 @@ params:
           records once the job ends.
 
 steps:
+  - id: b4_prep
+    run: >-
+      engines/dagu/facts branch base_commit end_commit change_id --
+      tasks/b4/prep --directory ${directory}
+    outputs:
+      - name: branch
+      - name: base_commit
+      - name: end_commit
+      - name: change_id
+
   - id: series
     action: dag.run
     with:
-      dag: knix-machine
+      dag: fio-tree-machine
       params:
+        directory: ${directory}
+        path: ~/.local/state/b4/${steps.b4_prep.outputs.change_id}/series
+        commit: ${steps.b4_prep.outputs.end_commit}
+        range: ${steps.b4_prep.outputs.base_commit}..${steps.b4_prep.outputs.branch}
         machine: ${machine}-series
-        directory: ${series}
         passthrough: ${passthrough}
+        profile: ${profile}
 
   - id: qemu_system_processors_series
     run: >-
@@ -85,11 +105,14 @@ steps:
   - id: base
     action: dag.run
     with:
-      dag: knix-machine
+      dag: fio-tree-machine
       params:
+        directory: ${directory}
+        path: ~/.local/state/b4/${steps.b4_prep.outputs.change_id}/base
+        commit: ${steps.b4_prep.outputs.base_commit}
         machine: ${machine}-base
-        directory: ${base}
         passthrough: ${passthrough}
+        profile: ${profile}
 
   - id: qemu_system_processors_base
     run: >-
@@ -110,8 +133,8 @@ steps:
       dag: fio-jobs
       params:
         machine: ${machine}
-        series: ${series}
-        base: ${base}
+        series: ~/.local/state/b4/${steps.b4_prep.outputs.change_id}/series
+        base: ~/.local/state/b4/${steps.b4_prep.outputs.change_id}/base
         jobs: ${jobs}
         shape: ${steps.qemu_system_shape.outputs.shape}
         device: ${device}
