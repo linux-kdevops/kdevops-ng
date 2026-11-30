@@ -75,6 +75,14 @@ what the job shows.
    the latency of a large command. It is not among the jobs ``fio-jobs``
    runs by default.
 
+``atomic-write-max-nomerge``
+   ``atomic-write-max`` with ``queue/nomerges`` at 2, so the block layer
+   merges nothing and each write is a command. This is what a device of
+   the single atomicity mode gets, where atomic writes never merge: the
+   baseline that ``atomic-write-max`` and ``write-max`` are read
+   against, on the same kernel. It is not among the jobs ``fio-jobs``
+   runs by default.
+
 ``atomic-write-libaio``
    ``atomic-write`` through ``libaio``, whose ``io_submit`` of a batch
    the block layer merges as it does ``io_uring``'s.
@@ -104,6 +112,10 @@ what the job shows.
    saturated at the depth where the throughput stops rising. They are
    not among the jobs ``fio-jobs`` runs by default.
 
+``atomic-write-nomerge-depth-1`` to ``atomic-write-nomerge-depth-16``
+   The depth jobs with ``queue/nomerges`` at 2: what a device of the
+   single atomicity mode writes at each depth, each write a command.
+
 ``write-depth-1`` to ``write-depth-16``
    The depth jobs without atomic writes, which both kernels merge. They
    give the throughput of the device at each depth, which the atomic
@@ -126,7 +138,9 @@ The device is not named in a job file. Each job file names
 expands ``${BATCH}`` of ``atomic-write-max`` and, in the depth jobs,
 ``${QUEUES}`` and ``${REGION}``, the device's hardware queues and the
 bytes of the device to each. The device is therefore chosen when the
-job runs. A job writes to the device and
+job runs. A job file that holds the comment ``; queue/nomerges=2`` runs
+with that value in the device's ``queue/nomerges``, and any other with
+0. A job writes to the device and
 overwrites what the device holds.
 
 Run a job

@@ -150,8 +150,12 @@ left it:
 ``samples`` to ten a kernel. ``'jobs=["atomic-write"]'`` runs one job,
 and ``'samples=[1]'`` one sample of each.
 
-Two runs answer what the default jobs leave open. Whether the latency of
-the series' merged commands comes from their size or from atomic writes:
+One run answers what the default jobs leave open: what merging is
+worth beside a drive of the single atomicity mode, and what merging
+atomic writes costs beside merging plain ones. Its three jobs submit the
+same batches. ``atomic-write-max-nomerge`` merges none, as on such a
+drive, ``atomic-write-max`` merges on the series, and ``write-max``
+merges on both kernels:
 
 .. code-block:: console
    :caption: host
@@ -161,7 +165,8 @@ the series' merged commands comes from their size or from atomic writes:
        machine=fio-knix-mam series=~/.local/state/b4/ID/series \
        base=~/.local/state/b4/ID/base shape=HEX \
        device=/dev/disk/by-id/nvme-eui.0123456789abcdef \
-       'jobs=["atomic-write-max","write-max"]' records_commit=true
+       'jobs=["atomic-write-max-nomerge","atomic-write-max","write-max"]' \
+       records_commit=true
 
 A format changes what the drive reports of itself, so the records keep
 the samples of each format apart. For a second format, run
@@ -184,6 +189,8 @@ It runs two sets of jobs on them, from one fio job to each queue:
 - ``write-depth`` and ``atomic-write-depth`` keep 1, 2, 4, 8 and 16
   commands of the drive's largest size in flight from each job. The most
   the drive writes in bytes is where their throughput stops rising.
+  ``atomic-write-nomerge-depth`` submits the same writes and merges
+  none: what a drive of the single atomicity mode reaches.
 - ``randwrite-depth`` writes the drive's indirection unit at random, at
   a depth of 1, 4, 16 and 64. The most the drive writes in a second is
   where their count stops rising.
@@ -200,7 +207,7 @@ It takes the two trees ``prep-fio`` built:
        device=/dev/disk/by-id/nvme-eui.0123456789abcdef \
        records_commit=true
 
-Three samples a kernel of the fourteen jobs take about 3.5 hours.
+Three samples a kernel of the nineteen jobs take about 5 hours.
 ``'jobs=["randwrite-depth-1","randwrite-depth-4"]'`` runs some of them.
 Where the series' ``atomic-write-depth`` jobs follow the ``write-depth``
 jobs, merged atomic writes reach what the drive writes. Run nothing else

@@ -1,0 +1,22 @@
+; SPDX-License-Identifier: copyleft-next-0.3.1
+;
+; atomic-write-max with the block layer told to merge nothing, which
+; before reads from the line below: each write is a command, as on a
+; device of the single atomicity mode, where atomic writes never merge.
+; queue/nomerges=2
+
+[atomic-write-max-nomerge]
+filename=${DEVICE}
+rw=write
+bs=16k
+ioengine=io_uring
+iodepth=${BATCH}
+iodepth_batch_submit=${BATCH}
+iodepth_batch_complete_min=${BATCH}
+atomic=1
+direct=1
+; Direct I/O passes the page cache, whose flush needs CAP_SYS_ADMIN.
+invalidate=0
+time_based
+ramp_time=10
+runtime=120

@@ -35,16 +35,21 @@ params:
         type: array
         items: {type: string}
         default:
-          - write-depth-1
+          - atomic-write-nomerge-depth-1
           - atomic-write-depth-1
-          - write-depth-2
+          - write-depth-1
+          - atomic-write-nomerge-depth-2
           - atomic-write-depth-2
-          - write-depth-4
+          - write-depth-2
+          - atomic-write-nomerge-depth-4
           - atomic-write-depth-4
-          - write-depth-8
+          - write-depth-4
+          - atomic-write-nomerge-depth-8
           - atomic-write-depth-8
-          - write-depth-16
+          - write-depth-8
+          - atomic-write-nomerge-depth-16
           - atomic-write-depth-16
+          - write-depth-16
           - randwrite-depth-1
           - randwrite-depth-4
           - randwrite-depth-16
