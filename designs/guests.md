@@ -347,7 +347,9 @@ so no second task runs the suite inside the guest.
   `blktests-start-GROUP.service`, where another task's unit is named
   for its process: a run the workflow left going when it stopped is
   joined by name, as `systemctl start` waits for a start already
-  queued, and `tasks/blktests/is-active` asks for it by name.
+  queued. `tasks/blktests/is-active` asks for every unit of the
+  suite's name, `blktests-start-*.service`, so it sees a test's run as
+  it sees a group's.
 - `check` runs from the suite's install, which its relative paths need,
   so `tasks/common/unit` takes the directory a unit runs in as
   `$working_directory`, where a tool asks for its own.
@@ -452,7 +454,7 @@ every test that ended, so the rerun starts where the run stopped.
   adds to it, so a run that stops again loses none of the earlier
   exclusions.
 - A run the guest still has is not a stopped one: `tasks/blktests/is-active`
-  prints whether `blktests-start-GROUP.service` is `activating` or `active`,
+  prints whether a `blktests-start-*.service` is `activating` or `active`,
   since `systemctl is-active` calls a running oneshot unit inactive.
   `tasks/blktests/record` prints `filed=no` and succeeds with nothing
   to file, so its failure is a real one and an engine need not ignore
