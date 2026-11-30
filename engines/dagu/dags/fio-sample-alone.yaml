@@ -16,6 +16,7 @@ params:
       job: {type: string, description: A job under tasks/fio/files/jobs.}
       shape:
         type: string
+        pattern: "^[0-9a-f]{64}$"
         description: The machine's shape, as tasks/qemu-system/shape prints it.
       device: {type: string, description: The device the job writes to, and overwrites.}
       sample:

@@ -18,6 +18,7 @@ params:
         description: The Linux tree whose kernel the machine boots.
       shape:
         type: string
+        pattern: "^[0-9a-f]{64}$"
         description: The machine's shape, as tasks/qemu-system/shape prints it.
       group:
         type: array

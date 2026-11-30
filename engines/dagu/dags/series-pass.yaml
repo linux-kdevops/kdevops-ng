@@ -27,6 +27,7 @@ params:
         description: The Linux tree of the series' base, built.
       shape:
         type: string
+        pattern: "^[0-9a-f]{64}$"
         description: The machines' shape, as tasks/qemu-system/shape prints it.
       retries:
         type: integer
