@@ -167,6 +167,9 @@
               pkgs.nix
               # git's pager, which the host's PATH gave the shell before.
               pkgs.less
+              # taskset, with which tasks/qemu-system/processors counts the
+              # processors of a list.
+              pkgs.util-linux
               # What runs the workflows (docs/engines/dagu.rst).
               self.packages.${pkgs.stdenv.hostPlatform.system}.dagu
               # What keeps vendor/ in step with upstream

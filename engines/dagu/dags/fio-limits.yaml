@@ -1,0 +1,114 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+description: >-
+  Make two fio machines with the processors of the host next to a device
+  of the host, one that boots a series' kernel and one its base's, which
+  take the device through VFIO in turn, and run on them the jobs that find what the
+  device writes at most: the depth jobs for its throughput and the
+  randwrite-depth jobs for its writes a second
+  (docs/getting-started/nvme-passthrough.rst).
+working_dir: ../../..
+type: chain
+params:
+  schema:
+    type: object
+    required: [machine, series, base, passthrough, device]
+    additionalProperties: false
+    properties:
+      machine:
+        type: string
+        pattern: "^fio-[a-z0-9-]+$"
+        description: >-
+          The machines' name without the kernel: fio-... makes
+          fio-...-series and fio-...-base.
+      series: {type: string, description: "The Linux tree of the series, built."}
+      base: {type: string, description: "The Linux tree of the series' base, built."}
+      passthrough:
+        type: string
+        pattern: "^[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\\.[0-7]$"
+        description: The PCI address of the NVMe controller, bound to vfio-pci.
+      device:
+        type: string
+        description: >-
+          The namespace the jobs write to, and overwrite, as the guests
+          name it in /dev/disk/by-id.
+      jobs:
+        type: array
+        items: {type: string}
+        default:
+          - write-depth-1
+          - atomic-write-depth-1
+          - write-depth-2
+          - atomic-write-depth-2
+          - write-depth-4
+          - atomic-write-depth-4
+          - write-depth-8
+          - atomic-write-depth-8
+          - write-depth-16
+          - atomic-write-depth-16
+          - randwrite-depth-1
+          - randwrite-depth-4
+          - randwrite-depth-16
+          - randwrite-depth-64
+        description: Jobs under tasks/fio/files/jobs, in the order they run.
+      samples:
+        type: array
+        items: {type: integer}
+        default: [1, 2, 3]
+        description: One number for each run of a job on each machine.
+      records_commit:
+        type: boolean
+        default: false
+        description: >-
+          Whether each job's samples are committed in the tree of
+          records once the job ends.
+
+steps:
+  - id: series
+    action: dag.run
+    with:
+      dag: knix-machine
+      params:
+        machine: ${machine}-series
+        directory: ${series}
+        passthrough: ${passthrough}
+
+  - id: qemu_system_processors_series
+    run: >-
+      tasks/qemu-system/processors --machine "${machine}-series"
+      --address "${passthrough}"
+
+  - id: base
+    action: dag.run
+    with:
+      dag: knix-machine
+      params:
+        machine: ${machine}-base
+        directory: ${base}
+        passthrough: ${passthrough}
+
+  - id: qemu_system_processors_base
+    run: >-
+      tasks/qemu-system/processors --machine "${machine}-base"
+      --address "${passthrough}"
+
+  - id: qemu_system_shape
+    run: >-
+      engines/dagu/facts shape --
+      tasks/qemu-system/shape --family fio --method knix
+      --drop-in tasks/qemu-system/files/passthrough.conf
+    outputs:
+      - name: shape
+
+  - id: fio_jobs
+    action: dag.run
+    with:
+      dag: fio-jobs
+      params:
+        machine: ${machine}
+        series: ${series}
+        base: ${base}
+        jobs: ${jobs}
+        shape: ${steps.qemu_system_shape.outputs.shape}
+        device: ${device}
+        samples: ${samples}
+        records_commit: ${records_commit}

@@ -217,6 +217,10 @@ input that the file does not declare:
      - Builds the b4 prep branch's series and its base, makes the two fio
        machines that take an NVMe controller through VFIO in turn, and
        runs ``fio-jobs`` on them (:doc:`/getting-started/nvme-passthrough`).
+   * - :src:`fio-limits <engines/dagu/dags/fio-limits.yaml>`
+     - Makes two fio machines with the processors next to a device, and runs
+       on them the jobs that find the most a device writes, in bytes and
+       in writes a second (:doc:`/getting-started/nvme-passthrough`).
    * - :src:`fio-tree-machine <engines/dagu/dags/fio-tree-machine.yaml>`
      - Adds a worktree at a commit, builds its kernel and makes the fio
        machine that boots it. ``prep-fio`` runs it for the series and

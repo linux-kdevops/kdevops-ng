@@ -1,0 +1,23 @@
+; SPDX-License-Identifier: copyleft-next-0.3.1
+;
+; Random writes of the device's indirection unit, IU, at a depth of
+; 4 from a job to each hardware queue of the device, over the whole of
+; it. The writes a second of the randwrite-depth jobs stop rising where
+; the device is saturated.
+
+[randwrite-depth-4]
+filename=${DEVICE}
+rw=randwrite
+bs=${IU}
+ioengine=io_uring
+iodepth=4
+direct=1
+; Direct I/O passes the page cache, whose flush needs CAP_SYS_ADMIN.
+invalidate=0
+; A map of the blocks written would end the job at one pass.
+norandommap
+numjobs=${QUEUES}
+group_reporting
+time_based
+ramp_time=10
+runtime=120

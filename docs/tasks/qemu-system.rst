@@ -152,6 +152,11 @@ device of the host through VFIO, by the device's address, once root has
 bound the device to ``vfio-pci``. The task first checks the binding and
 the device's IOMMU group. It then writes the drop-in from
 :src:`tasks/qemu-system/files/passthrough.conf` (:doc:`fio`).
+:src:`processors <tasks/qemu-system/processors>` gives a machine the
+processors of the host next to a PCI device, those of the device's NUMA
+node: as many virtual processors, with QEMU's threads on those of the
+host alone. It writes the drop-in from
+:src:`tasks/qemu-system/files/processors.conf`.
 
 :src:`remove <tasks/qemu-system/remove>` stops a machine and deletes its
 file and its state directory. The state directory holds the machine's

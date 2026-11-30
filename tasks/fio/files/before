@@ -89,6 +89,8 @@ if watched; then
 	! watched || fail "udev still watches $name"
 fi
 bs=$(sed --quiet 's/^bs=//p' "$job")
+# A job that writes the device's indirection unit names it, not a size.
+bs=${bs/'${IU}'/$iu}
 [ -z "$bs" ] || bs=$(numfmt --from=iec "${bs^^}")
 # max_sectors_kb, not max_hw_sectors_kb: the block layer merges up to it.
 batch=0

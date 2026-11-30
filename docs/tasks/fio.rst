@@ -109,6 +109,13 @@ what the job shows.
    give the throughput of the device at each depth, which the atomic
    writes of the series are read against.
 
+``randwrite-depth-1`` to ``randwrite-depth-64``
+   Random writes of the device's indirection unit over the whole device,
+   at a depth of 1, 4, 16 or 64, from one job to each hardware queue. A
+   smaller write has the device rewrite a whole unit. The device is
+   saturated at the depth where the writes a second stop rising. They
+   are not among the jobs ``fio-jobs`` runs by default.
+
 ``precondition``
    One pass of random writes over the whole device with fio's SPRandom.
    The pass leaves the device as hours of random writes would. A drive's

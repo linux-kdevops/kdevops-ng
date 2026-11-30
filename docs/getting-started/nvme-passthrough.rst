@@ -163,24 +163,6 @@ the series' merged commands comes from their size or from atomic writes:
        device=/dev/disk/by-id/nvme-eui.0123456789abcdef \
        'jobs=["atomic-write-max","write-max"]' records_commit=true
 
-And the depth at which the drive is saturated, with three samples a
-kernel of each depth, about 2.5 hours:
-
-.. code-block:: console
-   :caption: host
-   :class: cmd-host
-
-   $ dagu --config engines/dagu/config.yaml start fio-jobs -- \
-       machine=fio-knix-mam series=~/.local/state/b4/ID/series \
-       base=~/.local/state/b4/ID/base shape=HEX \
-       device=/dev/disk/by-id/nvme-eui.0123456789abcdef \
-       'jobs=["atomic-write-depth-1","write-depth-1","atomic-write-depth-2","write-depth-2","atomic-write-depth-4","write-depth-4","atomic-write-depth-8","write-depth-8","atomic-write-depth-16","write-depth-16"]' \
-       'samples=[1,2,3]' records_commit=true
-
-The throughput of the ``write-depth`` jobs rises with the depth until
-the drive is saturated. Where the series' ``atomic-write-depth`` jobs
-follow it, merged atomic writes reach what the drive writes.
-
 A format changes what the drive reports of itself, so the records keep
 the samples of each format apart. For a second format, run
 ``nvme-format``, ``fio-precondition`` and ``fio-jobs`` again in that
@@ -188,6 +170,41 @@ order.
 
 The site of kresults shows each job's samples of the base and of the
 series side by side, on the series' page (:doc:`/records`).
+
+Drive limits
+============
+
+The machines of ``prep-fio`` have two processors, so the guests open two
+of the drive's hardware queues, and no job of theirs loads the drive.
+``fio-limits`` makes two machines of another name with the processors
+of the drive's NUMA node, and so with a queue for each that crosses to
+no other node.
+It runs two sets of jobs on them, from one fio job to each queue:
+
+- ``write-depth`` and ``atomic-write-depth`` keep 1, 2, 4, 8 and 16
+  commands of the drive's largest size in flight from each job. The most
+  the drive writes in bytes is where their throughput stops rising.
+- ``randwrite-depth`` writes the drive's indirection unit at random, at
+  a depth of 1, 4, 16 and 64. The most the drive writes in a second is
+  where their count stops rising.
+
+It takes the two trees ``prep-fio`` built:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ dagu --config engines/dagu/config.yaml start fio-limits -- \
+       machine=fio-knix-limits series=~/.local/state/b4/ID/series \
+       base=~/.local/state/b4/ID/base passthrough=0000:41:00.0 \
+       device=/dev/disk/by-id/nvme-eui.0123456789abcdef \
+       records_commit=true
+
+Three samples a kernel of the fourteen jobs take about 3.5 hours.
+``'jobs=["randwrite-depth-1","randwrite-depth-4"]'`` runs some of them.
+Where the series' ``atomic-write-depth`` jobs follow the ``write-depth``
+jobs, merged atomic writes reach what the drive writes. Run nothing else
+on the host meanwhile: the guest's processors are all of that node's.
 
 Run times
 =========
