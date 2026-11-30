@@ -17,7 +17,7 @@ asked=$group
 . "$(dirname "$0")/../common/group"
 group=$asked
 object=$machine
-[ "$machine" = .host ] || host=$machine
+host=$machine
 privileged=yes
 # check runs from its own directory.
 working_directory=$HOME/.local/lib/blktests

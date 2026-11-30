@@ -2,9 +2,7 @@
 # SPDX-License-Identifier: copyleft-next-0.3.1
 # "${unit[@]}" goes before a tool's command (designs/tasks.md, 6, and
 # designs/output.md). $settings is what of $directory the tool may write.
-# $host, where a task sets it, names the guest whose system manager runs
-# the unit, as root, at the same paths: your user's manager does without,
-# and root's own in a guest, where a developer runs a task as root.
+# A guest that a task names in $host runs the unit at the same paths.
 # $privileged keeps root's capabilities, which a tool that loads modules,
 # makes devices or formats one needs, for a unit of a guest's manager
 # alone. A task whose unit another run joins names it in $unit_name, and
@@ -14,15 +12,10 @@
 task=$(basename "$(dirname "$0")")-$(basename "$0")
 name=${unit_name:-$task-$$.service}
 log=build/logs/$task${object:+/$object}${file:+/$file}
-manager=(--user)
-if [ -n "${host-}" ]; then
-	manager=(--host="$host")
-elif [ "$EUID" -eq 0 ]; then
-	manager=()
-fi
+. "$(dirname "$0")/../common/manager"
 users=yes
 if [ -n "${privileged-}" ]; then
-	if [ "${manager[0]-}" = --user ]; then
+	if [ -n "$scope" ]; then
 		echo "$0: your own service manager runs no unit as root" >&2
 		exit 2
 	fi
@@ -52,7 +45,7 @@ if [ -n "${record[*]-}" ]; then
 fi
 # A NixOS manager searches systemd's own directory alone, so a guest's
 # unit names the directories of a NixOS guest and of any other.
-if [ -n "${host-}" ]; then
+if [[ ${manager[0]-} == --host=* ]]; then
 	unit+=(--property=ExecSearchPath=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/run/current-system/sw/bin)
 else
 	unit+=(--setenv=PATH)

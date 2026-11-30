@@ -19,7 +19,7 @@ asked=$group
 group=$asked
 instance=${group//\//-}
 object=$machine
-[ "$machine" = .host ] || host=$machine
+host=$machine
 # blktests loads modules and makes devices.
 privileged=yes
 # A later run joins this one by its name.
@@ -31,8 +31,6 @@ files=$(realpath "$(dirname "$0")")/files
 common=$(realpath "$(dirname "$0")/../common")
 prefix=$working_directory
 results=$directory/$log
-user=${manager[0]-}
-[ "$user" = --user ] || user=
 
 transcript
 if state=$(systemctl "${manager[@]}" show --property=ActiveState --value "$name") &&
@@ -58,5 +56,5 @@ rm --recursive --force --verbose "${results:?}/$group" "$results/$instance.stdou
 	--setenv=BLKTESTS_TRANSPORTS="$transports" \
 	--property=ExecStartPre="$common/facts $results $prefix $files/tools" \
 	--property=ExecStartPre="-$prefix/check --config=$files/config --config=$files/fallback --output=$results/$group $group" \
-	--property=ExecStopPost="$common/done $results/$instance.done $name $user" \
+	--property=ExecStopPost="$common/done $results/$instance.done $name $scope" \
 	"$prefix/check" --config="$files/config" --output="$results/$group" "$group"

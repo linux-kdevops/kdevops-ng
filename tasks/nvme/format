@@ -14,7 +14,7 @@
 . "$(dirname "$0")/../common/task"
 : "${machine:?} ${device:?} ${lbaf:?}"
 . "$(dirname "$0")/../common/kbuild"
-[ "$machine" = .host ] || host=$machine
+host=$machine
 privileged=yes
 . "$(dirname "$0")/../common/unit"
 

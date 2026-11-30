@@ -1,0 +1,14 @@
+# shellcheck shell=bash disable=SC2034 # the task that sources this reads them
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# "${manager[@]}" names a service manager to systemctl and systemd-run
+# (designs/guests.md, 8a). A task whose unit runs in its machine sets
+# $host to the machine's name: a guest's system manager, reached as root.
+# .host, or no $host, is your own manager, and root's in a guest, where a
+# developer runs a task as root. $scope names the same manager to a
+# command that the unit runs: --user, or nothing for a system's.
+manager=(--user) scope=--user
+if [ "${host:-.host}" != .host ]; then
+	manager=(--host="$host") scope=
+elif [ "$EUID" -eq 0 ]; then
+	manager=() scope=
+fi
