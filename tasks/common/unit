@@ -38,8 +38,9 @@ if [ -n "${record[*]-}" ]; then
 	for output in "${outputs[@]-stderr}"; do
 		record+=(--output-file "$log/$output")
 	done
-	# Quote a word with a space as systemd reads the line.
+	# systemd reads the line: it expands a $ and splits at a space.
 	for word in "${record[@]}" "${producer[@]}"; do
+		word=${word//\$/\$\$}
 		case $word in *' '*) word="\"${word//\"/\\\"}\"" ;; esac
 		stop+=" $word"
 	done
