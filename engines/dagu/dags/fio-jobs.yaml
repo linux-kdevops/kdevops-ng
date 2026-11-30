@@ -26,8 +26,7 @@ params:
           - atomic-write
           - atomic-write-libaio
           - atomic-write-pvsync2
-          - atomic-write-256k
-          - atomic-write-2m
+          - atomic-write-max
           - atomic-verify
           - atomic-verify-merge
         description: Jobs under tasks/fio/files/jobs, in the order they run.

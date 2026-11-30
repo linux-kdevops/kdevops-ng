@@ -314,13 +314,14 @@ names the namespace whatever number the kernel gives it at boot:
 
 On bare metal, fio or any other tool runs as you and opens the namespace
 for direct I/O. A udev rule matches that one namespace by its ``wwid``,
-makes you its owner, and turns off udev's watch on it (:ref:`udev-watch`).
-Put your user name in place of ``YOU``:
+makes you its owner, turns off udev's watch on it (:ref:`udev-watch`), and
+has the kernel build commands as large as the device takes, which a job
+measures. Put your user name in place of ``YOU``:
 
 .. code-block:: text
    :caption: /etc/udev/rules.d/70-nvme-eui.0123456789abcdef.rules
 
-   SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", ATTR{wwid}=="eui.0123456789abcdef", OWNER="YOU", MODE="0600", OPTIONS+="nowatch"
+   SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", ATTR{wwid}=="eui.0123456789abcdef", OWNER="YOU", MODE="0600", OPTIONS+="nowatch", ATTR{queue/max_sectors_kb}="%s{queue/max_hw_sectors_kb}"
 
 .. code-block:: console
    :caption: host

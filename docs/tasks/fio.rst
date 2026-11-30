@@ -60,15 +60,20 @@ what the job shows.
    compare a series with its base. ``atomic-merge`` only shows that
    writes merge.
 
-``atomic-write-256k``
-   ``atomic-write`` with 16 writes in a batch, which makes 256 KiB, for a
-   device whose largest command is 256 KiB, as its ``max_hw_sectors_kb``
-   says.
+``atomic-write-max``
+   ``atomic-write`` with as many writes in a batch as the largest command
+   the device takes: its ``max_hw_sectors_kb`` over 16k, 16 for a device
+   of 256 KiB. The writes of a batch merge into one command where the
+   kernel merges atomic writes. The job sets ``max_sectors_kb``, the
+   largest command the kernel builds, to ``max_hw_sectors_kb``, which a
+   device of more than 4 MiB takes beyond the kernel's own limit.
 
-``atomic-write-2m``
-   ``atomic-write`` with 128 writes in a batch, which makes 2 MiB, for a
-   device that takes a command of that size. On a device whose largest
-   command is smaller, the batch splits into several commands.
+``write-max``
+   ``atomic-write-max`` without atomic writes, which both kernels merge
+   into commands as large as the series merges atomic ones. Run beside
+   ``atomic-write-max``, it tells the cost of merging atomic units from
+   the latency of a large command. It is not among the jobs ``fio-jobs``
+   runs by default.
 
 ``atomic-write-libaio``
    ``atomic-write`` through ``libaio``, whose ``io_submit`` of a batch
@@ -92,14 +97,29 @@ what the job shows.
    the block layer merges into commands of several atomic units. A unit
    torn inside a merged command fails the check.
 
+``atomic-write-depth-1`` to ``atomic-write-depth-16``
+   ``atomic-write-max`` from one job to each hardware queue of the
+   device, each job on a region of its own, with 1, 2, 4, 8 or 16
+   commands of the largest size in flight from each job. The device is
+   saturated at the depth where the throughput stops rising. They are
+   not among the jobs ``fio-jobs`` runs by default.
+
+``write-depth-1`` to ``write-depth-16``
+   The depth jobs without atomic writes, which both kernels merge. They
+   give the throughput of the device at each depth, which the atomic
+   writes of the series are read against.
+
 ``precondition``
    One pass of random writes over the whole device with fio's SPRandom.
    The pass leaves the device as hours of random writes would. A drive's
    numbers are taken in that state (`Drive preconditioning`_).
 
 The device is not named in a job file. Each job file names
-``filename=${DEVICE}``, which fio expands from its environment. The device
-is therefore chosen when the job runs. A job writes to the device and
+``filename=${DEVICE}``, which fio expands from its environment, as it
+expands ``${BATCH}`` of ``atomic-write-max`` and, in the depth jobs,
+``${QUEUES}`` and ``${REGION}``, the device's hardware queues and the
+bytes of the device to each. The device is therefore chosen when the
+job runs. A job writes to the device and
 overwrites what the device holds.
 
 Run a job

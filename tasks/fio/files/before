@@ -13,7 +13,11 @@
 # DEVICE by the kernel's name, from which no record can take a serial
 # number or an EUI as it can from a link of /dev/disk/by-id, and IU, the
 # device's indirection unit as kdevops takes it, its optimal I/O size or
-# else its physical block size.
+# else its physical block size, and BATCH, how many of the job's blocks
+# the largest command the block layer builds for the device holds, which
+# it sets to the largest the device takes, with BATCHES_4 four times
+# BATCH for the job file that names it, and QUEUES, the device's
+# hardware queues, with REGION, the bytes of the device to each of them.
 #
 # It fails where the kernel running is not of the release RELEASE, the
 # one a record would name, where no fio runs here, or where JOB writes
@@ -43,6 +47,14 @@ name=$(basename "$(readlink --canonicalize "$device")")
 [ -b "/dev/$name" ] || fail "$device is no block device"
 echo "$name" >"$log/device/name"
 cd "/sys/class/block/$name"
+# The kernel caps max_sectors_kb, the largest command it builds, at 4 MiB
+# below what the device takes: the jobs measure the device's largest.
+hw=$(<queue/max_hw_sectors_kb)
+if [ "$(<queue/max_sectors_kb)" -ne "$hw" ]; then
+	[ "$EUID" -eq 0 ] ||
+		fail "$name builds commands below its max_hw_sectors_kb $hw: give it ATTR{queue/max_sectors_kb} (docs/getting-started/requirements.rst)"
+	echo "$hw" >queue/max_sectors_kb
+fi
 cp --verbose size "$log/device"
 find queue -maxdepth 1 -type f -exec grep --with-filename "" {} + >"$log/device/queue"
 cat device/model >"$log/device/model"
@@ -76,11 +88,20 @@ if watched; then
 	udevadm trigger --action=change --settle "/dev/$name"
 	! watched || fail "udev still watches $name"
 fi
+bs=$(sed --quiet 's/^bs=//p' "$job")
+[ -z "$bs" ] || bs=$(numfmt --from=iec "${bs^^}")
+# max_sectors_kb, not max_hw_sectors_kb: the block layer merges up to it.
+batch=0
+[ -z "$bs" ] || batch=$(($(<queue/max_sectors_kb) * 1024 / bs))
+[ -z "$bs" ] || echo "BATCH=$batch" >>"$log/environment"
+# fio multiplies in a job file only where its build had yacc: a job names
+# BATCHES_4 for four batches.
+for times in $(grep --only-matching --perl-regexp '\$\{BATCHES_\K[0-9]+' "$job" | sort --unique); do
+	echo "BATCHES_$times=$((times * batch))" >>"$log/environment"
+done
 # An atomic write larger than the device takes fails with EINVAL, which
 # says nothing of why.
-bs=$(sed --quiet 's/^bs=//p' "$job")
 if grep --quiet '^atomic=1' "$job" && [ -n "$bs" ]; then
-	bs=$(numfmt --from=iec "${bs^^}")
 	max=$(<queue/atomic_write_unit_max_bytes)
 	[ "$bs" -le "$max" ] ||
 		fail "$(basename "$job") writes $bs bytes atomically, and $name takes $max at most"
@@ -92,4 +113,9 @@ paths=(multipath/*)
 counters=$name
 [ ! -e "${paths[0]}" ] || counters=$(basename "${paths[0]}")
 echo "$counters" >"$log/device/counters"
+# A job of the depth jobs to a hardware queue, each on a region of its
+# own, whole MiB so that an atomic write starts on its boundary.
+queues=$(find "/sys/class/block/$counters/mq" -mindepth 1 -maxdepth 1 -type d | wc --lines)
+printf 'QUEUES=%s\nREGION=%s\n' "$queues" "$(($(<size) / 2048 / queues * 1048576))" \
+	>>"$log/environment"
 cp --verbose "/sys/class/block/$counters/stat" "$log/stat.before"

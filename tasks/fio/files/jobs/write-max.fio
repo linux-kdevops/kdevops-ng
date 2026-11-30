@@ -1,0 +1,20 @@
+; SPDX-License-Identifier: copyleft-next-0.3.1
+;
+; atomic-write-max without atomic writes, which both kernels merge into
+; commands as large as the series merges atomic ones: beside it, it tells
+; what merging atomic units costs from what a large command costs.
+
+[write-max]
+filename=${DEVICE}
+rw=write
+bs=16k
+ioengine=io_uring
+iodepth=${BATCH}
+iodepth_batch_submit=${BATCH}
+iodepth_batch_complete_min=${BATCH}
+direct=1
+; Direct I/O passes the page cache, whose flush needs CAP_SYS_ADMIN.
+invalidate=0
+time_based
+ramp_time=10
+runtime=120

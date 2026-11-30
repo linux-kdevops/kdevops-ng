@@ -96,8 +96,8 @@ limits count logical blocks, so they change with the format:
 
 The jobs write 16 KiB atomically, so ``atomic_write_unit_max_bytes``
 must be 16384 or more. ``max_hw_sectors_kb`` is the largest command:
-``atomic-write-256k`` batches as many writes as a command of 256 KiB
-takes. A namespace with a ``multipath`` directory is a multipath head,
+``atomic-write-max`` batches as many writes as a command takes. A
+namespace with a ``multipath`` directory is a multipath head,
 and fio's counters are read from its path (:doc:`/tasks/fio`).
 
 ``nvme-format`` formats the namespace in one machine, erasing it, and
@@ -146,10 +146,40 @@ left it:
 
 ``jobs`` defaults to ``atomic-merge``, ``atomic-write``,
 ``atomic-write-libaio``, ``atomic-write-pvsync2``,
-``atomic-write-256k``, ``atomic-write-2m``, ``atomic-verify`` and
-``atomic-verify-merge``, and ``samples`` to ten a kernel.
-``'jobs=["atomic-write"]'`` runs one job, and ``'samples=[1]'`` one
-sample of each.
+``atomic-write-max``, ``atomic-verify`` and ``atomic-verify-merge``, and
+``samples`` to ten a kernel. ``'jobs=["atomic-write"]'`` runs one job,
+and ``'samples=[1]'`` one sample of each.
+
+Two runs answer what the default jobs leave open. Whether the latency of
+the series' merged commands comes from their size or from atomic writes:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ dagu --config engines/dagu/config.yaml start fio-jobs -- \
+       machine=fio-knix-mam series=~/.local/state/b4/ID/series \
+       base=~/.local/state/b4/ID/base shape=HEX \
+       device=/dev/disk/by-id/nvme-eui.0123456789abcdef \
+       'jobs=["atomic-write-max","write-max"]' records_commit=true
+
+And the depth at which the drive is saturated, with three samples a
+kernel of each depth, about 2.5 hours:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ dagu --config engines/dagu/config.yaml start fio-jobs -- \
+       machine=fio-knix-mam series=~/.local/state/b4/ID/series \
+       base=~/.local/state/b4/ID/base shape=HEX \
+       device=/dev/disk/by-id/nvme-eui.0123456789abcdef \
+       'jobs=["atomic-write-depth-1","write-depth-1","atomic-write-depth-2","write-depth-2","atomic-write-depth-4","write-depth-4","atomic-write-depth-8","write-depth-8","atomic-write-depth-16","write-depth-16"]' \
+       'samples=[1,2,3]' records_commit=true
+
+The throughput of the ``write-depth`` jobs rises with the depth until
+the drive is saturated. Where the series' ``atomic-write-depth`` jobs
+follow it, merged atomic writes reach what the drive writes.
 
 A format changes what the drive reports of itself, so the records keep
 the samples of each format apart. For a second format, run
@@ -163,13 +193,12 @@ Run times
 =========
 
 A sample of a two-minute job takes about 2.5 minutes: the machine's
-boot, about 9 s, fio's 10 s of ramp and 120 s of run, the record, and
-the machine's stop. Ten samples a kernel make 20 samples, about 50
-minutes a job. ``atomic-merge``, ``atomic-verify`` and
-``atomic-verify-merge`` run for seconds, so the 20 samples of each take
-about 10 minutes, mostly boots. The eight jobs take about 5 hours.
-These times are worked out from the parts named here, and none is
-measured on a drive.
+boot, fio's 10 s of ramp and 120 s of run, the record, and the machine's
+stop. Ten samples a kernel make 20 samples, about 50 minutes a job.
+``atomic-merge``, ``atomic-verify`` and ``atomic-verify-merge`` run for
+seconds, so the 20 samples of each take about 10 minutes, mostly boots.
+The seven jobs ``fio-jobs`` runs by default take about 4 hours. These
+are the times of a run on a 15.36 TB drive through VFIO.
 
 ``fio-precondition`` writes the drive's capacity once. The pass takes
 at least the capacity divided by the drive's rate of sequential writes,
