@@ -332,9 +332,9 @@ exports.
 run the suite as a transient unit of the guest's system manager, reached with
 `systemd-run --host`, as `tasks/fio/start` runs fio (9b). Nothing is
 installed in the guest to run it, and the line the task logs is the
-whole of what ran (U4). In the guest the same task runs as root with
-`--machine .host`: `tasks/common/unit` uses root's own manager there,
-so no second task runs the suite inside the guest.
+whole of what ran (U4). In the guest, `tasks/blktests/start` runs as
+root with `--machine .host`, on root's own manager, so no second task
+runs the suite inside the guest (8a).
 
 - blktests and fstests run as root with root's capabilities: they load
   modules, make devices and file systems, and mount them. A unit of a
@@ -367,6 +367,76 @@ A task that ran ssh itself could not run it in a unit. A unit of the
 developer's service manager that is sandboxed at all runs in a user
 namespace, where the files root owns are nobody's, and ssh refuses a
 configuration that neither root nor the developer owns.
+
+## 8a. Machine and host of a task
+
+Two things say where work happens, and each has one owner.
+
+- The machine under test is an option of the task, `--machine NAME`. It
+  is what the task works on, as `--device` is (I1), and the task holds
+  nothing else of it: no address, no user, no key and no `ssh`.
+  `systemctl --host` and `systemd-run --host` run the developer's `ssh`,
+  and `~/.ssh/guests.conf` says how each name is reached
+  (`docs/getting-started/guest.rst`). That file is what an inventory is
+  to Ansible, and a guest in a cloud is one more `Host` entry of it.
+- The host that runs a task is the engine's choice. A task runs where
+  it is started (`designs/tasks.md`, 1) and takes no option for
+  another host. An engine that runs steps on several hosts, as Dagu
+  does with its workers, sends a workflow to the host that has what the
+  workflow needs: the tree, the drive, the guests.
+
+`tasks/common/manager` gives a task the service manager its machine
+names. A task whose unit runs in its machine hands that file the name
+as `$host`. A guest's system manager is reached with `--host`. The
+machine `.host` is the developer's own manager, and root's own where
+root runs the task in a guest. `tasks/common/unit` and
+`tasks/blktests/is-active` take the manager from that file.
+
+An engine does not reach the machine under test for a task:
+
+- The tasks that run on the host need the machine's name whatever
+  starts the suite. `record` reads the machine's QEMU and its console,
+  and the tasks of `tasks/qemu-system` start and reset it. A workflow
+  whose engine reached the guest would still name the machine in every
+  other step.
+- A unit started with `--host` outlives the connection, and a later
+  start joins it by name (8). A task that an engine runs in the guest
+  over ssh ends with the connection, and stops its unit as it ends
+  (U6).
+- The engine would hold what `~/.ssh/guests.conf` holds. Dagu's ssh step
+  takes the address, the user and the key in the workflow and has no
+  `ProxyCommand`, which is how ssh reaches a guest over vsock. Every
+  engine would need its own way to a guest, which E3 does not ask for.
+- A developer or an engine can still run a task in the guest:
+  `ssh NAME tasks/blktests/start ... --machine .host` is the same task.
+
+A guest is not a host that an engine sends steps to:
+
+- A run makes the guest and boots the kernel under test in it, and that
+  kernel panics and hangs. An engine's process in the guest would die
+  with the step it ran. The tasks that file the crash and reset the
+  machine run on the host.
+- Every disk would hold the engine and a unit that stays, and a disk
+  holds no unit that runs a suite (`designs/suites.md`, 2).
+- A series makes one machine for each group of its base and one for
+  each group of the series, and each machine lasts one run.
+
+A machine that no run made is a host: bare metal, or an instance of a
+cloud, booted into the kernel under test (2a, 9b). The workflow runs
+there and its tasks take `--machine .host`, as `fio-host` does. Such a
+machine cannot be named with `--host`. A unit started with `--host`
+reads the checkout and writes its results at the host's paths, which
+only a guest that shares the developer's home has (5).
+
+Open:
+
+- `tasks/fstests/start` and `tasks/pynfs/start` take no `.host`. The
+  section of fstests and the version of pynfs come from the machine's
+  name, and `.host` names neither.
+- `tasks/qemu-system/kernel-install` asks with `--host` alone.
+- No workflow is sent to a second host, and Dagu's configuration names
+  no worker. Nothing carries a tree, a build or the records from the
+  host that builds to the host that tests.
 
 ## 9. A suite's results lie with the tree whose kernel ran
 

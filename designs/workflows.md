@@ -98,6 +98,9 @@ and any number can be supported at once: the tasks are the same for all.
   arguments and an environment, read the `name=value` lines a task prints
   and branch on one or pass it on, repeat a task for each item of a list,
   and run a task again until it passes.
+- E4. An engine chooses the host that runs a step, and reaches no
+  machine under test for a task: the machine is the task's option
+  (`designs/guests.md`, 8a).
 
 The engine is [Dagu]. A workflow is a YAML file under
 `engines/dagu/dags`, and each of its steps runs one task or another
@@ -179,7 +182,7 @@ starting anew.
 
 ## 4. Review
 
-Check each changed workflow against W1 to W7 and E1. A finding names the
+Check each changed workflow against W1 to W7, E1 and E4. A finding names the
 rule, the file and line, what fails, and the smaller design.
 
 [Dagu]: https://github.com/dagucloud/dagu
