@@ -150,10 +150,16 @@ reset.
   build of a tree with changes not committed installs and the old
   kernel boots. A worktree's build is never dirty.
 - The install runs in the guest, as root (principle 1), from the tree
-  at its path in the home share: `kernel-install@.service`, which a
-  task on the host starts with `systemctl --host`, as a suite's unit
-  (section 8). `tasks/kernel/install` is the same line for a machine a
-  developer is on.
+  at its path in the home share. `tasks/kernel/install` runs it as a
+  transient unit of the guest's manager, reached with `systemd-run
+  --host`, as a suite's start does (section 8). The disk holds no unit
+  for it, so the line that installs in the guest is the line a real
+  machine runs. There root runs the same task by hand, with `--machine
+  .host`, and no workflow does: the developer's own service manager
+  runs no unit as root.
+- The unit's `ExecStartPre=`, `tasks/kernel/files/efi-stub`, makes the
+  check of the EFI stub on the machine that installs, which the host
+  that starts the task may not be.
 - `modules_install` and `install` compile nothing, so the guest has
   make and strip and no compiler. All three distributions installed a
   build in 8 s.
@@ -438,7 +444,8 @@ only a guest that shares the developer's home has (5).
 
 Open:
 
-- `tasks/qemu-system/kernel-install` asks with `--host` alone.
+- A CI runner's image, where a run may act as root, would have a
+  workflow install a kernel with `--machine .host`. No workflow does.
 - No workflow is sent to a second host, and Dagu's configuration names
   no worker. Nothing carries a tree, a build or the records from the
   host that builds to the host that tests.

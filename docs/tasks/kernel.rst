@@ -76,12 +76,14 @@ in your editor's ``linkedProjects``.
    $ cp --verbose ~/linux/build/rust-project.json ~/linux
    $ tasks/kernel/scripts_gdb --directory ~/linux
 
-:src:`install <tasks/kernel/install>` installs the build on the machine it runs
-on, as root, with make's ``modules_install`` and ``install`` targets. The
-distribution's :cmd:`installkernel` places the image, makes the initramfs and
-adds the bootloader's entry. The task is for a guest of the disk family
-(:doc:`qemu-system`) or for a machine that a test owns. Never run it on your
-host, where no part of kdevops-ng runs as root.
+:src:`install <tasks/kernel/install>` installs the build in the machine that
+``--machine`` names, as root, with make's ``modules_install`` and ``install``
+targets. The distribution's :cmd:`installkernel` places the image, makes the
+initramfs and adds the bootloader's entry. The machine is a guest of the disk
+family (:doc:`qemu-system`). On a machine that a test owns, root runs the task
+by hand with ``--machine .host``, and no workflow runs it there. Never run it
+on your host, where no part of kdevops-ng runs as root. Where UEFI firmware
+booted the machine, the task refuses a kernel without the EFI stub.
 
 :src:`mrproper <tasks/kernel/mrproper>` removes what `kbuild`_ made in
 ``build/``, including the ``.config``.

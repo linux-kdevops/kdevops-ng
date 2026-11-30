@@ -1,24 +1,25 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/kernel/install --directory DIR
+## Usage: tasks/kernel/install --directory DIR --machine NAME
 ##
-## Install the kernel built in build/ of the Linux tree in DIR on the
-## machine this runs on, as root, the way its distribution installs its
-## own: make puts the modules in /lib/modules, and the distribution's
-## installkernel the image, the initramfs and the bootloader's entry.
-## Not on your host: in a guest, or on a machine a test owns.
+## Install the kernel built in build/ of the Linux tree in DIR in the
+## machine NAME, as root, with make's modules_install and install, the
+## way its distribution installs its own. NAME is a guest of the disk
+## family, or .host for root on a machine that a test owns:
 ##
-##   tasks/kernel/install --directory ~/linux
+##   tasks/kernel/install --directory ~/linux --machine disk-debian
+##
+## Its tool's output goes to stdout and stderr in
+## build/logs/kernel-install/ of DIR.
 . "$(dirname "$0")/../common/task"
-: "${directory:?}"
+: "${machine:?}"
+. "$(dirname "$0")/../common/kbuild"
+host=$machine
+# installkernel writes the image, the initramfs and the bootloader's entry.
+privileged=yes
+. "$(dirname "$0")/../common/unit"
+files=$(realpath "$(dirname "$0")")/files
 
 transcript
-# shellcheck disable=SC2164 # errexit ends the task where cd fails
-cd "$directory"
-# Where UEFI firmware booted this machine, its bootloader takes only a
-# kernel with the EFI stub.
-if [ -d /sys/firmware/efi ] && ! grep --quiet --line-regexp CONFIG_EFI_STUB=y build/.config; then
-	echo "$directory: UEFI booted this machine and the kernel has no EFI stub: build it with the uefi profile" >&2
-	exit 1
-fi
-make O=build INSTALL_MOD_STRIP=1 modules_install install
+"${unit[@]}" --property=ExecStartPre="$files/efi-stub $build/.config" \
+	make O=build INSTALL_MOD_STRIP=1 modules_install install

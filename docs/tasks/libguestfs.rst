@@ -156,7 +156,7 @@ and picks the family from it. When profile names are joined by ``+``,
 :cmd:`qemu-img`. :src:`disk <tasks/libguestfs/disk>` makes the disk keep
 its own kernels, for a machine of the disk family
 (:doc:`/tasks/qemu-system`). It takes the share of the host's modules
-out of the disk's ``fstab`` and installs ``kernel-install@.service``.
+out of the disk's ``fstab``.
 
 The ``disk`` profile of ``install`` runs between ``resize`` and
 ``disk``. It installs :cmd:`make` and ``strip``. It also grows the root

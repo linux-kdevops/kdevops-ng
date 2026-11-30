@@ -30,10 +30,10 @@ steps:
       limit: 60
       interval_sec: 2
 
-  - id: qemu_system_kernel_install
+  - id: kernel_install
     run: >-
-      tasks/qemu-system/kernel-install --machine "${machine}"
-      --directory ${directory}
+      tasks/kernel/install --directory ${directory}
+      --machine "${machine}"
 
   - id: qemu_system_restart
     run: tasks/qemu-system/restart --machine "${machine}"

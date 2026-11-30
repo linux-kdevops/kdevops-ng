@@ -91,27 +91,26 @@ A machine of the ``disk`` family stands in for a bare-metal host. It
 names no kernel, so the firmware starts the bootloader on its disk, and
 the distribution's own kernel boots first.
 :src:`machine-disk <tasks/qemu-system/machine-disk>` writes the machine's
-file. :src:`kernel-install <tasks/qemu-system/kernel-install>` installs a
-tree's kernel in the machine's guest, through the guest's
-``kernel-install@.service``. The service runs ``make modules_install
-install`` on the tree, at the tree's path in your home, so the
-distribution's :cmd:`installkernel` makes the initramfs and the
-bootloader entry. The guest needs no compiler, and boots that kernel from
-its next start. The distribution's kernel stays in the bootloader's menu.
+file. :src:`tasks/kernel/install` installs a tree's kernel in the
+machine's guest, in a unit of the guest's service manager. The unit runs
+``make modules_install install`` on the tree, at the tree's path in your
+home, so the distribution's :cmd:`installkernel` makes the initramfs and
+the bootloader entry. The guest needs no compiler, and boots that kernel
+from its next start. The distribution's kernel stays in the bootloader's
+menu.
 The firmware is SeaBIOS. The drop-in ``20-uefi.conf`` of
 :src:`tasks/qemu-system/files/drop-ins` changes the firmware to OVMF,
 using the paths of Debian's and Ubuntu's ``ovmf`` package. A kernel for
 OVMF is built with the ``uefi`` profile (:doc:`kernel`).
-:src:`tasks/kernel/install <tasks/kernel/install>` runs the same command
-line on the machine you are logged in to, as root (:doc:`kernel`).
+Root runs the same task with ``--machine .host`` on a machine that a
+test owns (:doc:`kernel`).
 
 .. code-block:: console
    :caption: host
    :class: cmd-host
 
    $ tasks/qemu-system/machine-disk --machine disk-debian
-   $ tasks/qemu-system/kernel-install --machine disk-debian \
-       --directory ~/linux
+   $ tasks/kernel/install --directory ~/linux --machine disk-debian
    $ tasks/qemu-system/restart --machine disk-debian
 
 .. code-block:: console
