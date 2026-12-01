@@ -113,9 +113,10 @@ and none of the host's:
 The task runs :cmd:`nix` ``develop`` with ``--ignore-env``, which leaves
 your ``PATH`` out of the shell. It keeps ``HOME``, ``XDG_RUNTIME_DIR``
 and ``DBUS_SESSION_BUS_ADDRESS``, the home and the service manager's bus
-that a task takes from your session. It also keeps ``TERM``, the type of
-your terminal. The shell reads no ``~/.bashrc``. Its colours and prompt
-come from :src:`tasks/nix/files/bashrc`.
+that a task takes from your session. It also keeps ``XDG_STATE_HOME``
+where you set one, and ``TERM``, the type of your terminal. The shell
+reads no ``~/.bashrc``. Its colours and prompt come from
+:src:`tasks/nix/files/bashrc`.
 
 Debian, Fedora and Ubuntu
 -------------------------
