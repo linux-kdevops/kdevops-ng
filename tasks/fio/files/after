@@ -5,8 +5,9 @@
 # The ExecStopPost= of tasks/fio/start's unit UNIT, run by the service
 # manager --user names or by the system's: what the run left, kept in
 # LOG beside what before kept. fio's exit status, the device's counters
-# in stat.after, the line the manager ran, and in cgroup/ what the
-# kernel counted of the unit, read once fio is done.
+# in stat.after, the system's times and interrupts in system.after/,
+# the line the manager ran, and in cgroup/ what the kernel counted of
+# the unit, read once fio is done.
 set -o errexit -o nounset -o pipefail
 log=$1 unit=$2
 shift 2
@@ -15,6 +16,8 @@ exec >"$log/after.log" 2>&1
 echo "$EXIT_STATUS" >"$log/exit"
 counters=$(<"$log/device/counters")
 cp --verbose "/sys/class/block/$counters/stat" "$log/stat.after"
+mkdir --verbose "$log/system.after"
+cp --verbose /proc/stat /proc/interrupts "$log/system.after"
 systemctl "$@" show --property=ExecStart "$unit" >"$log/unit"
 mkdir --verbose "$log/cgroup"
 cd "/sys/fs/cgroup$(cut --delimiter=: --fields=3 /proc/self/cgroup)"

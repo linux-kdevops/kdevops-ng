@@ -219,6 +219,8 @@ replace the files of the start before:
    ├── device/      the device the job ran on
    ├── stat.before  the device's counters before the job
    ├── stat.after   and after it
+   ├── system.before/  /proc/stat and /proc/interrupts before the job
+   ├── system.after/   and after it
    └── cgroup/      the unit's resource usage, as the kernel counted it
 
 Before fio starts, :src:`tasks/fio/files/before` keeps the device's
@@ -288,6 +290,9 @@ tab-separated, and gives the metric's unit and which way is better:
    clat_p99        38144           ns      lower
    write_ios       257             count   lower
    write_merges    0               count   higher
+   system_busy     41.52           s       lower
+   system_softirq  1.37            s       lower
+   interrupts      1907400         count   lower
 
 ``iops``, ``bw`` and the two latencies come from fio, for the job's write
 direction. The two latencies are the mean of the completion latency and
@@ -301,9 +306,29 @@ the writes the device completed, and ``write_merges`` the writes the block
 layer merged. Under ``atomic-merge``, a change in merging therefore shows
 as a change in these two counts. For an NVMe multipath device the unit
 reads the ``stat`` of the device's one path, where requests merge. A job
-that reads has ``read_ios`` and ``read_merges`` in their place. A job
-file that starts several jobs sets ``group_reporting``, so fio reports
-the jobs as one entry. The task reads the first entry.
+that reads has ``read_ios`` and ``read_merges`` in their place.
+
+``system_busy``, ``system_softirq`` and ``interrupts`` are of the whole
+system the job ran in, read before and after the job like the device's
+``stat``. In a guest that runs the job alone they are the job's:
+
+- ``system_busy`` is the time all processors spent in user, nice,
+  system, irq and softirq, from the first line of ``/proc/stat``, and
+  ``system_softirq`` the softirq time in it. The unit's own CPU time
+  leaves out a completion handled on a processor where no thread of fio
+  was running. This one counts it.
+- ``interrupts`` is the count of the rows of ``/proc/interrupts`` that
+  the device's NVMe controller asked for, one row a queue. A device
+  that is no NVMe controller has no such row, and no ``interrupts``.
+
+A kernel without ``CONFIG_IRQ_TIME_ACCOUNTING`` charges time by the
+tick, and no tick fires inside an interrupt handler. Its ``/proc/stat``
+shows no irq time, and the handlers' time falls to whatever the tick
+found after them, idle included. The kernels of
+:doc:`/tasks/kernel`'s profiles are built without it.
+
+A job file that starts several jobs sets ``group_reporting``, so fio
+reports the jobs as one entry. The task reads the first entry.
 
 The record's exit status is fio's own exit status, which the unit writes
 beside the JSON. The record's start time is the job's start time. Its

@@ -7,7 +7,8 @@
 # job file JOB. The machine's processors and memory in machine/; what the
 # device DEVICE is in device/, its block layer's view in sysfs and for
 # NVMe what Identify reports, and no serial number among them
-# (tasks/fio/record picks the fields); and its counters in stat.before.
+# (tasks/fio/record picks the fields); its counters in stat.before; and
+# the system's times and interrupts in system.before/.
 #
 # The job reads the device from the unit's environment file, environment:
 # DEVICE by the kernel's name, from which no record can take a serial
@@ -41,7 +42,7 @@ fio=$(command -v fio) || fail "fio is not on PATH"
 "$fio" --version || fail "$fio does not run here"
 rm --recursive --force --verbose "$log/machine" "$log/device" "$log/cgroup" "$log/install" \
 	"$log/exit" "$log/unit" "$log/stat.before" "$log/stat.after" \
-	"$log/environment"
+	"$log/system.before" "$log/system.after" "$log/environment"
 mkdir --verbose "$log/machine" "$log/device"
 cp --verbose /proc/cpuinfo /proc/meminfo /proc/sys/kernel/arch "$log/machine"
 "$(dirname "$0")/../../common/tools" "$log/machine/tools" "$(dirname "$0")/tools" ||
@@ -139,3 +140,9 @@ queues=$(find "/sys/class/block/$counters/mq" -mindepth 1 -maxdepth 1 -type d | 
 printf 'QUEUES=%s\nREGION=%s\n' "$queues" "$(($(<size) / 2048 / queues * 1048576))" \
 	>>"$log/environment"
 cp --verbose "/sys/class/block/$counters/stat" "$log/stat.before"
+# The interrupts of the device's controller are named for it, and the
+# times of /proc/stat count in the ticks getconf prints.
+basename "$(realpath "/sys/class/block/$counters/device")" >"$log/device/controller"
+mkdir --verbose "$log/system.before"
+getconf CLK_TCK >"$log/system.before/clk_tck"
+cp --verbose /proc/stat /proc/interrupts "$log/system.before"

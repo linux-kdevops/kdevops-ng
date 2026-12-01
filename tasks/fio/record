@@ -51,6 +51,11 @@ model=$(jq --raw-output \
 	"$log/device.json")
 jq --raw-output --rawfile before "$sample/stat.before" \
 	--rawfile after "$sample/stat.after" \
+	--rawfile times_before "$sample/system.before/stat" \
+	--rawfile times_after "$sample/system.after/stat" \
+	--rawfile interrupts_before "$sample/system.before/interrupts" \
+	--rawfile interrupts_after "$sample/system.after/interrupts" \
+	--rawfile controller "$kept/controller" --rawfile clk_tck "$sample/system.before/clk_tck" \
 	--from-file "$files/metrics.jq" "$log/fio.json" >"$log/metrics"
 "${unit[@]}" krecord sample --command "fio $job.fio" \
 	--output "fio/$model/$job.json" --exit "$exit_status" \
