@@ -21,6 +21,17 @@ Ubuntu 24.04 LTS has. The flake's shell has the newer programs that the
 tasks call, and :cmd:`ssh` reaches a guest by its vsock number
 (:ref:`guest-ssh`).
 
+Before systemd 254, your service manager keeps the state of a unit under
+``~/.config`` and not under ``~/.local/state``. On such a host, set
+``XDG_STATE_HOME`` before you install or run anything, and log in again.
+The tasks and :cmd:`krecord` then keep their state there too:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ echo 'export XDG_STATE_HOME=$HOME/.config' >> ~/.bash_profile
+
 Nix is recommended because the flake pins the version of each tool that
 it provides. Two hosts then use identical builds of those tools, and
 every :doc:`record </records>` identifies the builds.
