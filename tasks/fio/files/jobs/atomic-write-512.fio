@@ -1,0 +1,25 @@
+; SPDX-License-Identifier: copyleft-next-0.3.1
+;
+; atomic-write-depth-1 with writes of 512, smaller than the device's
+; indirection unit: a full command takes more of them, and so does the
+; device before a link is full, where its commands a second are short.
+
+[atomic-write-512]
+filename=${DEVICE}
+rw=write
+bs=512
+ioengine=io_uring
+iodepth=${BATCH}
+iodepth_batch_submit=${BATCH}
+iodepth_batch_complete_min=${BATCH}
+atomic=1
+direct=1
+; Direct I/O passes the page cache, whose flush needs CAP_SYS_ADMIN.
+invalidate=0
+numjobs=${QUEUES}
+size=${REGION}
+offset_increment=${REGION}
+group_reporting
+time_based
+ramp_time=10
+runtime=120

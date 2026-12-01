@@ -128,6 +128,16 @@ what the job shows.
    saturated at the depth where the writes a second stop rising. They
    are not among the jobs ``fio-jobs`` runs by default.
 
+``atomic-write-nomerge-512``, ``atomic-write-512``, ``write-512`` and the same of ``4k``
+   The three depth jobs of one command in flight with writes of 512
+   bytes and of 4 KiB. A command of the largest size takes more of
+   them, so a device short of commands a second, and not of bytes,
+   gains the most from merging. A command holds no more writes than
+   the device's ``max_segments``. The device must take atomic writes
+   that small, and writes below its indirection unit have it rewrite a
+   whole unit where none merge. They are not among the jobs
+   ``fio-jobs`` runs by default.
+
 ``read-depth-1`` to ``read-depth-16`` and ``randread-depth-1`` to ``randread-depth-64``
    The ``write-depth`` and ``randwrite-depth`` jobs with reads, for what
    the device reads at most. A block never written costs the device no

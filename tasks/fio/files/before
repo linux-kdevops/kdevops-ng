@@ -123,12 +123,15 @@ batch=0
 for times in $(grep --only-matching --perl-regexp '\$\{BATCHES_\K[0-9]+' "$job" | sort --unique); do
 	echo "BATCHES_$times=$((times * batch))" >>"$log/environment"
 done
-# An atomic write larger than the device takes fails with EINVAL, which
-# says nothing of why.
+# An atomic write larger or smaller than the device takes fails with
+# EINVAL, which says nothing of why.
 if grep --quiet '^atomic=1' "$job" && [ -n "$bs" ]; then
 	max=$(<queue/atomic_write_unit_max_bytes)
 	[ "$bs" -le "$max" ] ||
 		fail "$(basename "$job") writes $bs bytes atomically, and $name takes $max at most"
+	min=$(<queue/atomic_write_unit_min_bytes)
+	[ "$bs" -ge "$min" ] ||
+		fail "$(basename "$job") writes $bs bytes atomically, and $name takes $min at least"
 fi
 # A job of the depth jobs to a hardware queue, each on a region of its
 # own, whole MiB so that an atomic write starts on its boundary.
