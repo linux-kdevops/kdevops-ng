@@ -50,18 +50,14 @@ final: prev: {
       prev.gdbm
       prev.liburing
     ];
-    # The recipe replaces patchPhase wholesale and never applies `patches`;
-    # apply them here, as stdenv's own patchPhase would.
-    #
+    # The recipe's one patch, for glibc 2.44, is in this source already.
+    patches = [ ];
     # The recipe rewrites every /bin/true to a bare `true`, which in xfs/031's
     # mkfs protofile is a file to copy in, so mkfs fails to open it and the
     # test is skipped; give it coreutils' true. xfsprogs installs xfs_healer
     # under its own libexec, where common/config's /usr/libexec fallback
     # cannot find it.
-    patchPhase = (prevAttrs.patchPhase or "") + ''
-      for patch in $patches; do
-        patch -p1 < "$patch"
-      done
+    postPatch = (prevAttrs.postPatch or "") + ''
       substituteInPlace tests/xfs/031 --replace-fail ' 3 1 true' ' 3 1 ${prev.coreutils}/bin/true'
       substituteInPlace common/config \
         --replace-fail /usr/libexec/xfsprogs ${final.xfsprogs.out}/libexec/xfsprogs

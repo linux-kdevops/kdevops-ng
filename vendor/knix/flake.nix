@@ -12,7 +12,7 @@
 {
   description = "NixOS modules, overlays, and templates for provisioning NixOS systems";
 
-  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
   # Only for packages whose usable version has not reached the release
   # channel; see overlays.unstable.
   inputs.nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";

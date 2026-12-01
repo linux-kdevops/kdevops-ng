@@ -72,14 +72,14 @@ in
 {
   assertions = [
     {
-      # With the systemd initramfs and nixos-init off, NixOS copies its
+      # With nixos-init off, NixOS copies its
       # stage 2 script to $toplevel/prepare-root
       # (nixos/modules/system/activation/top-level.nix); run as PID 1 it
       # mounts what is missing, runs the activation and starts systemd
       # (nixos/modules/system/boot/stage-2-init.sh). nixos-init replaces
       # it and does not yet run without an initramfs.
-      assertion = config.boot.initrd.systemd.enable && !config.system.nixos-init.enable;
-      message = "knix.profiles.fast-boot needs the systemd initramfs with system.nixos-init.enable off, for $toplevel/prepare-root.";
+      assertion = !config.system.nixos-init.enable;
+      message = "knix.profiles.fast-boot needs system.nixos-init.enable off, for $toplevel/prepare-root.";
     }
   ];
 

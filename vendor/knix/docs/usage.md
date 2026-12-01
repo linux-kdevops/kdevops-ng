@@ -380,8 +380,6 @@ per-package overlays and merges custom packages from `pkgs/`:
   is a writable copy of the tree
 - **xfsprogs**: takes a newer release and builds from a git
   checkout as well as a release tarball
-- **xfsdump**: survives long directory entry names under
-  `_FORTIFY_SOURCE=3`
 - **spdk**: installs the CMB and PMR example exercisers
 
 The flake also exports `overlays.fio`, `overlays.xfstests` and

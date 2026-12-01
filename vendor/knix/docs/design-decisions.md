@@ -32,11 +32,9 @@ The initrd fstab generation and `SYSTEMD_SYSROOT_FSTAB` wiring is
 in
 [`nixos/modules/tasks/filesystems.nix`](https://github.com/NixOS/nixpkgs/blob/master/nixos/modules/tasks/filesystems.nix).
 
-The configuration enables the systemd initramfs and declares
-virtiofs filesystems:
+The configuration declares virtiofs filesystems:
 
 ```nix
-boot.initrd.systemd.enable = true;
 boot.initrd.supportedFilesystems = [ "virtiofs" ];
 
 fileSystems."/nix/store" = {

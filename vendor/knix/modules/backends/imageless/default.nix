@@ -87,7 +87,6 @@
 
   # systemd initramfs: systemd runs as PID 1, reads the initrd fstab,
   # mounts root + /nix/store + /lib/modules, then switch-roots.
-  boot.initrd.systemd.enable = true;
   boot.initrd.supportedFilesystems = [ "virtiofs" ];
 
   # Passwordless emergency shell in the initramfs. Without this,

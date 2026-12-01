@@ -16,7 +16,6 @@ prev.lib.composeManyExtensions [
   (import ./fio/overlay.nix)
   (import ./xfstests/overlay.nix)
   (import ./xfsprogs/overlay.nix)
-  (import ./xfsdump/overlay.nix)
   (import ./spdk/overlay.nix)
   (import ./tgt/overlay.nix)
   (overlayFinal: _: import ../pkgs overlayFinal)
