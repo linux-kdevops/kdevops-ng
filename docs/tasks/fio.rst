@@ -138,6 +138,13 @@ what the job shows.
    whole unit where none merge. They are not among the jobs
    ``fio-jobs`` runs by default.
 
+``write-512-16k``
+   ``write-512`` with the block layer's commands capped at 16 KiB, so a
+   command holds 32 of the writes. A kernel that merges atomic writes
+   up to a unit of 16 KiB builds the same commands from
+   ``atomic-write-512``, and this job tells the size of the command
+   from the atomic write in what that kernel measures.
+
 ``read-depth-1`` to ``read-depth-16`` and ``randread-depth-1`` to ``randread-depth-64``
    The ``write-depth`` and ``randwrite-depth`` jobs with reads, for what
    the device reads at most. A block never written costs the device no
@@ -156,7 +163,9 @@ expands ``${BATCH}`` of ``atomic-write-max`` and, in the depth jobs,
 bytes of the device to each. The device is therefore chosen when the
 job runs. A job file that holds the comment ``; queue/nomerges=2`` runs
 with that value in the device's ``queue/nomerges``, and any other with
-0. A job writes to the device and
+0. A job file that holds ``; queue/max_sectors_kb=16`` likewise runs
+with the block layer's commands capped at 16 KiB, and any other with
+the device's largest. A job writes to the device and
 overwrites what the device holds.
 
 Run a job
