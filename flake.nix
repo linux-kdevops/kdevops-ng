@@ -3,8 +3,13 @@
   description = "kdevops-ng: Linux kernel development and test automation";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    knix.url = "path:./vendor/knix";
+    # The pins and when each moves: designs/nix.md.
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
+    nixpkgs-knix.url = "github:NixOS/nixpkgs/nixos-26.11";
+    knix = {
+      url = "path:./vendor/knix";
+      inputs.nixpkgs.follows = "nixpkgs-knix";
+    };
     blktests-src = {
       url = "path:./nix/guest/none";
       flake = false;

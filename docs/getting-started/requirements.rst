@@ -98,11 +98,11 @@ Tools
 With Nix, the flake of kdevops-ng replaces the package lists on these
 pages, apart from what root installs for the host: the keys of the
 distributions' images (:ref:`requirements-libguestfs`) and driverctl.
-The flake follows the ``nixos-unstable`` branch of `nixpkgs`_. The
-kernel's toolchain and checkers come from the ``nixos-26.05`` release
-that knix follows. :src:`flake.lock` pins each commit that Nix builds a
-tool from. :src:`tasks/nix/develop` opens a shell that has these tools
-and none of the host's:
+The flake follows the ``nixos-26.11`` release of `nixpkgs`_, for the
+tools and for a guest's system. :src:`flake.lock` pins each commit
+that Nix builds a tool from, and no tool changes until that file does.
+:src:`tasks/nix/develop` opens a shell that has these tools and none of
+the host's:
 
 .. code-block:: console
    :caption: host
