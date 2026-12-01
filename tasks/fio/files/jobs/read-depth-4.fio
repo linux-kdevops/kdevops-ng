@@ -1,0 +1,24 @@
+; SPDX-License-Identifier: copyleft-next-0.3.1
+;
+; write-depth-4 with reads: what the device reads at this depth, of
+; whatever the jobs before it wrote. A block never written costs the
+; device no read of its media.
+
+[read-depth-4]
+filename=${DEVICE}
+rw=read
+bs=16k
+ioengine=io_uring
+iodepth=${BATCHES_4}
+iodepth_batch_submit=${BATCH}
+iodepth_batch_complete_min=${BATCH}
+direct=1
+; Direct I/O passes the page cache, whose flush needs CAP_SYS_ADMIN.
+invalidate=0
+numjobs=${QUEUES}
+size=${REGION}
+offset_increment=${REGION}
+group_reporting
+time_based
+ramp_time=10
+runtime=120

@@ -128,6 +128,12 @@ what the job shows.
    saturated at the depth where the writes a second stop rising. They
    are not among the jobs ``fio-jobs`` runs by default.
 
+``read-depth-1`` to ``read-depth-16`` and ``randread-depth-1`` to ``randread-depth-64``
+   The ``write-depth`` and ``randwrite-depth`` jobs with reads, for what
+   the device reads at most. A block never written costs the device no
+   read of its media, so they are run after a job that wrote the
+   device. They are not among the jobs ``fio-jobs`` runs by default.
+
 ``precondition``
    One pass of random writes over the whole device with fio's SPRandom.
    The pass leaves the device as hours of random writes would. A drive's
@@ -285,6 +291,7 @@ the writes the device completed, and ``write_merges`` the writes the block
 layer merged. Under ``atomic-merge``, a change in merging therefore shows
 as a change in these two counts. For an NVMe multipath device the unit
 reads the ``stat`` of the device's one path, where requests merge. A job
+that reads has ``read_ios`` and ``read_merges`` in their place. A job
 file that starts several jobs sets ``group_reporting``, so fio reports
 the jobs as one entry. The task reads the first entry.
 
