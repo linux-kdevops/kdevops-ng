@@ -13,7 +13,9 @@ one. What needs root the developer does once, by hand, from the list in
 the documentation. No task or script runs, wraps or prints it, and a task
 that finds it missing points to that list. A run thus never changes the
 host behind the developer's back. In a guest that a run boots, a machine
-the run made for itself, tasks act as root over SSH.
+the run made for itself, tasks act as root over SSH. They do so too in a
+machine its administrator set aside to be tested, and never on the host
+(`designs/guests.md`, 8b).
 
 ## 2. The host provides the tools
 

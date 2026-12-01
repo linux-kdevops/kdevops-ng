@@ -438,9 +438,10 @@ A guest is not a host that an engine sends steps to:
 A machine that no run made is a host: bare metal, or an instance of a
 cloud, booted into the kernel under test (2a, 9b). The workflow runs
 there and its tasks take `--machine .host`, as `fio-host` does. Such a
-machine cannot be named with `--host`. A unit started with `--host`
-reads the checkout and writes its results at the host's paths, which
-only a guest that shares the developer's home has (5).
+machine is not named with `--host` as it stands. A unit started with
+`--host` reads the checkout and writes its results at the host's
+paths, which only a guest that shares the developer's home has (5,
+8b).
 
 Open:
 
@@ -449,6 +450,122 @@ Open:
 - No workflow is sent to a second host, and Dagu's configuration names
   no worker. Nothing carries a tree, a build or the records from the
   host that builds to the host that tests.
+
+## 8b. Remote machines under test
+
+A machine under test is one of three kinds, and the kinds differ in
+what the machine shares with the host:
+
+- A guest of the host. A run makes it, its root takes the developer's
+  key, and it mounts the developer's home at the host's paths (5). A
+  task reaches it with `--machine NAME`.
+- A remote machine: bare metal, an instance of a cloud, or a guest of
+  another host. `~/.ssh/guests.conf` reaches it as it reaches a guest,
+  and it shares no file with the host.
+- The host itself, which a task names `.host`.
+
+`--host` carries the bus of the machine's service manager over ssh and
+nothing else. The manager resolves every path of a unit on its own
+file system. A unit of `tasks/common/unit` names these:
+
+- the tree, as the unit's working directory;
+- `build/logs/` of the tree, for the two output files;
+- the tool, by its name on the machine's `PATH`, or a suite under
+  `~/.local/lib`;
+- a file of the checkout, as `tasks/kernel/files/efi-stub`;
+- the records, which krecord writes under `XDG_STATE_HOME`.
+
+A guest of the host has them all at the host's paths. A remote machine
+has none of them, so a task that runs a tool there has two things to
+get past: the right to start a unit, and the files.
+
+Measured on a remote machine with systemd 260, reached as the
+developer:
+
+- `systemctl --host` answers every question. The `is-active` tasks of
+  `tasks/qemu-system` and `tasks/blktests` work unchanged.
+- `systemd-run --host` is refused: starting a unit asks polkit for
+  `org.freedesktop.systemd1.manage-units`, which an administrator
+  alone has.
+- `--host` with `--user` is refused by the client, in systemd 262 too
+  (`bus_connect_transport()`), so no setting reaches a remote user
+  manager.
+
+### Right to start a unit
+
+A task acts as root in a machine under test, and never on the host
+(principle 1). The machine's administrator grants it once, by hand, in
+one of two ways:
+
+- Root's `authorized_keys` takes the developer's key, as a guest's
+  does, and the machine's entry in `~/.ssh/guests.conf` says
+  `User root`.
+- A polkit rule gives `manage-units` to a group the developer is in,
+  and the login stays the developer's. systemd hands polkit the unit's
+  name and the verb, so the rule can match them.
+
+The two grant the same thing. A unit of the system manager runs any
+command as root, and the caller picks the unit's name, so a rule that
+matches names limits nothing. The rule is preferred where root's login
+over ssh is closed.
+
+An unprivileged unit of a remote machine is a unit of the developer's
+manager there. Only a task started on that machine reaches it, with
+`--machine .host`, and the manager outlives the login where
+`loginctl enable-linger` is set, which polkit allows a developer for
+their own account.
+
+### Files of a remote machine
+
+No task copies a tree, a build or a tool to a machine (principle 2),
+and no task changes for a remote one. The machine gets its files in
+one of two ways:
+
+- The host's paths are mounted on the machine, from a file system both
+  reach. `--machine NAME` then works as for a guest, the engine stays
+  on the host, and the logs and records are written where `record`
+  reads them. A kernel that crashes the machine takes no engine with
+  it. Each build and each test's output crosses the network.
+- The machine is a host (8a). It holds a checkout, the tools and the
+  tree, the workflow runs there, and its tasks take `--machine .host`,
+  as `fio-host` does. The engine sends the workflow: a Dagu worker on
+  the machine takes the steps whose workflow asks for its labels, or
+  the developer starts Dagu there over ssh. A crash of the kernel
+  under test ends the engine with the step, and the records stay on
+  the machine.
+
+### Ansible in kdevops
+
+kdevops treats a guest and an instance of a cloud alike, because its
+one layer assumes nothing shared and brings everything itself:
+
+- An inventory names each machine, and every play connects to each
+  with ssh. `~/.ssh/guests.conf` is that inventory here, read by ssh
+  alone.
+- A play becomes root on each machine. Here that is root's key or the
+  polkit rule, granted once and outside a run.
+- Ansible copies a module to the machine for each task and runs it
+  there. Here the unit names a tool already on the machine, and the
+  log holds its command line (principle 5).
+- A role clones and builds the tree on each machine, or builds on the
+  host and shares the build over 9p, which only a guest of the host
+  can mount. It installs the packages a suite needs. Here the
+  developer gives the tree and the distribution gives the tools.
+- A role fetches the results to the host. Nothing does that here.
+
+What kdevops gains is one playbook for every kind of machine. It pays
+with a run that acts as root wherever it connects, installs what it
+needs, and leaves no line a developer can run again.
+
+Open:
+
+- No suite has run on a remote machine. Which of the two ways a suite
+  takes there is undecided: the mount keeps the engine away from the
+  kernel under test, and the host's way needs nothing shared.
+- `record` reads a machine's QEMU and its console, and
+  `tasks/qemu-system` resets it. A remote machine has neither.
+- No page lists the polkit rule or the key among what an administrator
+  sets up, and the rule has not been tried.
 
 ## 9. A suite's results lie with the tree whose kernel ran
 
