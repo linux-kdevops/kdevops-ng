@@ -324,8 +324,12 @@ system the job ran in, read before and after the job like the device's
 A kernel without ``CONFIG_IRQ_TIME_ACCOUNTING`` charges time by the
 tick, and no tick fires inside an interrupt handler. Its ``/proc/stat``
 shows no irq time, and the handlers' time falls to whatever the tick
-found after them, idle included. The kernels of
-:doc:`/tasks/kernel`'s profiles are built without it.
+found after them, idle included. The ``fio`` profile of
+:doc:`/tasks/kernel` builds the option, and the workflows that build a
+kernel for fio name the profile. With it the kernel times each handler,
+and leaves that time out of the run time of the thread it interrupted:
+the unit's own CPU time is smaller than on a kernel without it, and the
+two do not compare.
 
 A job file that starts several jobs sets ``group_reporting``, so fio
 reports the jobs as one entry. The task reads the first entry.

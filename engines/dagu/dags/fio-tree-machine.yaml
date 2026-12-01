@@ -42,7 +42,7 @@ params:
         description: A file of settings of yours for the machine, /dev/null for none.
       profile:
         type: string
-        default: guest+block-layer+nvm-express-driver
+        default: guest+fio+block-layer+nvm-express-driver
         description: The kernel profiles, joined by +.
 
 steps:

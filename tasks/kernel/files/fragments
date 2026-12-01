@@ -84,6 +84,7 @@ fs/tmpfs.config
 fs/gfs2.config
 builtin/fs/gfs2.config
 core/preempt.config
+core/irq-time-accounting.config
 mem/hugetlb.config
 mem/numa.config
 mem/ksm.config

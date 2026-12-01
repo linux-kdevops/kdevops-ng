@@ -379,6 +379,9 @@ profiles:
   under test, as in ``guest+block-layer``.
 - ``blktests`` builds what `blktests`_ requires of a kernel, and joins the
   ``guest`` and ``block-layer`` profiles: ``guest+blktests+block-layer``.
+- ``fio`` builds the accounting of interrupt time that a sample of
+  :doc:`fio` reads, and joins the ``guest`` profile and the profile of what
+  is under test: ``guest+fio+block-layer+nvm-express-driver``.
 - ``fedora`` builds what Fedora's userspace requires beyond the other profiles,
   such as the audit subsystem that Fedora's boot starts a daemon for. It joins
   the other profiles where the guest's disk is a Fedora image:

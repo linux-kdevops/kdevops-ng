@@ -32,7 +32,7 @@ params:
           name it in /dev/disk/by-id.
       profile:
         type: string
-        default: guest+block-layer+nvm-express-driver
+        default: guest+fio+block-layer+nvm-express-driver
         description: The kernel profiles, joined by +.
       jobs:
         type: array
