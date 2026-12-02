@@ -6,10 +6,11 @@ skip_examples: true
 # The engine is run from a terminal, and serves no page to log in to.
 auth:
   mode: none
-# What a step gets of the environment beyond Dagu's own list: the
-# developer's service manager, which runs each task's unit, where the
-# records and the machines lie, and the variables kbuild reads.
+# What a step gets of the environment beyond Dagu's own list: nix's
+# certificates, the developer's service manager, where the records and
+# the machines lie, and the variables kbuild reads.
 env_passthrough:
+  - NIX_SSL_CERT_FILE
   - XDG_RUNTIME_DIR
   - DBUS_SESSION_BUS_ADDRESS
   - XDG_STATE_HOME
