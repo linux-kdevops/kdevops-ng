@@ -64,7 +64,7 @@ params:
       samples:
         type: array
         items: {type: integer}
-        default: [1, 2, 3]
+        default: [1, 2, 3, 4, 5, 6]
         description: One number for each run of a job on each machine.
       records_commit:
         type: boolean

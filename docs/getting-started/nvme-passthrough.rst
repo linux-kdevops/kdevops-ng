@@ -209,7 +209,7 @@ It takes the tree as ``prep-fio`` does, and builds nothing that
        device=/dev/disk/by-id/nvme-eui.0123456789abcdef \
        records_commit=true
 
-Three samples a kernel of the nineteen jobs take about 5 hours.
+Six samples a kernel of the nineteen jobs take about 10 hours.
 ``'jobs=["randwrite-depth-1","randwrite-depth-4"]'`` runs some of them.
 Where the series' ``atomic-write-depth`` jobs follow the ``write-depth``
 jobs, merged atomic writes reach what the drive writes. Run nothing else

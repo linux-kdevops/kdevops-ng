@@ -378,7 +378,7 @@ configuration lines that every suite's machines share
 (:doc:`/tasks/qemu-system`), and run on four processors of the host. The
 fourth workflow starts the machine and waits for the guest to boot. It
 then runs the job and records the run, once for each number of
-``samples``. Without ``samples``, it runs the job three times. Without
+``samples``. Without ``samples``, it runs the job six times. Without
 ``device``, the job writes to the first namespace of QEMU's NVMe
 controller:
 
