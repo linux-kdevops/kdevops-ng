@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: copyleft-next-0.3.1
 # Usage: before LOG DEVICE RELEASE JOB
 #
-# The ExecStartPre= of tasks/fio/start's unit, on the machine under test:
+# The ExecStartPre= of a unit that runs a job (tasks/common/fio), on the
+# machine under test:
 # what a sample depends on, kept in LOG before the fio on PATH runs the
 # job file JOB. The machine's processors and memory in machine/; what the
 # device DEVICE is in device/, its block layer's view in sysfs and for

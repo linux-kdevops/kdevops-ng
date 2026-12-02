@@ -203,6 +203,10 @@ input that the file does not declare:
      - Starts a machine, runs a fio job once, writes the records of the
        run and stops the machine. Machines that take turns at one device
        use this workflow.
+   * - :src:`fio-perf <engines/dagu/dags/fio-perf.yaml>`
+     - Starts a machine, runs a fio job once under ``perf record`` and
+       stops the machine. ``fio-jobs`` runs it on both machines after a
+       job's samples (:doc:`/tasks/fio`).
    * - :src:`series <engines/dagu/dags/series.yaml>`
      - Applies a series posted to a list, builds the series and its
        base, and checks both. Then runs each machine's group on both
@@ -253,6 +257,7 @@ run again.
 
 ``fio`` and ``fio-series`` run ``fio-sample`` for each run. With
 ``alone=true``, ``fio-series`` runs ``fio-sample-alone`` instead.
+``fio-jobs`` runs ``fio-series`` and then ``fio-perf`` for each job.
 
 Check a series
 ==============

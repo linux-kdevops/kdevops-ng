@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+description: >-
+  Start a machine, run a fio job once in it under perf record, and stop
+  the machine: where the kernel of a Linux tree spends the job's time,
+  beside what the job's samples say it took (docs/tasks/fio.rst).
+working_dir: ../../..
+type: chain
+params:
+  schema:
+    type: object
+    required: [machine, directory, job, device]
+    additionalProperties: false
+    properties:
+      machine:
+        type: string
+        pattern: "^[a-z0-9-]+$"
+        description: "The machine, a guest: its root samples every processor."
+      directory: {type: string, description: The Linux tree whose kernel it boots.}
+      job: {type: string, description: A job under tasks/fio/files/jobs.}
+      device: {type: string, description: The device the job writes to, and overwrites.}
+
+# One device goes to one machine at a time.
+handler_on:
+  exit:
+    run: tasks/qemu-system/stop --machine "${machine}"
+
+steps:
+  - id: qemu_system_start
+    run: tasks/qemu-system/start --machine "${machine}"
+
+  - id: qemu_system_is_active
+    run: tasks/qemu-system/is-active --machine "${machine}"
+    retry_policy:
+      limit: 60
+      interval_sec: 2
+
+  - id: fio_perf
+    run: >-
+      tasks/fio/perf --directory ${directory} --machine "${machine}"
+      --job "${job}" --device "${device}"

@@ -48,6 +48,12 @@ params:
         description: >-
           Whether each machine runs alone, started for its sample and
           stopped after it: for machines given one device of the host.
+      perf:
+        type: boolean
+        default: true
+        description: >-
+          Whether each job runs once more on each machine under perf
+          record, after its samples.
       records_commit:
         type: boolean
         default: false
@@ -76,3 +82,35 @@ steps:
               samples: ${samples}
               alone: ${alone}
               records_commit: ${records_commit}
+        # A profile takes time from the job it samples, so it is a run of
+        # its own and no sample.
+        - id: fio_perf_base
+          depends: [fio_series]
+          action: dag.run
+          with:
+            dag: fio-perf
+            params:
+              machine: ${machine}-base
+              directory: ${base}
+              job: ${foreach.job}
+              device: ${device}
+          preconditions:
+            - condition: "${perf}"
+              expected: "true"
+          continue_on:
+            skipped: true
+        - id: fio_perf_series
+          depends: [fio_perf_base]
+          action: dag.run
+          with:
+            dag: fio-perf
+            params:
+              machine: ${machine}-series
+              directory: ${series}
+              job: ${foreach.job}
+              device: ${device}
+          preconditions:
+            - condition: "${perf}"
+              expected: "true"
+          continue_on:
+            skipped: true

@@ -340,20 +340,28 @@ and leaves that time out of the run time of the thread it interrupted:
 the unit's own CPU time is smaller than on a kernel without it, and the
 two do not compare.
 
-The numbers say how much time a job took and not where. The guest has
-:cmd:`perf` for that: while a sample runs in a machine, record every
-processor for 20 s and print what took the most time, with the chain of
-callers of each:
+The numbers say how much time a job took and not where.
+:src:`tasks/fio/perf` runs the job once more, under :cmd:`perf`
+``record``, in a guest, whose root samples every processor 99 times a
+second for as long as fio runs:
 
 .. code-block:: console
    :caption: host
    :class: cmd-host
 
-   $ ssh fio-knix-limits-series 'perf record --all-cpus --call-graph fp --output /tmp/perf.data sleep 20'
-   $ ssh fio-knix-limits-series 'perf report --input /tmp/perf.data --no-children --stdio' >write-depth-16.perf
+   $ tasks/fio/perf --directory ~/linux --machine fio-mam-series \
+       --job atomic-write --device /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme0_1
 
-Sampling costs the job time, so run the job for the profile alone, with
-a sample's number of its own and without ``records_commit``.
+The task writes ``perf.data`` to ``build/logs/fio-perf/JOB/`` of the
+tree, and beside it ``report``, what :cmd:`perf` ``report`` prints of
+it in the guest: the functions that took the most time, each with the
+chain of its callers. Sampling takes time from the job, so the run is
+filed as no sample, and the task takes no ``.host``. The ``fio-perf``
+workflow starts the machine for it and stops it. ``fio-jobs`` runs that
+workflow for each job on the base's machine and on the series', after
+the job's samples, and so do ``prep-fio`` and ``fio-limits``;
+``perf=false`` leaves the profiles out. A guest has :cmd:`perf` from the
+``fio`` profile of its disk, or from the system of the Nix store.
 
 A job file that starts several jobs sets ``group_reporting``, so fio
 reports the jobs as one entry. The task reads the first entry.

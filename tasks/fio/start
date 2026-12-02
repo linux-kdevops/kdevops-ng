@@ -19,15 +19,11 @@ host=$machine
 # cgroup v2 always counts CPU time, so systemd 258 ignores CPUAccounting.
 settings+=(--property=IOAccounting=yes --property=MemoryAccounting=yes)
 . "$(dirname "$0")/../common/unit"
-files=$(realpath "$(dirname "$0")")/files
-release=$(<"$build/include/config/kernel.release")
+. "$(dirname "$0")/../common/fio"
 
 transcript
 status=0
-# The job files expand ${DEVICE}, ${IU}, ${BATCH} and more, which before
-# writes to the environment file the unit reads as fio starts.
-"${unit[@]}" --property=EnvironmentFile=-"$directory/$log/environment" \
-	--property=ExecStartPre="$files/before $directory/$log $device $release $files/jobs/$job.fio" \
+"${unit[@]}" "${prepared[@]}" \
 	--property=ExecStopPost="$files/after $directory/$log $name $scope" \
 	fio --output-format=json "$files/jobs/$job.fio" || status=$?
 # fio exits 1 for a job that found an error and for a job file it could

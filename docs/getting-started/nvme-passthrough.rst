@@ -170,6 +170,11 @@ merges on both kernels:
 ``prep-fio`` takes ``jobs`` and ``samples`` as ``fio-jobs`` does, and
 needs neither the two trees nor the shape.
 
+After a job's samples, each machine runs the job once more under
+:cmd:`perf` ``record``. The profile of each kernel is ``report`` in
+``build/logs/fio-perf/JOB/`` of its tree (:doc:`/tasks/fio`), and
+``perf=false`` leaves it out.
+
 A format changes what the drive reports of itself, so the records keep
 the samples of each format apart. For a second format, run
 ``nvme-format``, ``fio-precondition`` and ``fio-jobs`` again in that
@@ -209,7 +214,8 @@ It takes the tree as ``prep-fio`` does, and builds nothing that
        device=/dev/disk/by-id/nvme-eui.0123456789abcdef \
        records_commit=true
 
-Six samples a kernel of the nineteen jobs take about 10 hours.
+Six samples a kernel of the nineteen jobs, and their profiles, take
+about 11.5 hours.
 ``'jobs=["randwrite-depth-1","randwrite-depth-4"]'`` runs some of them.
 Where the series' ``atomic-write-depth`` jobs follow the ``write-depth``
 jobs, merged atomic writes reach what the drive writes. Run nothing else
@@ -224,7 +230,8 @@ stop. Ten samples a kernel make 20 samples, about 50 minutes a job.
 ``atomic-merge``, ``atomic-verify`` and ``atomic-verify-merge`` run for
 seconds, so the 20 samples of each take about 10 minutes, mostly boots.
 The seven jobs ``fio-jobs`` runs by default take about 4 hours. These
-are the times of a run on a 15.36 TB drive through VFIO.
+are the times of a run on a 15.36 TB drive through VFIO, and the two
+profiles of a job add two samples' time to them.
 
 ``fio-precondition`` writes the drive's capacity once. The pass takes
 at least the capacity divided by the drive's rate of sequential writes,

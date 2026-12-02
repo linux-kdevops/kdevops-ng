@@ -989,6 +989,16 @@ differs from blktests in these.
   `device/counters`: the head counts bios, and requests merge on the
   path's queue. A sample starts at
   `job_start`: `timestamp_ms` is when fio wrote the document.
+- A profile is a run of its own, `tasks/fio/perf`, and no option of
+  a start: sampling takes time from the job, so a profiled run is no
+  sample, and a task does not choose how it works (T5). Its unit is a
+  start's but for `perf record` before fio, and `tasks/common/fio`
+  holds what the two share. perf samples every processor, which takes
+  root's capabilities, so the task runs in guests alone. The report
+  is made in the guest, whose kernel names its own symbols. It goes to
+  `build/logs/fio-perf/JOB/` and to no record: kresults has no reader
+  for a profile. `fio-jobs` profiles each job on both machines after
+  its samples.
 - A pass means the job ran to the end. Whether its numbers are good is
   for the records to say, against another build's.
 - The machine's record names its QEMU and its shape, and the host's

@@ -51,6 +51,12 @@ params:
         items: {type: integer}
         default: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
         description: One number for each run of a job on each machine.
+      perf:
+        type: boolean
+        default: true
+        description: >-
+          Whether each job runs once more on each machine under perf
+          record, after its samples.
       records_commit:
         type: boolean
         default: false
@@ -128,4 +134,5 @@ steps:
         jobs: ${jobs}
         device: ${device}
         samples: ${samples}
+        perf: ${perf}
         records_commit: ${records_commit}
