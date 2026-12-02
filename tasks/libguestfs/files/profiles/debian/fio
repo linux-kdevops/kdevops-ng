@@ -1,3 +1,5 @@
 # SPDX-License-Identifier: copyleft-next-0.3.1
 # The libraries are those of the engines and options the jobs name.
 install gcc,make,libaio-dev,liburing-dev,zlib1g-dev
+# perf says where a kernel spends a job's time (docs/tasks/fio.rst).
+install linux-perf

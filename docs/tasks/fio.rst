@@ -340,6 +340,21 @@ and leaves that time out of the run time of the thread it interrupted:
 the unit's own CPU time is smaller than on a kernel without it, and the
 two do not compare.
 
+The numbers say how much time a job took and not where. The guest has
+:cmd:`perf` for that: while a sample runs in a machine, record every
+processor for 20 s and print what took the most time, with the chain of
+callers of each:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ ssh fio-knix-limits-series 'perf record --all-cpus --call-graph fp --output /tmp/perf.data sleep 20'
+   $ ssh fio-knix-limits-series 'perf report --input /tmp/perf.data --no-children --stdio' >write-depth-16.perf
+
+Sampling costs the job time, so run the job for the profile alone, with
+a sample's number of its own and without ``records_commit``.
+
 A job file that starts several jobs sets ``group_reporting``, so fio
 reports the jobs as one entry. The task reads the first entry.
 

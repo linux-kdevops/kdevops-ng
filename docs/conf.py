@@ -99,6 +99,7 @@ cmd_links = {
     "ssh": "https://man.openbsd.org/ssh",
     "jq": "https://jqlang.org/manual/",
     "nvme": "https://github.com/linux-nvme/nvme-cli",
+    "perf": "https://perfwiki.github.io/main/",
     "journalctl": "https://www.freedesktop.org/software/systemd/man/latest/journalctl.html",
     "systemd-ssh-proxy": "https://www.freedesktop.org/software/systemd/man/latest/systemd-ssh-proxy.html",
     "git": "https://git-scm.com/docs/git",
