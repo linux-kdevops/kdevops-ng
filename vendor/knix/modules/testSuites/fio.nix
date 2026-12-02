@@ -4,14 +4,19 @@
 #
 # Upstream: https://github.com/axboe/fio
 #
-# Ships fio and declares the fio@<name>.service template unit, so a job is
-# a systemd object that is started, inspected and stopped by name, and
-# whose output is in the journal under one invocation id. The job file is
-# written to the unit's state directory before the run, so changing a job
-# needs no closure rebuild.
+# Ships fio and perf, and declares the fio@<name>.service template unit,
+# so a job is a systemd object that is started, inspected and stopped by
+# name, and whose output is in the journal under one invocation id. The
+# job file is written to the unit's state directory before the run, so
+# changing a job needs no closure rebuild.
 { pkgs, ... }:
 {
-  environment.systemPackages = [ pkgs.fio ];
+  # perf beside fio: a job's report says how long the kernel took, and a
+  # profile taken while the job runs says where.
+  environment.systemPackages = [
+    pkgs.fio
+    pkgs.perf
+  ];
 
   # %i names a job. Whatever drives the unit writes the job file to
   # /var/lib/fio/%i/job.fio, where StateDirectory= puts the unit's working
