@@ -355,8 +355,12 @@ second for as long as fio runs:
 The task writes ``perf.data`` to ``build/logs/fio-perf/JOB/`` of the
 tree, and beside it ``report``, what :cmd:`perf` ``report`` prints of
 it in the guest: the functions that took the most time, each with the
-chain of its callers. Sampling takes time from the job, so the run is
-filed as no sample, and the task takes no ``.host``. The ``fio-perf``
+chain of its callers. Each function has three columns, its cycles, its
+instructions and its reference cycles, as a share and as a count. A
+processor that runs slower takes more seconds for the same instructions,
+so two jobs compare by their instructions. Sampling takes time from the
+job, so the run is filed as no sample, and the task takes no ``.host``.
+The ``fio-perf``
 workflow starts the machine for it and stops it. ``fio-jobs`` runs that
 workflow for each job on the base's machine and on the series', after
 the job's samples, and so do ``prep-fio`` and ``fio-limits``;

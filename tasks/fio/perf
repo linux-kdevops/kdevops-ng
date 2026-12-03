@@ -24,8 +24,12 @@ transcript
 # 99 samples a second of each processor: perf's default of 4000 writes
 # gigabytes for the processors of a NUMA node over two minutes.
 "${unit[@]}" "${prepared[@]}" \
-	perf record --all-cpus --call-graph fp --freq 99 --output "$data" -- \
+	perf record --all-cpus --call-graph fp --freq 99 --output "$data" \
+	--event '{cycles,instructions,ref-cycles}:S' -- \
 	fio --output-format=json "$files/jobs/$job.fio"
 # The guest's kernel names its own symbols, so the report is made there.
+# A column for each event: a processor's seconds follow its frequency,
+# its instructions do not.
 "${unit[@]}" --property=StandardOutput=truncate:"$directory/$log/report" \
-	perf report --input "$data" --no-children --stdio
+	perf report --input "$data" --no-children --stdio --group \
+	--show-total-period
