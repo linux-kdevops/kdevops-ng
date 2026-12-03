@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/kvcache/record --directory DIR --machine NAME --config NAME --preset PRESET --shape HEX
+##
+## File the sample tasks/kvcache/start left of the preset PRESET, as a
+## record of the build in the Linux tree in DIR under vLLM's configuration
+## NAME. NAME is the running machine it ran in and HEX its shape, or
+## .host and an empty HEX where it ran on this host:
+##
+##   tasks/kvcache/record --directory ~/linux --machine .host \
+##       --config lmcache --preset swebench-realistic --shape ''
+##
+## Its tool's output and the metrics go to build/logs/kvcache-record/ of DIR.
+. "$(dirname "$0")/../common/task"
+: "${machine:?} ${config:?} ${preset:?} ${shape?}"
+# tasks/common/kbuild names the build's .config in $config.
+setup=$config
+. "$(dirname "$0")/../common/kbuild"
+settings+=(--property=StateDirectory=krecords)
+. "$(dirname "$0")/../common/unit"
+files=$(realpath "$(dirname "$0")")/files
+configs=$(realpath "$(dirname "$0")/../vllm")/files/configs
+sample=$build/logs/kvcache-start/$preset
+exit_status=$(<"$sample/exit")
+started=$(<"$sample/started")
+# A machine's record names its QEMU and its shape, and the host's none.
+virtual=()
+if [ "$machine" != .host ]; then
+	: "${shape:?}"
+	pid=$(systemctl --user show --property=MainPID --value "qemu-system@$machine.service")
+	virtual=(--qemu "$(readlink "/proc/$pid/exe")" --shape "$shape")
+elif [ -n "$shape" ]; then
+	echo "$0: a run on this host has no shape: give --shape ''" >&2
+	exit 2
+fi
+
+transcript
+jq --raw-output --rawfile peak "$sample/server/memory.peak" \
+	--from-file "$files/metrics.jq" "$sample/summary.json" | tee "$log/metrics"
+seconds=$(jq .wall_seconds "$sample/summary.json")
+# krecord reads the variables it records from its environment: the
+# replay's, and the server's where its configuration has any.
+"${unit[@]}" --property=EnvironmentFile="$files/environment" \
+	--property=EnvironmentFile=-"$configs/$setup.env" \
+	krecord sample --command "kvcache-bench --preset $preset" \
+	--output "kvcache-bench/$setup/$preset.json" --exit "$exit_status" \
+	--started "$started" --seconds "$seconds" \
+	--machine "$sample/machine" "${virtual[@]}" \
+	--resources "$sample/cgroup" --metrics "$log/metrics" \
+	--job "$configs/$setup.yaml" --line "$sample/unit" \
+	--output-file "$sample/stderr" "${config[@]}" "${producer[@]}"

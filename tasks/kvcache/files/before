@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# Usage: before LOG RELEASE LIST
+#
+# The ExecStartPre= of tasks/kvcache/start's unit, on the machine under
+# test: what a sample depends on, kept in LOG before the replay runs. The
+# machine's processors and memory, and the build of each tool that LIST
+# names (tasks/common/tools), in machine/.
+#
+# It fails where the kernel running is not of the release RELEASE, the
+# one a record would name.
+set -o errexit -o nounset -o pipefail
+log=$1 release=$2 list=$3
+# The replay's stdout and stderr are the record's, so this writes to
+# neither but for the reason it stops.
+exec >"$log/before.log" 2>&1
+fail() {
+	echo "$0: $*" | tee --append "$log/stderr"
+	exit 1
+}
+[ "$(uname --kernel-release)" = "$release" ] ||
+	fail "the kernel running is $(uname --kernel-release), not $release"
+rm --recursive --force --verbose "$log/machine" "$log/cgroup" "$log/server" \
+	"$log/exit" "$log/unit" "$log/started" "$log/summary.json" \
+	"$log/turns.json" "$log/failures.json"
+mkdir --verbose "$log/machine"
+cp --verbose /proc/cpuinfo /proc/meminfo /proc/sys/kernel/arch "$log/machine"
+"$(dirname "$0")/../../common/tools" "$log/machine/tools" "$list" ||
+	fail "no build of a tool the replay runs with, see before.log"

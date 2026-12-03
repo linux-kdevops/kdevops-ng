@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# Eight sessions, two at a time: a replay of minutes.
+KVBENCH_SESSIONS=8
+KVBENCH_WORKERS=2
+KVBENCH_MAX_TOKENS=256

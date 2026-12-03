@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/kvcache/start --directory DIR --machine NAME --config NAME --preset PRESET
+##
+## Replay the sessions of kvcache-bench's preset PRESET once against the
+## vLLM of the configuration NAME, which systemd starts for it, in the
+## machine NAME that boots the kernel the Linux tree in DIR built, or on
+## this host, booted into it, where NAME is .host. What the replay
+## measured and what the run depended on go to
+## build/logs/kvcache-start/PRESET/ of DIR, in place of the run before:
+##
+##   tasks/kvcache/start --directory ~/linux --machine .host \
+##       --config lmcache --preset swebench-realistic
+. "$(dirname "$0")/../common/task"
+: "${machine:?} ${config:?} ${preset:?}"
+# tasks/common/kbuild names the build's .config in $config.
+setup=$config
+. "$(dirname "$0")/../common/kbuild"
+object=$preset
+host=$machine
+# The replay keeps the dataset it downloads under ~/.cache. The kernel
+# counts the unit's memory and I/O, which after keeps for the record.
+settings+=(--property=ReadWritePaths="$HOME/.cache"
+	--property=IOAccounting=yes --property=MemoryAccounting=yes)
+. "$(dirname "$0")/../common/unit"
+files=$(realpath "$(dirname "$0")")/files
+release=$(<"$build/include/config/kernel.release")
+server=vllm@$setup.service
+ready=vllm-ready@$setup.service
+
+transcript
+"${unit[@]}" --property=Requires="$ready" --property=After="$ready" \
+	--property=EnvironmentFile="$files/environment" \
+	--property=ExecStartPre="$files/before $directory/$log $release $files/tools" \
+	--property=ExecStopPost="$files/after $directory/$log $name $server $scope" \
+	kvcache-bench --preset "$preset" --output "$directory/$log"

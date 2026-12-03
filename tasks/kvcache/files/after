@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# Usage: after LOG UNIT SERVER [--user]
+#
+# The ExecStopPost= of tasks/kvcache/start's unit UNIT, run by the
+# service manager --user names or by the system's: what the run left,
+# kept in LOG beside what before kept. The replay's exit status, when it
+# started, the line the manager ran, and what the kernel counted of the
+# unit in cgroup/ and of the server's unit SERVER in server/, read once
+# the replay is done and while the server still runs.
+set -o errexit -o nounset -o pipefail
+log=$1 unit=$2 server=$3
+shift 3
+# The replay's stdout and stderr are the record's.
+exec >"$log/after.log" 2>&1
+echo "$EXIT_STATUS" >"$log/exit"
+systemctl "$@" show --property=ExecStart "$unit" >"$log/unit"
+date --utc --date="$(systemctl "$@" show --timestamp=unix \
+	--property=ExecMainStartTimestamp --value "$unit")" +%FT%TZ >"$log/started"
+keep() {
+	mkdir --verbose "$log/$1"
+	for file in cpu.stat cpu.pressure io.stat io.pressure memory.events \
+		memory.peak memory.pressure memory.stat memory.swap.peak pids.peak; do
+		[ ! -f "/sys/fs/cgroup$2/$file" ] ||
+			cp --verbose "/sys/fs/cgroup$2/$file" "$log/$1"
+	done
+}
+keep cgroup "$(cut --delimiter=: --fields=3 /proc/self/cgroup)"
+keep server "$(systemctl "$@" show --property=ControlGroup --value "$server")"

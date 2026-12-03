@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/vllm/stop --machine NAME --config NAME
+##
+## Stop the vLLM that serves the configuration NAME in the machine NAME,
+## or on this host where NAME is .host, so that the next replay starts a
+## server with an empty cache:
+##
+##   tasks/vllm/stop --machine .host --config lmcache
+. "$(dirname "$0")/../common/task"
+: "${machine:?} ${config:?}"
+host=$machine
+. "$(dirname "$0")/../common/manager"
+
+transcript
+systemctl "${manager[@]}" stop "vllm@$config.service"

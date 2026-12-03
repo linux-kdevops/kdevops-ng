@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# prefix, with LMCache as vLLM's KV connector. LMCache from 0.5 ships
+# the connector itself, which vLLM loads by its module's path.
+model: Qwen/Qwen2.5-0.5B-Instruct
+max-model-len: 32768
+enable-prefix-caching: true
+kv-transfer-config: '{"kv_connector": "LMCacheConnectorV1Dynamic", "kv_role": "kv_both", "kv_connector_module_path": "lmcache.integration.vllm.lmcache_connector_v1"}'
