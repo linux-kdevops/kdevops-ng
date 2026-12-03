@@ -662,7 +662,9 @@ The host needs:
 - :cmd:`nvme`, to read a device of the host's own.
 
 Debian and Ubuntu install :cmd:`nvme` in ``/usr/sbin``, which has to be on
-your ``PATH``. The disk needs what the :doc:`libguestfs` tasks list.
+your ``PATH``. The disk needs what the :doc:`libguestfs` tasks list. The
+host's governor has to be ``performance``, or a job's seconds follow the
+frequency of its processors (:ref:`requirements-frequency`).
 
 .. tab-set::
    :sync-group: distro

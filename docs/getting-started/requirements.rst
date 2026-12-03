@@ -537,11 +537,24 @@ and need no second setup.
 Processor frequency
 ===================
 
-Skip this section unless two fio jobs are compared by their seconds, the
-processors' busy time in a sample or a unit's CPU time
-(:doc:`/tasks/fio`). A guest has no governor. The host's governor sets
-the frequency of each processor, and so of those that run a guest's
-processors. Read the governor:
+The fio tasks need the host's governor at ``performance``, for a job on
+the host and for one in a guest. The governor sets the frequency of each
+processor. ``schedutil``, ``ondemand`` and ``powersave`` lower it on a
+processor with little load, and a job then takes more seconds for the
+same instructions.
+
+On one host, a job of merged writes kept the 48 processors of a guest
+busy for 391 s under ``schedutil`` and for 142 s under ``performance``.
+A job of unmerged writes took 233 s and 221 s. The first governor says
+that merging costs processor time, and the second that it saves a third
+of it. Throughput and latency were the same under both.
+
+A guest needs no setting. QEMU gives a guest no control of the
+frequency, so a guest's kernel has no governor. Each of the guest's
+processors is a thread of QEMU on the host, and the host's governor
+sets its frequency as it does for any thread.
+
+Read the governor:
 
 .. code-block:: console
    :caption: host
@@ -552,11 +565,8 @@ processors. Read the governor:
    $ cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor
    schedutil
 
-``schedutil``, ``ondemand`` and ``powersave`` lower the frequency of a
-processor with little load. A job that loads its processors less then
-runs at a lower frequency, and takes more seconds for the same
-instructions. ``performance`` keeps every processor at its highest
-frequency. Root sets it, until the next boot:
+Root sets ``performance`` on every processor. The setting lasts until
+the next boot:
 
 .. code-block:: console
    :caption: host
@@ -565,11 +575,10 @@ frequency. Root sets it, until the next boot:
    $ echo performance |
        sudo tee /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor
 
-To put it back, write the governor read before to the same files. The
-samples taken under one governor do not compare with those taken under
-another, and a record does not name the host's governor. A
-:ref:`profile <fio-profile>` counts instructions, which no governor
-changes.
+A record does not name the host's governor. The seconds in samples
+taken under two governors do not compare, so file them in two branches
+of the records. A :ref:`profile <fio-profile>` counts instructions,
+which no governor changes.
 
 Requirements of each part
 =========================
@@ -582,8 +591,9 @@ Each part of kdevops-ng lists the tools it needs on its own page:
   and two packages that hold distributions' GPG keys.
 - :ref:`The knix tasks <requirements-knix>`: Nix.
 - :ref:`The dracut task <requirements-dracut>`: `dracut`_.
-- :ref:`The fio tasks <requirements-fio>`: :cmd:`jq`, and for a real
-  device :ref:`root's one-time setup of it <requirements-fio-device>`.
+- :ref:`The fio tasks <requirements-fio>`: :cmd:`jq`, the host's
+  :ref:`governor <requirements-frequency>`, and for a real device
+  :ref:`root's one-time setup of it <requirements-fio-device>`.
 - :ref:`The kernel tasks <requirements-kernel>`: :cmd:`make`, a compiler
   and `Perl`_, and for each check the tool that the check runs.
 - :ref:`The QEMU tasks <requirements-qemu>`: `Meson`_, :cmd:`make`, a
