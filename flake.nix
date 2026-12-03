@@ -195,8 +195,7 @@
               pkgs.qemu
               pkgs.virtiofsd
               pkgs.socat
-              # With GSSAPI, which Ubuntu's /etc/ssh/ssh_config sets.
-              pkgs.opensshWithKerberos
+              pkgs.openssh_gssapi
               pkgs.cargo
               # What tasks/kernel/clang-tidy runs.
               pkgs.clang-tools
