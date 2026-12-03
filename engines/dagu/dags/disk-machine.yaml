@@ -54,30 +54,37 @@ steps:
     continue_on:
       skipped: true
 
+  - id: qemu_system_state_directory
+    run: >-
+      engines/dagu/facts directory --
+      tasks/qemu-system/state-directory --machine "${machine}"
+    outputs:
+      - name: directory
+
   - id: libguestfs_overlay
     run: >-
       tasks/libguestfs/overlay
-      --directory ~/.local/state/qemu-system/${machine}
+      --directory ${steps.qemu_system_state_directory.outputs.directory}
       --backing-file ~/.local/state/machines/${distribution}.qcow2
 
   - id: libguestfs_resize
     run: >-
       tasks/libguestfs/resize
-      --directory ~/.local/state/qemu-system/${machine} --size "${size}"
+      --directory ${steps.qemu_system_state_directory.outputs.directory} --size "${size}"
 
   - id: libguestfs_customize
     run: >-
       tasks/libguestfs/customize
-      --directory ~/.local/state/qemu-system/${machine}
+      --directory ${steps.qemu_system_state_directory.outputs.directory}
       --hostname "${machine}" --ssh-inject ${ssh_inject}
 
   - id: libguestfs_install
     run: >-
       tasks/libguestfs/install
-      --directory ~/.local/state/qemu-system/${machine}
+      --directory ${steps.qemu_system_state_directory.outputs.directory}
       --distribution "${distribution}" --profile disk
 
   - id: libguestfs_disk
     run: >-
       tasks/libguestfs/disk
-      --directory ~/.local/state/qemu-system/${machine}
+      --directory ${steps.qemu_system_state_directory.outputs.directory}

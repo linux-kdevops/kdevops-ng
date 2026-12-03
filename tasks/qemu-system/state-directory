@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/qemu-system/state-directory --machine NAME
+##
+## Print directory=DIR, the state directory of the machine NAME, where
+## its unit runs and its disk goes: qemu-system/NAME under
+## XDG_STATE_HOME or ~/.local/state. The machine need not be made:
+##
+##   tasks/qemu-system/state-directory --machine blktests-nvme-tcp-base
+. "$(dirname "$0")/../common/task"
+: "${machine:?}"
+# The unit's StateDirectory=, which systemd before 254 keeps under
+# ~/.config, where such a host sets XDG_STATE_HOME.
+state=${XDG_STATE_HOME:-$HOME/.local/state}/qemu-system/$machine
+
+transcript
+echo "directory=$state"

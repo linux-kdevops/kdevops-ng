@@ -57,8 +57,15 @@ steps:
     continue_on:
       skipped: true
 
+  - id: qemu_system_state_directory
+    run: >-
+      engines/dagu/facts directory --
+      tasks/qemu-system/state-directory --machine "${machine}"
+    outputs:
+      - name: directory
+
   - id: libguestfs_overlay
     run: >-
       tasks/libguestfs/overlay
-      --directory ~/.local/state/qemu-system/${machine}
+      --directory ${steps.qemu_system_state_directory.outputs.directory}
       --backing-file ~/.local/state/machines/fstests-${distribution}/work.qcow2

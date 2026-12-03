@@ -165,6 +165,10 @@ family stay, since the family's other machines read them.
 once the machines are gone. :src:`machines <tasks/qemu-system/machines>`
 lists the machines of a family that have a file, as ``machine=`` facts,
 and the number of machines as ``machines=``.
+:src:`state-directory <tasks/qemu-system/state-directory>` prints
+``directory=DIR``, a machine's state directory: ``qemu-system/NAME``
+under ``XDG_STATE_HOME``, or under ``~/.local/state``. The workflows
+that make a machine with a disk put the disk there.
 
 :src:`tasks/qemu-system/files/machines` holds machine files to copy and
 change: a guest that boots a tree's kernel, the same guest with an NVMe
