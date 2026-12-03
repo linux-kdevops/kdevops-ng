@@ -146,9 +146,11 @@
       # evaluated) and takes the matching values from the overlaid pkgs.
       packages = forAllSystems (
         pkgs:
-        # Unfree packages (the NVIDIA driver) stay out: they evaluate only
-        # under allowUnfree, which a system enables, not the flake.
-        nixpkgs.lib.filterAttrs (_: p: !(p.meta.unfree or false)) (
+        # What nixpkgs refuses to evaluate stays out: the unfree packages
+        # (the NVIDIA driver), which need allowUnfree, and those with a
+        # dependency that does not build for the system, as vLLM's CPU
+        # build on aarch64.
+        nixpkgs.lib.filterAttrs (_: p: (builtins.tryEval p.drvPath).success) (
           builtins.intersectAttrs (import ./pkgs { }) pkgs
         )
         // {
@@ -161,6 +163,39 @@
             ;
         }
       );
+
+      # The inference stack built with CUDA, which is unfree and so not in
+      # packages, for a host that is not NixOS:
+      #   nix build .#cuda.vllm-units
+      # A host with one GPU generation narrows the build to it by
+      # overriding cudaCapabilities, as profiles.gpu does for a system.
+      legacyPackages = nixpkgs.lib.genAttrs systems (system: {
+        cuda = nixpkgs.lib.makeOverridable (
+          {
+            cudaCapabilities ? [ ],
+          }:
+          let
+            pkgs = import nixpkgs {
+              inherit system;
+              overlays = [ self.overlays.default ];
+              config = {
+                allowUnfree = true;
+                cudaSupport = true;
+              }
+              // nixpkgs.lib.optionalAttrs (cudaCapabilities != [ ]) { inherit cudaCapabilities; };
+            };
+          in
+          {
+            inherit (pkgs)
+              kvcache-bench
+              lmcache
+              vllm
+              vllm-lmcache
+              vllm-units
+              ;
+          }
+        ) { };
+      });
 
       # Reproducible build toolchains usable on any host (NixOS or not). Nix
       # provides the environment; the build picks the compiler/flags inside it.

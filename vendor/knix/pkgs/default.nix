@@ -39,9 +39,24 @@ pkgs: {
   nvme-bpf = pkgs.callPackage ./nvme-bpf/package.nix { };
   pynfs = pkgs.callPackage ./pynfs/package.nix { };
   systing = pkgs.callPackage ./systing/package.nix { };
+  # nixpkgs marks vLLM's CUDA build broken and says no reason, though the
+  # recipe carries all of the CUDA build; the mark is lifted so the build
+  # is tried, and a failure shows what an overlay has to fix. It refuses
+  # aarch64 for the Arm Compute Library that the CPU extension clones as
+  # it builds, which the CUDA build leaves out.
+  vllm = pkgs.pkgsUnstable.python313Packages.vllm.overrideAttrs (old: {
+    meta =
+      old.meta
+      // {
+        broken = false;
+      }
+      // pkgs.lib.optionalAttrs (pkgs.config.cudaSupport or false) {
+        badPlatforms = pkgs.lib.remove "aarch64-linux" old.meta.badPlatforms;
+      };
+  });
   # vLLM imports the LMCache connector from its own Python environment.
-  vllm-lmcache = pkgs.pkgsUnstable.python313.withPackages (ps: [
-    ps.vllm
+  vllm-lmcache = pkgs.pkgsUnstable.python313.withPackages (_: [
+    pkgs.vllm
     pkgs.lmcache
   ]);
   vllm-units = pkgs.callPackage ./vllm-units/package.nix { };

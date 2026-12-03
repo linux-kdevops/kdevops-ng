@@ -11,22 +11,14 @@
 # systemd starts the server and holds the replay until the server answers.
 #
 # vLLM, torch and LMCache come from pkgsUnstable, the one Python
-# environment vLLM imports the LMCache connector from. vLLM runs on the
-# CPU, where LMCache has no connector and falls back to recomputing. The
-# gpu profile would make them the CUDA builds, but nixpkgs marks vLLM's
-# CUDA build broken, so the two are refused together.
+# environment vLLM imports the LMCache connector from. They are the CPU
+# builds, where LMCache has no connector and falls back to recomputing,
+# and the CUDA builds on a system that also imports the gpu profile.
 #
 # Source: https://github.com/vllm-project/vllm
 # Source: https://github.com/LMCache/LMCache
-{ config, pkgs, ... }:
+{ pkgs, ... }:
 {
-  assertions = [
-    {
-      assertion = !(config.nixpkgs.config.cudaSupport or false);
-      message = "testSuites.kvcache: nixpkgs marks vLLM's CUDA build broken, so it cannot be composed with profiles.gpu yet.";
-    }
-  ];
-
   systemd.packages = [ pkgs.vllm-units ];
 
   environment.systemPackages = [
