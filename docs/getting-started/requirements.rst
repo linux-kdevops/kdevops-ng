@@ -505,16 +505,28 @@ runs:
    LimitMEMLOCK=infinity
 
 The binding holds the device for the guests on every boot. The host's
-kernel then has none of an NVMe controller's namespaces to run a job on.
-Before the runs on bare metal, root gives the device back to its driver:
+kernel then has none of an NVMe controller's namespaces: no job runs on
+the device on bare metal, and :cmd:`nvme` ``list`` leaves it out.
+
+Root gives the device back to its driver before a run on bare metal, to
+read a ``wwid`` that was not read before the binding, or before a guest
+takes another device in its place. Stop each machine that takes the
+device first:
 
 .. code-block:: console
    :caption: host
    :class: cmd-host
 
+   $ tasks/qemu-system/stop --machine fio-knix-mam-series
    $ sudo driverctl --verbose unset-override 0000:41:00.0
+   $ basename "$(readlink /sys/bus/pci/devices/0000:41:00.0/driver)"
+   nvme
 
 Without driverctl, remove the rule of the device and reboot.
+
+``set-override`` binds the device to ``vfio-pci`` again. The udev rule
+of the VFIO nodes and the limit on locked memory hold for any device,
+and need no second setup.
 
 .. _requirements-frequency:
 
