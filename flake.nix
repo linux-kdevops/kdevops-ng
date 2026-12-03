@@ -97,23 +97,36 @@
     {
       # knix's nixpkgs: the patches of its overlays are made for that
       # release.
-      nixosConfigurations.guest = knix.inputs.nixpkgs.lib.nixosSystem {
-        specialArgs = { inherit host knix; };
-        modules = [
-          knix.nixosModules.backends.imageless
-          {
-            nixpkgs.overlays = [
-              knix.overlays.default
-              (built "blktests" blktests-src)
-              (built "fio" fio-src)
-              (built "pynfs" pynfs-src)
-              (built "xfstests" xfstests-src)
-            ];
-          }
-          ./nix/guest/guest.nix
-          ./nix/guest/home.nix
-        ];
-      };
+      nixosConfigurations =
+        let
+          system =
+            modules:
+            knix.inputs.nixpkgs.lib.nixosSystem {
+              specialArgs = { inherit host knix; };
+              inherit modules;
+            };
+          guest = [
+            knix.nixosModules.backends.imageless
+            {
+              nixpkgs.overlays = [
+                knix.overlays.default
+                (built "blktests" blktests-src)
+                (built "fio" fio-src)
+                (built "pynfs" pynfs-src)
+                (built "xfstests" xfstests-src)
+              ];
+            }
+            ./nix/guest/guest.nix
+            ./nix/guest/home.nix
+          ];
+        in
+        {
+          guest = system guest;
+          # A system of its own: vLLM's closure is 6 GiB that no other
+          # suite uses, and a module in guest.nix would change the shape
+          # of every machine.
+          kvcache = system (guest ++ [ ./nix/guest/kvcache.nix ]);
+        };
 
       packages = forAllSystems (pkgs: {
         dagu = pkgs.callPackage ./nix/dagu/package.nix { };
