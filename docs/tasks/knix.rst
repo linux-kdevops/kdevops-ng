@@ -53,8 +53,9 @@ Boot
 ``~/.local/state/knix/NAME/machines/MACHINE``, so each machine keeps the
 system it was made for. The machine boots in these steps:
 
-#. `QEMU`_ loads the kernel of your tree, ``build/arch/x86_64/boot/bzImage``,
-   and the system's ``initrd``. The kernel has virtiofs, virtio-pci and
+#. `QEMU`_ loads the kernel of your tree, ``build/arch/x86_64/boot/bzImage``
+   or on an aarch64 host ``build/arch/arm64/boot/Image``, and the system's
+   ``initrd``. The kernel has virtiofs, virtio-pci and
    tmpfs built in, which the ``guest`` :term:`profile <Profile>` gives it
    (:doc:`kernel`).
 #. The kernel's command line names the root and the first program:

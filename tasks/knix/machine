@@ -17,6 +17,12 @@ families=$(realpath "$(dirname "$0")/../qemu-system")/files/families
 family=${machine%%-*}
 cmdline=$(sed --quiet "/^[^#]/p" "$families/$family/cmdline" 2>/dev/null || true)
 state=${XDG_STATE_HOME:-$HOME/.local/state}/knix/$closure
+# KVM runs a guest of the host's architecture alone, so the kernel's
+# image and the console are the host's.
+case $(uname --machine) in
+aarch64) kernel=arch/arm64/boot/Image console=ttyAMA0 ;;
+*) kernel=arch/x86_64/boot/bzImage console=ttyS0 ;;
+esac
 . "$(dirname "$0")/../common/machine"
 
 transcript
@@ -27,6 +33,7 @@ mkdir --parents --verbose "$config" "$state/machines"
 nix build "$system" --out-link "$state/machines/$machine"
 sed --expression="s|@cid@|$cid|" --expression="s|@directory@|$directory|" \
 	--expression="s|@system@|$system|g" \
+	--expression="s|@kernel@|$kernel|" --expression="s|@console@|$console|" \
 	--expression="s|@crash@|${cmdline:+ $cmdline}|" \
 	"$files/template.qemu" | tee "$config/$machine.qemu.new"
 mv --force --verbose "$config/$machine.qemu.new" "$config/$machine.qemu"
