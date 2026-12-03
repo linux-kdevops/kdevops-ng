@@ -39,5 +39,11 @@ pkgs: {
   nvme-bpf = pkgs.callPackage ./nvme-bpf/package.nix { };
   pynfs = pkgs.callPackage ./pynfs/package.nix { };
   systing = pkgs.callPackage ./systing/package.nix { };
+  # vLLM imports the LMCache connector from its own Python environment.
+  vllm-lmcache = pkgs.pkgsUnstable.python313.withPackages (ps: [
+    ps.vllm
+    pkgs.lmcache
+  ]);
+  vllm-units = pkgs.callPackage ./vllm-units/package.nix { };
   xnvme = pkgs.callPackage ./xnvme/package.nix { };
 }

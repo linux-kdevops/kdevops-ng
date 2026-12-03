@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+#
+# The instance names a configuration: %E/vllm/%i.yaml holds the arguments
+# of vllm serve, and %E/vllm/%i.env, where there is one, the settings of
+# LMCache. %E is /etc for the system's manager and ~/.config for a user's.
+
+[Unit]
+Description=vLLM OpenAI-Compatible Server (%i)
+Documentation=https://docs.vllm.ai/en/latest/configuration/serve_args.html
+
+[Service]
+# vLLM tells the manager nothing of its readiness: vllm-ready@.service
+# waits for it.
+Type=exec
+EnvironmentFile=-%E/vllm/%i.env
+# The models vLLM downloads and what it compiles, kept from one start to
+# the next and out of a home that a guest shares with its host.
+CacheDirectory=vllm
+Environment=HF_HOME=%C/vllm/huggingface VLLM_CACHE_ROOT=%C/vllm
+ExecStart=vllm serve --config %E/vllm/%i.yaml --host 127.0.0.1 --port 8000
+# A server that came back would answer the rest of a replay from an empty
+# cache.
+Restart=no
+LockPersonality=yes
+NoNewPrivileges=yes
+RestrictSUIDSGID=yes
