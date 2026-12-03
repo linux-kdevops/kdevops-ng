@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/krecords/changed --directory DIR --since TIME
+## Usage: tasks/krecords/changed --since TIME
 ##
-## List the record directories of the tree of records DIR with a file
-## changed, and not committed, at TIME or later, one changed=PATH line
-## each, a base or a commit alone before the series, then changes=N,
-## their number. A series that was only fetched is left out. TIME is
-## seconds since the epoch or 2026-11-10T09:12:03Z; 0 takes all:
+## List the record directories of the tree of records, where krecord
+## files, with a file changed and not committed at TIME or later: one
+## changed=PATH line each, a base or a commit alone before the series,
+## then changes=N, their number. A series that was only fetched is left
+## out. TIME is seconds since the epoch or 2026-11-10T09:12:03Z; 0
+## takes all:
 ##
-##   tasks/krecords/changed --directory ~/.local/state/krecords --since 0
+##   tasks/krecords/changed --since 0
 . "$(dirname "$0")/../common/task"
-: "${directory:?} ${since:?}"
+: "${since:?}"
 
 transcript
-krecord changed --records "$directory" --since "$since"
+krecord changed --since "$since"

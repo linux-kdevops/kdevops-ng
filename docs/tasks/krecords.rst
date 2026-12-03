@@ -7,17 +7,18 @@ krecords
 The records of :doc:`/records` are a Git repository. Two
 :term:`tasks <Task>` commit them, each record directory in a commit of its
 own. Neither task pushes. You push the repository yourself, to wherever you
-publish the records.
+publish the records. Neither task takes the repository's place: it is
+where :cmd:`krecord` writes (:doc:`/records`).
 
 .. code-block:: console
    :caption: host
    :class: cmd-host
 
-   $ tasks/krecords/changed --directory ~/.local/state/krecords --since 0
+   $ tasks/krecords/changed --since 0
    changed=linux/v7.4/v7.4-rc3-230-g4405c18c95d2
    changed=linux/2026/11/20/20261119-bug-nvme-mpath-set-live-srcu-v6-0-da85b18b274b@linux.dev
-   $ tasks/krecords/commit --directory ~/.local/state/krecords \
-       --path linux/v7.4/v7.4-rc3-230-g4405c18c95d2 --ran "blktests nvme"
+   $ tasks/krecords/commit --path linux/v7.4/v7.4-rc3-230-g4405c18c95d2 \
+       --ran "blktests nvme"
    committed=0123456789abcdef0123456789abcdef01234567
 
 :src:`changed <tasks/krecords/changed>` lists the record directories that

@@ -24,7 +24,7 @@ steps:
   - id: krecords_changed
     run: >-
       engines/dagu/facts 'changed[changes]' -- tasks/krecords/changed
-      --directory ~/.local/state/krecords --since "${since}"
+      --since "${since}"
     outputs:
       - {name: changes, type: json}
 
@@ -36,5 +36,5 @@ steps:
       steps:
         - id: krecords_commit
           run: >-
-            tasks/krecords/commit --directory ~/.local/state/krecords
-            --path "${foreach.changed}" --ran "${ran}"
+            tasks/krecords/commit --path "${foreach.changed}"
+            --ran "${ran}"
