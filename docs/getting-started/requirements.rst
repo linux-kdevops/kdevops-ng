@@ -32,6 +32,10 @@ The tasks and :cmd:`krecord` then keep their state there too:
 
    $ echo 'export XDG_STATE_HOME=$HOME/.config' >> ~/.bash_profile
 
+Where a page names ``~/.local/state``, such a host has ``~/.config``.
+The records are then in ``~/.config/krecords``, and a repository of
+records is cloned there (:doc:`/records`).
+
 Nix is recommended because the flake pins the version of each tool that
 it provides. Two hosts then use identical builds of those tools, and
 every :doc:`record </records>` identifies the builds.

@@ -56,9 +56,10 @@ record names the lab where it was made, and names no :term:`host <Host>`:
 Record paths
 ============
 
-Records are stored under ``~/.local/state/krecords``. They are sorted by
-project, then by commit or by series. The directory of a series holds the
-commits of the series:
+Records are stored in ``krecords`` under ``XDG_STATE_HOME``, which is
+``~/.local/state`` unless you set it. They are sorted by project, then
+by commit or by series. The directory of a series holds the commits of
+the series:
 
 ::
 

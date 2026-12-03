@@ -348,10 +348,16 @@ format: its `validate` accepts every file a task leaves.
   A tool that a signal ended, from `systemctl stop` or a timeout, ran to
   no result: `krecord` files a record only where `EXIT_CODE` is
   `exited`, which holds for any status the tool ends itself with.
-- R3. Records go to `~/.local/state/krecords`, `krecord`'s own default
-  and the unit's `StateDirectory=`, a plain directory and a Git
-  repository. Only `tasks/krecords/commit` commits it (R6), and nothing
-  pushes.
+- R3. Records go to `krecords` under `XDG_STATE_HOME`, `~/.local/state`
+  where it is unset: `krecord`'s own default and the unit's
+  `StateDirectory=`, a plain directory and a Git repository. systemd
+  before 254 keeps a user unit's state under `~/.config` whatever the
+  variable says, so such a host sets the variable to that directory and
+  the two agree. No task and no workflow names the directory: one that
+  did looked where `krecord` had not filed. A machine's state directory
+  follows the same variable, and `tasks/qemu-system/state-directory`
+  prints it for a workflow. Only `tasks/krecords/commit` commits the
+  records (R6), and nothing pushes.
 - R4. A run that leaves no record still does its work. `krecord` says why
   in one line of the log, and a host without `krecord` gets env's line
   that it is missing. No task tests for either.
