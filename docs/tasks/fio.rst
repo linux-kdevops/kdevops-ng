@@ -340,6 +340,8 @@ and leaves that time out of the run time of the thread it interrupted:
 the unit's own CPU time is smaller than on a kernel without it, and the
 two do not compare.
 
+.. _fio-profile:
+
 The numbers say how much time a job took and not where.
 :src:`tasks/fio/perf` runs the job once more, under :cmd:`perf`
 ``record``, in a guest, whose root samples every processor 99 times a
@@ -358,9 +360,10 @@ it in the guest: the functions that took the most time, each with the
 chain of its callers. Each function has three columns, its cycles, its
 instructions and its reference cycles, as a share and as a count. A
 processor that runs slower takes more seconds for the same instructions,
-so two jobs compare by their instructions. Sampling takes time from the
-job, so the run is filed as no sample, and the task takes no ``.host``.
-The ``fio-perf``
+so two jobs compare by their instructions
+(:ref:`requirements-frequency`). Sampling takes time from the job, so
+the run is filed as no sample, and the task takes no ``.host``. The
+``fio-perf``
 workflow starts the machine for it and stops it. ``fio-jobs`` runs that
 workflow for each job on the base's machine and on the series', after
 the job's samples, and so do ``prep-fio`` and ``fio-limits``;

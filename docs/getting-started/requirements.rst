@@ -516,6 +516,45 @@ Before the runs on bare metal, root gives the device back to its driver:
 
 Without driverctl, remove the rule of the device and reboot.
 
+.. _requirements-frequency:
+
+Processor frequency
+===================
+
+Skip this section unless two fio jobs are compared by their seconds, the
+processors' busy time in a sample or a unit's CPU time
+(:doc:`/tasks/fio`). A guest has no governor. The host's governor sets
+the frequency of each processor, and so of those that run a guest's
+processors. Read the governor:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_driver
+   intel_cpufreq
+   $ cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor
+   schedutil
+
+``schedutil``, ``ondemand`` and ``powersave`` lower the frequency of a
+processor with little load. A job that loads its processors less then
+runs at a lower frequency, and takes more seconds for the same
+instructions. ``performance`` keeps every processor at its highest
+frequency. Root sets it, until the next boot:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ echo performance |
+       sudo tee /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor
+
+To put it back, write the governor read before to the same files. The
+samples taken under one governor do not compare with those taken under
+another, and a record does not name the host's governor. A
+:ref:`profile <fio-profile>` counts instructions, which no governor
+changes.
+
 Requirements of each part
 =========================
 

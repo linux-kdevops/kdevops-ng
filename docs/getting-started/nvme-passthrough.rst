@@ -30,6 +30,8 @@ Requirements
 
 - Root's setup of the host, once: the controller bound to ``vfio-pci``
   and the rest of :ref:`requirements-passthrough`.
+- For seconds that compare between jobs, the host's governor set to
+  ``performance`` (:ref:`requirements-frequency`).
 - The namespace's ``wwid``, read before the binding
   (:ref:`requirements-fio-device`). The guests name the namespace
   ``/dev/disk/by-id/nvme-`` and the ``wwid``.
