@@ -73,8 +73,10 @@ be explained, which costs a reader more than the repeated lines do.
   the six files are 17 lines.
 - `tasks/common/tools` is a program of 47 lines with a loop and a
   branch for each package manager. It finds which package or store
-  path a tool came from, for the record. That is a producer's work,
-  and krecord could do it for every producer.
+  path a tool came from, for the record. It stays in Bash and here: it
+  runs in the machine under test, which alone can ask its package
+  manager, and krecord there would make Python and krecord a
+  requirement of every guest and bare-metal machine.
 - A task reads its suite's parameters from the machine's name:
   `tasks/common/group`, `tasks/common/fstests` and `tasks/common/pynfs`
   parse it, and each workflow repeats the pattern in its schema. I1
