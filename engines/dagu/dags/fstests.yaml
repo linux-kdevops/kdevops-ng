@@ -12,7 +12,7 @@ params:
     properties:
       machine:
         type: string
-        description: The machine, which fstests-machine made.
+        description: The machine, which suite-machine made.
       directory:
         type: string
         description: The Linux tree whose kernel the machine boots.

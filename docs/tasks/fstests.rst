@@ -86,8 +86,9 @@ fstests accepts for it, ``nfs_v42`` for ``nfs-v42``:
    :caption: host
    :class: cmd-host
 
-   $ dagu --config engines/dagu/config.yaml start fstests-machine -- \
-       machine=fstests-nfs-v42-series directory=~/linux
+   $ dagu --config engines/dagu/config.yaml start suite-machine -- \
+       machine=fstests-nfs-v42-series family=fstests disk=fstests \
+       directory=~/linux
    $ cat ~/linux/build/logs/fstests-start/fstests-nfs-v42-series/local.config
    [nfs_v42]
    FSTYP=nfs

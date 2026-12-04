@@ -47,9 +47,11 @@ steps:
   - id: blktests_machine
     action: dag.run
     with:
-      dag: blktests-machine
+      dag: suite-machine
       params:
         machine: blktests-requirements
+        family: blktests
+        disk: blktests
         directory: ${directory}
         distribution: ${distribution}
 

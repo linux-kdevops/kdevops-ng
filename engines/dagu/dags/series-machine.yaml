@@ -70,9 +70,11 @@ steps:
   - id: machine_series
     action: dag.run
     with:
-      dag: ${family}-machine
+      dag: suite-machine
       params:
         machine: ${machine}-series
+        family: ${family}
+        disk: ${family}
         directory: ${series}
         distribution: ${distribution}
         qemu: ${qemu}
@@ -82,9 +84,11 @@ steps:
   - id: machine_base
     action: dag.run
     with:
-      dag: ${family}-machine
+      dag: suite-machine
       params:
         machine: ${machine}-base
+        family: ${family}
+        disk: ${family}
         directory: ${base}
         distribution: ${distribution}
         qemu: ${qemu}

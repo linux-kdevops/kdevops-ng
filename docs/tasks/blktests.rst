@@ -458,10 +458,12 @@ workflow made:
    :caption: host
    :class: cmd-host
 
-   $ dagu --config engines/dagu/config.yaml start blktests-machine -- \
-       machine=blktests-nvme-tcp-series directory=~/linux
-   $ dagu --config engines/dagu/config.yaml start blktests-machine -- \
-       machine=blktests-nvme-tcp-base directory=~/linux-base
+   $ dagu --config engines/dagu/config.yaml start suite-machine -- \
+       machine=blktests-nvme-tcp-series family=blktests disk=blktests \
+       directory=~/linux
+   $ dagu --config engines/dagu/config.yaml start suite-machine -- \
+       machine=blktests-nvme-tcp-base family=blktests disk=blktests \
+       directory=~/linux-base
 
 The second workflow runs three tasks:
 

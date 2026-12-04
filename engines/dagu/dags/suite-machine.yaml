@@ -1,20 +1,33 @@
 # SPDX-License-Identifier: copyleft-next-0.3.1
 description: >-
-  Make a machine of the fstests family, stopped, to boot the kernel of a
-  Linux tree on an overlay of the disk that fstests-disk made
-  (docs/engines/dagu.rst).
+  Make a machine of a suite's family, stopped, to boot the kernel of a
+  Linux tree on an overlay of the disk that the suite's disk workflow
+  made (docs/engines/dagu.rst).
 working_dir: ../../..
 type: chain
 params:
   schema:
     type: object
-    required: [machine, directory]
+    required: [machine, family, disk, directory]
     additionalProperties: false
     properties:
       machine:
         type: string
-        pattern: "^fstests-[a-z0-9-]+$"
-        description: "The machine's name: fstests-SECTION-..., as fstests-nfs-v42-series."
+        pattern: "^(blktests|fio|fstests|pynfs)-[a-z0-9-]+$"
+        description: >-
+          The machine's name, which opens with its family's: as
+          blktests-nvme-tcp-series, fio-atomic-series,
+          fstests-nfs-v42-series or pynfs-v41-series.
+      family:
+        type: string
+        enum: [blktests, fio, fstests, pynfs]
+        description: The family the name is of.
+      disk:
+        type: string
+        enum: [blktests, fstests, pynfs]
+        description: >-
+          The suite whose disk the machine is an overlay of. The fio
+          family takes the disk of blktests.
       directory:
         type: string
         description: The Linux tree whose kernel the machine boots.
@@ -30,10 +43,16 @@ params:
         type: string
         default: /dev/null
         description: A file of settings of yours for the machine, /dev/null for none.
+      passthrough:
+        type: string
+        default: ""
+        description: >-
+          The PCI address of a device of the host the machine takes
+          through VFIO, or none.
 
 steps:
   - id: qemu_system_family
-    run: tasks/qemu-system/family --family fstests
+    run: tasks/qemu-system/family --family "${family}"
 
   - id: qemu_system_machine
     run: >-
@@ -57,6 +76,16 @@ steps:
     continue_on:
       skipped: true
 
+  - id: qemu_system_passthrough
+    run: >-
+      tasks/qemu-system/passthrough --machine "${machine}"
+      --address "${passthrough}"
+    preconditions:
+      - condition: "${passthrough}"
+        expected: "re:."
+    continue_on:
+      skipped: true
+
   - id: qemu_system_state_directory
     run: >-
       engines/dagu/facts directory --
@@ -68,4 +97,4 @@ steps:
     run: >-
       tasks/libguestfs/overlay
       --directory ${steps.qemu_system_state_directory.outputs.directory}
-      --backing-file ~/.local/state/machines/fstests-${distribution}/work.qcow2
+      --backing-file ~/.local/state/machines/${disk}-${distribution}/work.qcow2

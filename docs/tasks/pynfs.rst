@@ -87,8 +87,9 @@ Add the pattern of these names to the other patterns that you give
 
    $ dagu --config engines/dagu/config.yaml start pynfs-disk -- \
        copy_in=~/src/pynfs
-   $ dagu --config engines/dagu/config.yaml start pynfs-machine -- \
-       machine=pynfs-v41-series directory=~/linux
+   $ dagu --config engines/dagu/config.yaml start suite-machine -- \
+       machine=pynfs-v41-series family=pynfs disk=pynfs \
+       directory=~/linux
 
 pynfs takes no configuration file. Its flags are on the command line
 that :src:`start <tasks/pynfs/start>` runs.

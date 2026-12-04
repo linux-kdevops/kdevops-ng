@@ -13,7 +13,7 @@ params:
     properties:
       machine:
         type: string
-        description: "The machine, which blktests-machine made, or .host for this host."
+        description: "The machine, which suite-machine made, or .host for this host."
       directory: {type: string, description: The Linux tree whose kernel it boots.}
       job: {type: string, description: A job under tasks/fio/files/jobs.}
       shape:

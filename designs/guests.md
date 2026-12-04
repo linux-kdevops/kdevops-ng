@@ -843,7 +843,7 @@ logs.
   of a namespace, need it back. QEMU has no block driver that keeps
   its data in memory; a file on tmpfs would, at the price of the
   host's memory for every byte written.
-- The fan-out is a workflow's. `engines/dagu/dags/blktests-machine.yaml`
+- The fan-out is a workflow's. `engines/dagu/dags/suite-machine.yaml`
   makes a machine from its name, and `engines/dagu/dags/blktests.yaml`
   starts it, waits for the boot, runs the groups it is given and files
   the records, whether a group passed or not. `series-machine.yaml`

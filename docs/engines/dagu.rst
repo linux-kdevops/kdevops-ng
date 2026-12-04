@@ -129,9 +129,9 @@ input that the file does not declare:
        are overlays of, from a distribution's image and your blktests
        tree. When the ``fio`` input names your fio tree, the disk gets
        that tree too.
-   * - :src:`blktests-machine <engines/dagu/dags/blktests-machine.yaml>`
-     - Makes one machine of the blktests family or the fio family for a
-       tree.
+   * - :src:`suite-machine <engines/dagu/dags/suite-machine.yaml>`
+     - Makes one machine of the blktests, fio, fstests or pynfs family
+       for a tree, on an overlay of a suite's disk.
    * - :src:`knix-machine <engines/dagu/dags/knix-machine.yaml>`
      - Builds a NixOS system into the Nix store and makes one machine of
        a family for a tree. Only a host with Nix runs it
@@ -155,11 +155,10 @@ input that the file does not declare:
      - Installs a tree's kernel in a machine of the disk family and
        starts the machine again on that kernel.
    * - :src:`fstests-disk <engines/dagu/dags/fstests-disk.yaml>`,
-       :src:`fstests-machine <engines/dagu/dags/fstests-machine.yaml>`,
        :src:`fstests <engines/dagu/dags/fstests.yaml>`
-     - The same three workflows for fstests: the fstests disk, a machine
-       for one section, and a run of groups or tests that writes their
-       records (:doc:`/tasks/fstests`).
+     - The same two workflows for fstests: the fstests disk, and a run
+       of groups or tests that writes their records
+       (:doc:`/tasks/fstests`).
    * - :src:`fstests-requirements
        <engines/dagu/dags/fstests-requirements.yaml>`
      - Prints, for each test of a group of fstests, the requirements that
@@ -167,8 +166,6 @@ input that the file does not declare:
    * - :src:`pynfs-disk <engines/dagu/dags/pynfs-disk.yaml>`
      - Makes the disk that the pynfs machines are overlays of, from a
        distribution's image and your pynfs tree (:doc:`/tasks/pynfs`).
-   * - :src:`pynfs-machine <engines/dagu/dags/pynfs-machine.yaml>`
-     - Makes one machine of the pynfs family for a tree.
    * - :src:`pynfs <engines/dagu/dags/pynfs.yaml>`
      - Starts a machine, runs pynfs against the NFS server of the
        machine's own guest, and writes the records.

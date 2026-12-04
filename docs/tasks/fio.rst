@@ -399,8 +399,9 @@ its family:
        directory=~/fio
    $ dagu --config engines/dagu/config.yaml start blktests-disk -- \
        copy_in=~/blktests fio=~/fio
-   $ dagu --config engines/dagu/config.yaml start blktests-machine -- \
-       machine=fio-atomic-series family=fio directory=~/linux
+   $ dagu --config engines/dagu/config.yaml start suite-machine -- \
+       machine=fio-atomic-series family=fio disk=blktests \
+       directory=~/linux
 
 The machines of the family are
 :src:`fio-* <tasks/qemu-system/files/families/fio>`. They take the
@@ -451,11 +452,13 @@ the kernel differs:
    :caption: host
    :class: cmd-host
 
-   $ dagu --config engines/dagu/config.yaml start blktests-machine -- \
-       machine=fio-mam-base family=fio directory=~/base \
+   $ dagu --config engines/dagu/config.yaml start suite-machine -- \
+       machine=fio-mam-base family=fio disk=blktests \
+       directory=~/base \
        qemu=~/qemu drop_in=tasks/qemu-system/files/drop-ins/20-nvme-mam.conf
-   $ dagu --config engines/dagu/config.yaml start blktests-machine -- \
-       machine=fio-mam-series family=fio directory=~/series \
+   $ dagu --config engines/dagu/config.yaml start suite-machine -- \
+       machine=fio-mam-series family=fio disk=blktests \
+       directory=~/series \
        qemu=~/qemu drop_in=tasks/qemu-system/files/drop-ins/20-nvme-mam.conf
    $ tasks/qemu-system/shape --family fio --method disk \
        --drop-in tasks/qemu-system/files/drop-ins/20-nvme-mam.conf
@@ -533,11 +536,13 @@ passthrough task writes:
    :caption: host
    :class: cmd-host
 
-   $ dagu --config engines/dagu/config.yaml start blktests-machine -- \
-       machine=fio-mam-base family=fio directory=~/base \
+   $ dagu --config engines/dagu/config.yaml start suite-machine -- \
+       machine=fio-mam-base family=fio disk=blktests \
+       directory=~/base \
        passthrough=0000:41:00.0
-   $ dagu --config engines/dagu/config.yaml start blktests-machine -- \
-       machine=fio-mam-series family=fio directory=~/series \
+   $ dagu --config engines/dagu/config.yaml start suite-machine -- \
+       machine=fio-mam-series family=fio disk=blktests \
+       directory=~/series \
        passthrough=0000:41:00.0
    $ tasks/qemu-system/shape --family fio --method disk \
        --drop-in tasks/qemu-system/files/passthrough.conf
