@@ -431,6 +431,19 @@ A task's environment holds more than I2 names:
   alone does not say which tools ran. Nix's shell names over a hundred
   of them, which the line would then carry on every run.
 
+- `systemd-run --wait` prints what a unit took as the unit ends, to the
+  stream that `tail` is still writing the tool's output to. Where
+  `tail` is behind, the two mix inside a line: of 200000 lines read
+  through a slow pipe, 3 runs of 10 showed a line as `153966
+  Finished with result: success`. The files in `build/logs/` are
+  whole. A fact that a tool prints through a unit can be cut the same
+  way, which `engines/dagu/facts` catches for a list by its length and
+  not for a single fact. `--quiet` would end it and drop the time,
+  the CPU time and the memory that the log shows of each unit.
+- A unit takes no directory whose path has a space, a quote or a
+  backslash: systemd reads `ReadWritePaths=` as a list of words and
+  refuses the unit before the tool starts.
+
 ## 9. Review
 
 Check each changed task against T1 to T6, I1 to I3, O1, U1 to U8 and R1.
