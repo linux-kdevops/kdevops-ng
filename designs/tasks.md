@@ -249,7 +249,11 @@ inputs and values, then the commands.
   on each.
 - U3. The unit gets none of the caller's environment. `tasks/common/unit`
   names `PATH` and each of the tool's variables that is set with
-  `--setenv`, which puts them in the log (I2). Nothing of kdevops-ng's
+  `--setenv`, which puts them in the log (I2). The unit does get the
+  environment of its service manager, and with it the manager's locale,
+  so `tasks/common/unit` sets `LC_ALL=C.UTF-8`: a task that reads a
+  tool's messages, as make's line for a target a tree lacks, reads them
+  untranslated. Nothing of kdevops-ng's
   own goes through the unit's environment. Nor does what a distribution
   sets for its compiler to find a library, as Nix's `NIX_CFLAGS_COMPILE`
   and `PKG_CONFIG_PATH`: such a variable says nothing of what to build

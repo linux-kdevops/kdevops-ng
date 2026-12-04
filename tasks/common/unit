@@ -23,7 +23,9 @@ if [ -n "${privileged-}" ]; then
 	fi
 	users=no
 fi
+# A task reads a tool's messages, which the manager's locale translates.
 unit=(systemd-run "${manager[@]}" --unit="$name" --wait --collect
+	--setenv=LC_ALL=C.UTF-8
 	--working-directory="${working_directory:-$directory}"
 	--property=PrivateUsers="$users" --property=ProtectHome=read-only
 	"${settings[@]}" --property=ReadWritePaths="$directory/$log"
