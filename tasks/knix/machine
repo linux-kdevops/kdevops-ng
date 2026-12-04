@@ -12,6 +12,10 @@
 . "$(dirname "$0")/../common/task"
 : "${machine:?} ${directory:?} ${closure:?}"
 directory=$(realpath "$directory")
+# sed reads &, | and \ in a replacement. Bash reads & in its own only
+# from 5.2, so sed escapes them.
+# shellcheck disable=SC2001
+tree=$(sed 's/[&|\\]/\\&/g' <<<"$directory")
 files=$(realpath "$(dirname "$0")")/files
 families=$(realpath "$(dirname "$0")/../qemu-system")/files/families
 family=${machine%%-*}
@@ -25,7 +29,7 @@ system=$(readlink --verbose "$state/closure")
 mkdir --parents --verbose "$config" "$state/machines"
 # The machine's own link keeps its system once the closure's has moved.
 nix build "$system" --out-link "$state/machines/$machine"
-sed --expression="s|@cid@|$cid|" --expression="s|@directory@|$directory|" \
+sed --expression="s|@cid@|$cid|" --expression="s|@directory@|$tree|" \
 	--expression="s|@system@|$system|g" \
 	--expression="s|@crash@|${cmdline:+ $cmdline}|" \
 	"$files/template.qemu" | tee "$config/$machine.qemu.new"
