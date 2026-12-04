@@ -20,6 +20,7 @@ object=$machine
 settings+=(--property=StateDirectory=krecords)
 . "$(dirname "$0")/../common/unit"
 . "$(dirname "$0")/../common/results"
+. "$(dirname "$0")/../common/group"
 console=${XDG_STATE_HOME:-$HOME/.local/state}/qemu-system/$machine/console.log
 
 transcript
