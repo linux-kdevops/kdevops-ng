@@ -8,7 +8,7 @@ auth:
   mode: none
 # What a step gets of the environment beyond Dagu's own list: nix's
 # certificates, the developer's service manager, where the records and
-# the machines lie, and the variables kbuild reads.
+# the machines lie, and the variables kbuild and a tool's build read.
 env_passthrough:
   - NIX_SSL_CERT_FILE
   - XDG_RUNTIME_DIR
@@ -20,6 +20,8 @@ env_passthrough:
   - ARCH
   - LLVM
   - RUST_LIB_SRC
+  - CC
+  - CXX
 paths:
   dags_dir: engines/dagu/dags
   data_dir: ~/.local/state/dagu/data
