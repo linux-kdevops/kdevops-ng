@@ -100,7 +100,7 @@ and any number can be supported at once: the tasks are the same for all.
   and run a task again until it passes.
 - E4. An engine chooses the host that runs a step, and reaches no
   machine under test for a task: the machine is the task's option
-  (`designs/guests.md`, 8a).
+  (`designs/machines.md`, 5).
 
 The engine is [Dagu]. A workflow is a YAML file under
 `engines/dagu/dags`, and each of its steps runs one task or another

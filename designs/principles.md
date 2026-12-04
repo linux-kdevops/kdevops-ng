@@ -15,7 +15,7 @@ that finds it missing points to that list. A run thus never changes the
 host behind the developer's back. In a guest that a run boots, a machine
 the run made for itself, tasks act as root over SSH. They do so too in a
 machine its administrator set aside to be tested, and never on the host
-(`designs/guests.md`, 8b).
+(`designs/machines.md`, 6).
 
 ## 2. The host provides the tools
 
