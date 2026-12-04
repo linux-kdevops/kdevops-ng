@@ -412,6 +412,25 @@ format: its `validate` accepts every file a task leaves.
 - No task removes a machine's drop-in. A developer removes the file and
   starts `qemu-system-generator.service`.
 
+A task's environment holds more than I2 names:
+
+- A task's own shell keeps every variable in capitals, since
+  `tasks/common/task` unsets the others alone. A task that runs its
+  tool with no unit hands them all to the tool, as `GIT_DIR` to git or
+  `GOFLAGS` to `go build`, and `nproc` reads `OMP_NUM_THREADS` for a
+  build's `--jobs`. A list of the variables a task keeps would close
+  it. In Nix's shell the tasks without a unit would then lose what the
+  shell exports for its compilers, which no run has tried.
+- Bash reads the file `BASH_ENV` names before a task's first line, so
+  no task can refuse it. Dagu drops the variable, and a run by hand
+  does not.
+- A unit gets what its service manager holds besides the locale:
+  `SSH_AUTH_SOCK`, and whatever `~/.config/environment.d` or a desktop
+  session put there. No log shows it.
+- The log shows `--setenv=PATH` and not the directories, so the line
+  alone does not say which tools ran. Nix's shell names over a hundred
+  of them, which the line would then carry on every run.
+
 ## 9. Review
 
 Check each changed task against T1 to T6, I1 to I3, O1, U1 to U8 and R1.
