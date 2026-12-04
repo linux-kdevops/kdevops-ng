@@ -30,6 +30,24 @@ Actors
 
       Avoid: *distro*, *platform*.
 
+Machines
+========
+
+.. glossary::
+
+   Machine
+      What boots the kernel under test, which a task names with
+      ``--machine``. It is a :term:`guest <Guest>` or a bare-metal
+      machine, and ``.host`` names the one a task runs on.
+
+      Avoid: *node*, *target*, *box*.
+
+   Guest
+      A virtual machine that a :term:`run <Run>` makes on a
+      :term:`host <Host>` and removes again.
+
+      Avoid: *VM*, *domain*.
+
 Execution
 =========
 

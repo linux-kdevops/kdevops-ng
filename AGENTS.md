@@ -33,6 +33,8 @@ lasts goes to `designs/` before the work ends.
   makes its initrd.
 - `designs/nix.md`: which input of the flake pins what, and when each
   moves.
+- `designs/machines.md`: the roles a machine has in a run, controller,
+  host, guest, bare-metal machine and runner, and who is root on each.
 - `designs/suites.md`: the pattern a test suite follows on a guest and
   on bare metal, and what a new one adds.
 - `designs/lore.md`: how the mail of a `MAINTAINERS` entry is fetched
