@@ -30,7 +30,7 @@ DROPPED = (
 )
 # make's line for a target the tree lacks.
 ABSENT = "make[2]: *** No rule to make target '{}'.  Stop.\n"
-OBJECT = ("--object", "block/bio.o")
+OBJECT = ("--file", "block/bio.o")
 # The task, its options, the tool's status, standard output and standard
 # error, and the status the task ends with.
 RUNS = (

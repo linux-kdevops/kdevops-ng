@@ -444,6 +444,38 @@ A task's environment holds more than I2 names:
   backslash: systemd reads `ReadWritePaths=` as a list of words and
   refuses the unit before the tool starts.
 
+These options keep a name that is not the one their tool gives the
+argument (I1):
+
+- `--machine` becomes `--host` of `systemctl` and `systemd-run` in the
+  13 tasks whose unit runs in the machine. systemd's own `--machine`
+  names a local container. The name stays: the same value is the
+  instance of `qemu-system@NAME.service` in the tasks beside them, and
+  a host is another role (`designs/machines.md`, 1).
+- `--directory` is make's name, and reaches `make --directory` in
+  `tasks/fio/install` alone. Elsewhere it becomes
+  `systemd-run --working-directory`, `git -C`, `go build -C`, or the
+  directory that holds `work.qcow2`. One name for a tree in every task
+  is why it stays.
+- `--copy-in` of the three `baseline` tasks never reaches
+  virt-customize: the tree's description becomes krecord's
+  `--blktests`, `--fstests` or `--pynfs`. `series-machine` calls
+  `tasks/FAMILY/baseline` with one option for every family, which a
+  name for each suite would end.
+- `--ssh-inject` of `tasks/libguestfs/customize` becomes
+  virt-customize's `--upload`. Its `--ssh-inject` adds a key to the
+  ones a disk holds, and the task replaces them, so that a second run
+  leaves the key of the first out.
+- `--backing-file` is `qemu-img create -b`, which has the long form
+  `--backing` since QEMU 10.1 alone. `backing_file` is the name QEMU
+  gives the value.
+- `--profile` names a list of fragments for `merge_config.sh`, a file
+  of commands for `virt-customize --commands-from-file`, and a query
+  for lorefetch. None of the three tools names it.
+- `--check`, `--family`, `--method`, `--distribution`, `--closure`,
+  `--base`, `--series` and `--tree` reach no tool as an argument: the
+  task picks a file or a command by them.
+
 ## 9. Review
 
 Check each changed task against T1 to T6, I1 to I3, O1, U1 to U8 and R1.

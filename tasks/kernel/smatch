@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/kernel/smatch --directory DIR --object OBJECT
+## Usage: tasks/kernel/smatch --directory DIR --file OBJECT
 ##
 ## Check the object file OBJECT of the Linux tree in DIR with smatch, as
 ## kbuild's C=2 with its fatal checks, silent but for what smatch says.
 ## What it says is the result, and the task succeeds where smatch ran:
 ##
-##   tasks/kernel/smatch --directory ~/linux --object init/main.o
+##   tasks/kernel/smatch --directory ~/linux --file init/main.o
 ##
 ## Its tool's output goes to stdout and stderr in
 ## build/logs/kernel-smatch/OBJECT/ of DIR.
 . "$(dirname "$0")/../common/task"
-: "${object:?}"
+: "${file:?}"
 check=smatch
 . "$(dirname "$0")/../common/kbuild"
 . "$(dirname "$0")/../common/checks"
@@ -27,7 +27,7 @@ transcript
 # "error:" for any file, which a compiler does not (U7).
 status=0
 # Not --silent: kbuild then sends smatch's standard output to /dev/null.
-"${unit[@]}" "${make[@]}" C=2 CHECK="smatch --project=kernel --fatal-checks" "$object" || status=$?
+"${unit[@]}" "${make[@]}" C=2 CHECK="smatch --project=kernel --fatal-checks" "$file" || status=$?
 [ "$status" -eq 0 ] ||
 	grep --quiet --extended-regexp "^[^ :]+:[0-9]+ .*(warn|error):" "$log/stdout" "$log/stderr" ||
 	grep --quiet "$absent" "$log/stderr" ||

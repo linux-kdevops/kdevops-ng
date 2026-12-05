@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/kernel/sparse --directory DIR --object OBJECT
+## Usage: tasks/kernel/sparse --directory DIR --file OBJECT
 ##
 ## Check the object file OBJECT of the Linux tree in DIR with sparse, as
 ## kbuild's C=2 with its warnings made errors. They are the result, and
 ## the task succeeds where sparse ran:
 ##
-##   tasks/kernel/sparse --directory ~/linux --object init/main.o
+##   tasks/kernel/sparse --directory ~/linux --file init/main.o
 ##
 ## Its tool's output goes to stdout and stderr in
 ## build/logs/kernel-sparse/OBJECT/ of DIR.
 . "$(dirname "$0")/../common/task"
-: "${object:?}"
+: "${file:?}"
 check=sparse
 . "$(dirname "$0")/../common/kbuild"
 . "$(dirname "$0")/../common/checks"
@@ -25,9 +25,9 @@ transcript
 # sparse ran where it exited 0 or printed a diagnostic after kbuild's
 # CHECK line for the file, which a compile error lacks (U7).
 status=0
-"${unit[@]}" "${make[@]}" C=2 CF=-Wsparse-error "$object" || status=$?
+"${unit[@]}" "${make[@]}" C=2 CF=-Wsparse-error "$file" || status=$?
 [ "$status" -eq 0 ] ||
-	{ grep --quiet "^  CHECK   ${object%.o}\.c" "$log/stdout" &&
+	{ grep --quiet "^  CHECK   ${file%.o}\.c" "$log/stdout" &&
 		grep --quiet --extended-regexp '^[^ :]+:[0-9]+:[0-9]+: (warning|error):' "$log/stderr"; } ||
 	grep --quiet "$absent" "$log/stderr" ||
 	exit "$status"

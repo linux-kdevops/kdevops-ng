@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/kernel/coccicheck --directory DIR --object OBJECT
+## Usage: tasks/kernel/coccicheck --directory DIR --file OBJECT
 ##
 ## Check the object file OBJECT of the Linux tree in DIR with Coccinelle,
 ## as kbuild's C=2 with the tree's scripts/coccicheck, which reports what
 ## its semantic patches find and exits 0:
 ##
-##   tasks/kernel/coccicheck --directory ~/linux --object init/main.o
+##   tasks/kernel/coccicheck --directory ~/linux --file init/main.o
 ##
 ## Its tool's output goes to stdout and stderr in
 ## build/logs/kernel-coccicheck/OBJECT/ of DIR.
 . "$(dirname "$0")/../common/task"
-: "${object:?}"
+: "${file:?}"
 check=coccicheck
 . "$(dirname "$0")/../common/kbuild"
 . "$(dirname "$0")/../common/checks"
@@ -28,5 +28,5 @@ status=0
 # kbuild runs its checker in build/, where scripts/coccicheck names no
 # file: make expands $(srctree).
 # shellcheck disable=SC2016 # make's variable, for make
-"${unit[@]}" "${make[@]}" C=2 CHECK='$(srctree)/scripts/coccicheck' "$object" || status=$?
+"${unit[@]}" "${make[@]}" C=2 CHECK='$(srctree)/scripts/coccicheck' "$file" || status=$?
 [ "$status" -eq 0 ] || grep --quiet "$absent" "$log/stderr" || exit "$status"

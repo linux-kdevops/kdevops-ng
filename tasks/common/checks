@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: copyleft-next-0.3.1
 # krecord's options for the record of the check $check: its task files
 # the run with them, and tasks/kernel/found asks for it with the same.
-# $object or $file is what the check takes, and $range its commits.
+# $file is what the check takes, and $range its commits.
 : "${check:?}"
 case $check in
 checkpatch)
@@ -118,6 +118,5 @@ esac
 # krecord files it as a skip with that line.
 absent="No rule to make target '[^']*'[.]  Stop[.]$"
 record+=(--skip "$absent")
-item=${object-${file-}}
-[ -z "$item" ] || record+=(--file "$item")
+[ -z "${file-}" ] || record+=(--file "$file")
 [ -z "${range-}" ] || record+=(--range "$range")

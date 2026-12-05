@@ -131,7 +131,7 @@ steps:
               directory: ${directory}
               LLVM: ${LLVM}
               check: w1
-              option: object
+              option: file
               file: ${foreach.object}
           continue_on:
             failed: true
@@ -144,7 +144,7 @@ steps:
               directory: ${directory}
               LLVM: ${LLVM}
               check: sparse
-              option: object
+              option: file
               file: ${foreach.object}
           continue_on:
             failed: true
@@ -157,7 +157,7 @@ steps:
               directory: ${directory}
               LLVM: ${LLVM}
               check: smatch
-              option: object
+              option: file
               file: ${foreach.object}
           continue_on:
             failed: true
@@ -170,7 +170,7 @@ steps:
               directory: ${directory}
               LLVM: ${LLVM}
               check: coccicheck
-              option: object
+              option: file
               file: ${foreach.object}
           continue_on:
             failed: true

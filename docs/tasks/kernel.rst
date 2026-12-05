@@ -19,8 +19,8 @@ file that it tracks, and they write only in its ``build/`` directory.
    $ tasks/kernel/series --directory ~/linux --range v7.3..
    $ tasks/kernel/checkpatch --directory ~/linux --range v7.3..
    $ tasks/kernel/objects --directory ~/linux
-   $ tasks/kernel/sparse --directory ~/linux --object init/main.o
-   $ tasks/kernel/smatch --directory ~/linux --object init/main.o
+   $ tasks/kernel/sparse --directory ~/linux --file init/main.o
+   $ tasks/kernel/smatch --directory ~/linux --file init/main.o
 
 :src:`kconfig <tasks/kernel/kconfig>` makes ``build/.config`` with one of make's
 :term:`configuration <Configuration>` targets, such as ``tinyconfig`` or
@@ -243,10 +243,10 @@ directory takes it from the lists that ``sources`` prints:
      - ``--range``
      - ``scripts/checkpatch.pl --strict --codespell --git RANGE``
    * - :src:`sparse <tasks/kernel/sparse>`
-     - ``--object``
+     - ``--file``
      - ``make C=2 CF=-Wsparse-error OBJECT``
    * - :src:`smatch <tasks/kernel/smatch>`
-     - ``--object``
+     - ``--file``
      - ``make C=2 CHECK="smatch --project=kernel --fatal-checks" OBJECT``
    * - :src:`get_maintainer <tasks/kernel/get_maintainer>`
      - ``--range``
@@ -255,10 +255,10 @@ directory takes it from the lists that ``sources`` prints:
      - ``--past-ref``
      - ``scripts/check-uapi.sh -b HEAD -p REF``
    * - :src:`w1 <tasks/kernel/w1>`
-     - ``--object``
+     - ``--file``
      - ``make W=1e OBJECT``
    * - :src:`coccicheck <tasks/kernel/coccicheck>`
-     - ``--object``
+     - ``--file``
      - ``make C=2 CHECK='$(srctree)/scripts/coccicheck' OBJECT``
    * - :src:`kernel-doc <tasks/kernel/kernel-doc>`
      - ``--file``
@@ -546,7 +546,7 @@ installed, a run prints kbuild's ``CHECK`` line and what the patches report:
 .. code-block:: console
    :class: cmd-host
 
-   $ tasks/kernel/coccicheck --directory ~/linux --object block/bio.o
+   $ tasks/kernel/coccicheck --directory ~/linux --file block/bio.o
    …
      CHECK   block/bio.c
    ../block/bio.c:2007:26-36: WARNING: opportunity for ARRAY_END
