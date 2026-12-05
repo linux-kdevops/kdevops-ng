@@ -179,6 +179,9 @@ starting anew.
   `v2.19.2-84-gbacb1851ed10`, a step that is tried again in a workflow
   two levels under such a step leaves its run `queued`, and the step
   fails. `foreach` over the same list has no such fault.
+- `dagu start` exits 0 where its run was cancelled, by `dagu stop`, a
+  `SIGTERM` or a `SIGINT`: the task's unit stops and the later steps
+  are skipped, and the exit status is that of a run that passed.
 
 ## 4. Review
 
