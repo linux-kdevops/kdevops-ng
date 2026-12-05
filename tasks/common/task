@@ -1,4 +1,4 @@
-# shellcheck shell=bash
+# shellcheck shell=bash disable=SC2034 # the task that sources this reads $arguments
 # SPDX-License-Identifier: copyleft-next-0.3.1
 # What every task starts from (designs/tasks.md, "Writing a task").
 set -o errexit -o nounset -o pipefail
@@ -16,6 +16,16 @@ if [ "${1-}" = --help ]; then
 	exit 0
 fi
 read -r -a form <<<"$(sed --quiet 's/^## Usage: [^ ]* //p' "$0")"
+# A usage line that ends in [-- ARGUMENT...] hands its tool what
+# follows -- (I4).
+arguments=()
+if [ "${form[*]: -2}" = "[-- ARGUMENT...]" ]; then
+	form=("${form[@]::${#form[@]}-2}")
+	if [ "${*:${#form[@]}+1:1}" = -- ]; then
+		arguments=("${@:${#form[@]}+2}")
+		set -- "${@:1:${#form[@]}}"
+	fi
+fi
 [ $# -eq ${#form[@]} ] || usage
 while [ $# -gt 0 ]; do
 	[ "$1" = "${form[0]}" ] || usage

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/libguestfs/fio --directory DIR --copy-in TREE
+## Usage: tasks/libguestfs/fio --directory DIR --copy-in TREE [-- ARGUMENT...]
 ##
 ## Build fio from your tree TREE in work.qcow2, the disk of the stopped
 ## guest whose state directory is DIR, with the guest's own compiler and
@@ -35,5 +35,6 @@ virt-customize --format qcow2 --add "$directory/work.qcow2" \
 	--link "$prefix/bin/fio:/usr/local/bin/fio" \
 	--delete /work \
 	--write "$prefix/version:$version" \
-	--write "$prefix/url:$url"
+	--write "$prefix/url:$url" \
+	"${arguments[@]}"
 cp --verbose /dev/null "$layers/$layer"

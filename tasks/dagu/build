@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/dagu/build --directory DIR
+## Usage: tasks/dagu/build --directory DIR [-- ARGUMENT...]
 ##
 ## Build Dagu's command in its tree in DIR, a clone you keep for the
 ## build, as build/dagu there, without the pages its server serves:
@@ -15,4 +15,4 @@ version=$(git -C "$directory" describe --tags --match 'v*' --always --dirty \
 	--abbrev=12)
 
 transcript
-go build -C "$directory" -ldflags "-X main.version=$version" -o build/dagu ./cmd
+go build -C "$directory" "${arguments[@]}" -ldflags "-X main.version=$version" -o build/dagu ./cmd

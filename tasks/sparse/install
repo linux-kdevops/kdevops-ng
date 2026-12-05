@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/sparse/install --directory DIR
+## Usage: tasks/sparse/install --directory DIR [-- ARGUMENT...]
 ##
 ## Install the sparse built in its tree in DIR for you alone, under
 ## ~/.local/lib/sparse with a link in ~/.local/bin:
@@ -15,5 +15,5 @@
 
 transcript
 mkdir --parents --verbose "$prefix" "$(dirname "$link")"
-"${unit[@]}" "${make[@]}" install
+"${unit[@]}" "${make[@]}" install "${arguments[@]}"
 ln --symbolic --force --no-dereference --verbose "$prefix/bin/$tool" "$link"

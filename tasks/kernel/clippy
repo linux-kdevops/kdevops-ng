@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/kernel/clippy --directory DIR
+## Usage: tasks/kernel/clippy --directory DIR [-- ARGUMENT...]
 ##
 ## Build the Linux tree in DIR with Clippy as the linter of its Rust code,
 ## as kbuild's CLIPPY=1. Its lints warn, and the build goes on:
@@ -18,5 +18,5 @@ check=clippy
 transcript
 # A target the tree lacks is a skip, which krecord files (U7).
 status=0
-"${unit[@]}" "${make[@]}" CLIPPY=1 || status=$?
+"${unit[@]}" "${make[@]}" CLIPPY=1 "${arguments[@]}" || status=$?
 [ "$status" -eq 0 ] || grep --quiet "$absent" "$log/stderr" || exit "$status"

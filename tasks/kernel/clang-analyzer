@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/kernel/clang-analyzer --directory DIR
+## Usage: tasks/kernel/clang-analyzer --directory DIR [-- ARGUMENT...]
 ##
 ## Check every C file the build of the Linux tree in DIR compiled with
 ## the Clang static analyzer, with make's clang-analyzer, which
@@ -19,5 +19,5 @@ check="clang-analyzer"
 transcript
 # A target the tree lacks is a skip, which krecord files (U7).
 status=0
-"${unit[@]}" "${make[@]}" clang-analyzer || status=$?
+"${unit[@]}" "${make[@]}" clang-analyzer "${arguments[@]}" || status=$?
 [ "$status" -eq 0 ] || grep --quiet "$absent" "$log/stderr" || exit "$status"

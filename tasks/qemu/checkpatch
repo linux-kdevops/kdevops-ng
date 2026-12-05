@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/qemu/checkpatch --directory DIR --range RANGE
+## Usage: tasks/qemu/checkpatch --directory DIR --range RANGE [-- ARGUMENT...]
 ##
 ## Check each commit of RANGE in the QEMU tree in DIR with the tree's
 ## checkpatch.pl:
@@ -21,5 +21,5 @@ record=(--project qemu --command "scripts/checkpatch.pl --branch {range}"
 
 transcript
 status=0
-"${unit[@]}" scripts/checkpatch.pl --branch "$range" || status=$?
+"${unit[@]}" scripts/checkpatch.pl --branch "$range" "${arguments[@]}" || status=$?
 [ "$status" -eq 0 ] || grep --quiet '^total: [0-9]* errors, ' "$log/stdout" || exit "$status"

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/kernel/modules_install --directory DIR
+## Usage: tasks/kernel/modules_install --directory DIR [-- ARGUMENT...]
 ##
 ## Install the modules the Linux tree in DIR built into its
 ## build/mod-install/, stripped, for a guest to mount as its
@@ -21,7 +21,8 @@ rm --recursive --force --verbose build/mod-install.new build/mod-install.old
 # kbuild skips depmod where it does not find it, and Debian keeps it in
 # /usr/sbin, off a user's PATH.
 "${unit[@]}" env PATH="$PATH:/usr/sbin" "${make[@]}" modules_install \
-	INSTALL_MOD_PATH="$build/mod-install.new" INSTALL_MOD_STRIP=1
+	INSTALL_MOD_PATH="$build/mod-install.new" INSTALL_MOD_STRIP=1 \
+	"${arguments[@]}"
 mkdir --parents --verbose build/mod-install
 mv --exchange --no-target-directory --verbose build/mod-install.new build/mod-install
 mv --no-target-directory --verbose build/mod-install.new build/mod-install.old

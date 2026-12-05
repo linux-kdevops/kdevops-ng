@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/dracut/initrd --directory DIR
+## Usage: tasks/dracut/initrd --directory DIR [-- ARGUMENT...]
 ##
 ## Make build/initrd of the Linux tree in DIR with dracut, from the
 ## modules tasks/kernel/modules_install put in build/mod-install/, for a
@@ -18,5 +18,6 @@ release=$(cat "$build/include/config/kernel.release")
 
 transcript
 "${unit[@]}" dracut --force --no-hostonly --omit "i18n console-setup" --kver "$release" \
-	--kmoddir "build/mod-install/lib/modules/$release" build/initrd.new
+	--kmoddir "build/mod-install/lib/modules/$release" build/initrd.new \
+	"${arguments[@]}"
 mv --force --verbose build/initrd.new build/initrd

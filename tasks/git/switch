@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/git/switch --directory DIR --commit-ish COMMIT-ISH
+## Usage: tasks/git/switch --directory DIR --commit-ish COMMIT-ISH [-- ARGUMENT...]
 ##
 ## Check COMMIT-ISH out, detached, in the worktree in DIR, one that
 ## tasks/git/worktree added:
@@ -13,4 +13,4 @@
 : "${directory:?} ${commit_ish:?}"
 
 transcript
-git -C "$directory" switch --detach "$commit_ish"
+git -C "$directory" switch --detach "$commit_ish" "${arguments[@]}"

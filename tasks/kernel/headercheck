@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/kernel/headercheck --directory DIR --header-check FILE
+## Usage: tasks/kernel/headercheck --directory DIR --header-check FILE [-- ARGUMENT...]
 ##
 ## Check that the header FILE of the Linux tree in DIR compiles alone and
 ## included twice, and its documentation comments, with kbuild's
@@ -25,7 +25,7 @@ rm --force --verbose "build/${file%.h}.header-check"
 # The compiler or kernel-doc ran where make exited 0 or one printed a
 # diagnostic (U7).
 status=0
-"${unit[@]}" "${make[@]}" HEADER_CHECK="$file" headercheck || status=$?
+"${unit[@]}" "${make[@]}" HEADER_CHECK="$file" headercheck "${arguments[@]}" || status=$?
 [ "$status" -eq 0 ] ||
 	grep --quiet --extended-regexp '^([^ :]+:[0-9]+:[0-9]+: (warning|error)|Warning: [^ :]+:[0-9]+ )' "$log/stderr" ||
 	grep --quiet "$absent" "$log/stderr" ||

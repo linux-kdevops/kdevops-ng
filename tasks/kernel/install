@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/kernel/install --directory DIR --machine NAME
+## Usage: tasks/kernel/install --directory DIR --machine NAME [-- ARGUMENT...]
 ##
 ## Install the kernel built in build/ of the Linux tree in DIR in the
 ## machine NAME, as root, with make's modules_install and install, the
@@ -22,4 +22,5 @@ files=$(realpath "$(dirname "$0")")/files
 
 transcript
 "${unit[@]}" --property=ExecStartPre="$files/efi-stub $build/.config" \
-	make O=build INSTALL_MOD_STRIP=1 modules_install install
+	make O=build INSTALL_MOD_STRIP=1 modules_install install \
+	"${arguments[@]}"

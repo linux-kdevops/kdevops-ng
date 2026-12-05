@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/kernel/rustavailable --directory DIR
+## Usage: tasks/kernel/rustavailable --directory DIR [-- ARGUMENT...]
 ##
 ## Check that the host has the Rust toolchain the Linux tree in DIR asks
 ## for, with make's rustavailable. What it lacks is the result, and the
@@ -23,6 +23,6 @@ transcript
 # rust_is_available.sh ran where make exited 0 or it printed what the
 # host lacks, each line after three stars (U7).
 status=0
-"${unit[@]}" "${make[@]}" rustavailable || status=$?
+"${unit[@]}" "${make[@]}" rustavailable "${arguments[@]}" || status=$?
 [ "$status" -eq 0 ] || grep --quiet '^\*\*\* ' "$log/stderr" ||
 	grep --quiet "$absent" "$log/stderr" || exit "$status"

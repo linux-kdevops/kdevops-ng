@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/nvme/format --directory DIR --machine NAME --device PATH --lbaf N
+## Usage: tasks/nvme/format --directory DIR --machine NAME --device PATH --lbaf N [-- ARGUMENT...]
 ##
 ## Format the NVMe namespace PATH with its LBA format N, erasing it, in
 ## the machine NAME that boots the kernel the Linux tree in DIR built: a
@@ -19,4 +19,4 @@ privileged=yes
 . "$(dirname "$0")/../common/unit"
 
 transcript
-"${unit[@]}" nvme format --lbaf="$lbaf" --ses=0 --pi=0 --force "$device"
+"${unit[@]}" nvme format --lbaf="$lbaf" --ses=0 --pi=0 --force "$device" "${arguments[@]}"

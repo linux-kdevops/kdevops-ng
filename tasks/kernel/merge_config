@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/kernel/merge_config --directory DIR --profile NAME[+NAME...]
+## Usage: tasks/kernel/merge_config --directory DIR --profile NAME[+NAME...] [-- ARGUMENT...]
 ##
 ## Make build/.config of the Linux tree in DIR from the kfragments
 ## fragments each tasks/kernel/files/profiles/NAME lists:
@@ -37,4 +37,4 @@ echo "$profile" | tee "$build/.config.name"
 printf '%s\n' "${fragments[@]}" | tee "$build/.config.fragments"
 # No -y, though kfragments recommends it with a builtin/ fragment: a
 # builtin fragment wins by coming after the one it overrides.
-"${unit[@]}" scripts/kconfig/merge_config.sh -n -O build "${fragments[@]}"
+"${unit[@]}" scripts/kconfig/merge_config.sh -n -O build "${arguments[@]}" "${fragments[@]}"

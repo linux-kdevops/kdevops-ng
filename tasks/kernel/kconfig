@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/kernel/kconfig --directory DIR --target TARGET
+## Usage: tasks/kernel/kconfig --directory DIR --target TARGET [-- ARGUMENT...]
 ##
 ## Make build/.config of the Linux tree in DIR with make's configuration
 ## target TARGET:
@@ -18,4 +18,4 @@ record=(--command "make {configuration}" "${config[@]}")
 transcript
 rm --force --verbose "$build/.config"
 echo "$target" | tee "$build/.config.name"
-"${unit[@]}" "${make[@]}" "$target"
+"${unit[@]}" "${make[@]}" "$target" "${arguments[@]}"

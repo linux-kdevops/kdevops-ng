@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/kernel/rustfmtcheck --directory DIR
+## Usage: tasks/kernel/rustfmtcheck --directory DIR [-- ARGUMENT...]
 ##
 ## Check the formatting of the Rust code of the Linux tree in DIR, with
 ## make's rustfmtcheck. What rustfmt would change is the result, and the
@@ -21,6 +21,6 @@ outputs=(stdout stderr)
 transcript
 # rustfmt ran where make exited 0 or it printed a difference (U7).
 status=0
-"${unit[@]}" "${make[@]}" rustfmtcheck || status=$?
+"${unit[@]}" "${make[@]}" rustfmtcheck "${arguments[@]}" || status=$?
 [ "$status" -eq 0 ] || grep --quiet '^Diff in ' "$log/stdout" ||
 	grep --quiet "$absent" "$log/stderr" || exit "$status"

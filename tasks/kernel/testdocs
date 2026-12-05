@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/kernel/testdocs --directory DIR
+## Usage: tasks/kernel/testdocs --directory DIR [-- ARGUMENT...]
 ##
 ## Run the unit tests of the documentation tools of the Linux tree in DIR,
 ## with make's testdocs. A test that fails is the result, and the task
@@ -21,7 +21,7 @@ outputs=(stdout stderr)
 transcript
 # The tests ran where make exited 0 or unittest printed how many (U7).
 status=0
-"${unit[@]}" "${make[@]}" testdocs || status=$?
+"${unit[@]}" "${make[@]}" testdocs "${arguments[@]}" || status=$?
 [ "$status" -eq 0 ] ||
 	grep --quiet --extended-regexp '^Ran [0-9]+ tests? in ' "$log/stdout" "$log/stderr" ||
 	grep --quiet "$absent" "$log/stderr" ||

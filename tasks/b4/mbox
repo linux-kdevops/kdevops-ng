@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/b4/mbox --directory DIR --message-id ID --project NAME
+## Usage: tasks/b4/mbox --directory DIR --message-id ID --project NAME [-- ARGUMENT...]
 ##
 ## Keep the thread of the series posted as ID in the tree in DIR, of the
 ## project NAME, linux or qemu, and print base_commit=COMMIT where the
@@ -27,5 +27,6 @@ record=(--project "$project" --command "b4 mbox" --message-id-file build/logs/b4
 transcript
 echo "$message_id" | tee "$log/message-id"
 "${unit[@]}" b4 --no-stdin mbox --outdir "$log" --mbox-name thread.mbx \
-	"$message_id"
+	"$message_id" \
+	"${arguments[@]}"
 sed --quiet '0,/^base-commit: /s//base_commit=/p' "$log/thread.mbx"

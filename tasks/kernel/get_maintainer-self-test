@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/kernel/get_maintainer-self-test --directory DIR
+## Usage: tasks/kernel/get_maintainer-self-test --directory DIR [-- ARGUMENT...]
 ##
 ## Check MAINTAINERS of the Linux tree in DIR with get_maintainer.pl's
 ## self-test of sections and patterns: a section repeated or without an
@@ -20,4 +20,4 @@ outputs=(stdout stderr)
 . "$(dirname "$0")/../common/unit"
 
 transcript
-"${unit[@]}" scripts/get_maintainer.pl --self-test=sections,patterns
+"${unit[@]}" scripts/get_maintainer.pl --self-test=sections,patterns "${arguments[@]}"

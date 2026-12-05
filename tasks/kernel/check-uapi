@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/kernel/check-uapi --directory DIR --past-ref REF
+## Usage: tasks/kernel/check-uapi --directory DIR --past-ref REF [-- ARGUMENT...]
 ##
 ## Check that the commits from REF to HEAD of the Linux tree in DIR break
 ## no UAPI header, with the tree's check-uapi.sh. A break is the result,
@@ -22,7 +22,7 @@ transcript
 # check-uapi.sh exits 1 for a break and for abidiff's failure, and
 # counts the headers only for the first (U7).
 status=0
-"${unit[@]}" scripts/check-uapi.sh -b HEAD -p "$past_ref" || status=$?
+"${unit[@]}" scripts/check-uapi.sh -b HEAD -p "$past_ref" "${arguments[@]}" || status=$?
 [ "$status" -eq 0 ] ||
 	grep --quiet 'appear _not_ to be backwards compatible$' "$log/stderr" ||
 	exit "$status"

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/kernel/coccicheck --directory DIR --file OBJECT
+## Usage: tasks/kernel/coccicheck --directory DIR --file OBJECT [-- ARGUMENT...]
 ##
 ## Check the object file OBJECT of the Linux tree in DIR with Coccinelle,
 ## as kbuild's C=2 with the tree's scripts/coccicheck, which reports what
@@ -28,5 +28,5 @@ status=0
 # kbuild runs its checker in build/, where scripts/coccicheck names no
 # file: make expands $(srctree).
 # shellcheck disable=SC2016 # make's variable, for make
-"${unit[@]}" "${make[@]}" C=2 CHECK='$(srctree)/scripts/coccicheck' "$file" || status=$?
+"${unit[@]}" "${make[@]}" C=2 CHECK='$(srctree)/scripts/coccicheck' "$file" "${arguments[@]}" || status=$?
 [ "$status" -eq 0 ] || grep --quiet "$absent" "$log/stderr" || exit "$status"

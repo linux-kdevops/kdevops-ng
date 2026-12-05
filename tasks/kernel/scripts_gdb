@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/kernel/scripts_gdb --directory DIR
+## Usage: tasks/kernel/scripts_gdb --directory DIR [-- ARGUMENT...]
 ##
 ## Make the GDB scripts of the Linux tree in DIR in build/, the lx-
 ## commands that gdb loads with build/vmlinux, with make's target of
@@ -15,4 +15,4 @@
 . "$(dirname "$0")/../common/unit"
 
 transcript
-"${unit[@]}" "${make[@]}" scripts_gdb
+"${unit[@]}" "${make[@]}" scripts_gdb "${arguments[@]}"

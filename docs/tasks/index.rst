@@ -14,7 +14,7 @@ arguments take:
    :class: cmd-host
 
    $ tasks/kernel/build --help
-   Usage: tasks/kernel/build --directory DIR
+   Usage: tasks/kernel/build --directory DIR [-- ARGUMENT...]
 
    Build the Linux tree in DIR, in its build/, as the .config there says:
 
@@ -26,6 +26,16 @@ command's output. A command line copied from the transcript does the same in
 a terminal, so you can reproduce a failed run from its log. An
 :term:`option <Option>` keeps the name that its :term:`tool <Tool>` gives the
 argument. For example, ``--directory`` is the name :cmd:`make` gives it.
+
+A task whose usage line ends in ``[-- ARGUMENT...]`` hands its tool what
+follows ``--``, after the task's own arguments. A run with such arguments
+files no :term:`record <Record>`:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ tasks/kernel/sparse --directory ~/linux --file init/main.o -- V=1
 
 .. toctree::
    :maxdepth: 1

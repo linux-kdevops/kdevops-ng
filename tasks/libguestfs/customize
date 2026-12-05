@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/libguestfs/customize --directory DIR --hostname NAME --ssh-inject FILE
+## Usage: tasks/libguestfs/customize --directory DIR --hostname NAME --ssh-inject FILE [-- ARGUMENT...]
 ##
 ## Set up work.qcow2, the disk of the guest whose state directory is DIR,
 ## before its first boot: its name, its host keys, the public key FILE
@@ -54,5 +54,6 @@ virt-customize --add "$directory/work.qcow2" \
 	--append-line "/etc/fstab:$ssh $HOME/.ssh none bind,ro,nosuid,nodev,$mark 0 0" \
 	--append-line "/etc/fstab:$lib $HOME/.local/lib none bind,nosuid,nodev,$mark 0 0" \
 	--append-line "/etc/fstab:tmpfs $HOME/.config/systemd tmpfs ro,nosuid,nodev,mode=0555,$mark 0 0" \
-	--append-line "/etc/fstab:tmpfs $HOME/.local/share/systemd tmpfs ro,nosuid,nodev,mode=0555,$mark 0 0"
+	--append-line "/etc/fstab:tmpfs $HOME/.local/share/systemd tmpfs ro,nosuid,nodev,mode=0555,$mark 0 0" \
+	"${arguments[@]}"
 cp --verbose /dev/null "$layers/$layer"

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/qemu-system/journal --machine NAME
+## Usage: tasks/qemu-system/journal --machine NAME [-- ARGUMENT...]
 ##
 ## Show the console of the machine NAME since it last started:
 ##
@@ -9,4 +9,4 @@
 : "${machine:?}"
 
 transcript
-journalctl --no-pager --user-unit="qemu-system@$machine.service" --invocation=0
+journalctl --no-pager --user-unit="qemu-system@$machine.service" --invocation=0 "${arguments[@]}"

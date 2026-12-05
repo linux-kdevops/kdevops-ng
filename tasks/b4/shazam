@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/b4/shazam --directory DIR --message-id ID --project NAME
+## Usage: tasks/b4/shazam --directory DIR --message-id ID --project NAME [-- ARGUMENT...]
 ##
 ## Apply the series posted as ID, whose thread tasks/b4/mbox kept, on
 ## its base in the worktree DIR of the project NAME, linux or qemu, as
@@ -34,7 +34,8 @@ transcript
 echo "$message_id" | tee "$log/message-id"
 "${unit[@]}" b4 --no-stdin --config b4.shazam-am-flags=--committer-date-is-author-date \
 	shazam --add-link --make-fetch-head \
-	--use-version "${version:-1}" "$message_id"
+	--use-version "${version:-1}" "$message_id" \
+	"${arguments[@]}"
 # The record needs a ref, so FETCH_HEAD becomes a branch, which a rerun
 # resets.
 git switch --force-create "b4/${message_id%@*}" FETCH_HEAD

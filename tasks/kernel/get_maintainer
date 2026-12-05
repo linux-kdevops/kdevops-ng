@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/kernel/get_maintainer --directory DIR --range RANGE
+## Usage: tasks/kernel/get_maintainer --directory DIR --range RANGE [-- ARGUMENT...]
 ##
 ## Name who to send the commits of RANGE in the Linux tree in DIR to, with
 ## the tree's get_maintainer.pl on the patches of RANGE:
@@ -22,4 +22,4 @@ transcript
 # A patch of an earlier, longer range would be read with this one's.
 rm --recursive --force --verbose "$log/patches"
 git format-patch --output-directory="$log/patches" "$range"
-"${unit[@]}" scripts/get_maintainer.pl "$log"/patches/*.patch
+"${unit[@]}" scripts/get_maintainer.pl "$log"/patches/*.patch "${arguments[@]}"

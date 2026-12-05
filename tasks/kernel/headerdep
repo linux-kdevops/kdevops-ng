@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/kernel/headerdep --directory DIR --file FILE
+## Usage: tasks/kernel/headerdep --directory DIR --file FILE [-- ARGUMENT...]
 ##
 ## Check the source file FILE of the Linux tree in DIR for a cycle among
 ## the headers it includes, with the tree's headerdep.pl, which reports
@@ -20,4 +20,4 @@ outputs=(stdout stderr)
 . "$(dirname "$0")/../common/unit"
 
 transcript
-"${unit[@]}" scripts/headerdep.pl -I include "$file"
+"${unit[@]}" scripts/headerdep.pl -I include "$file" "${arguments[@]}"

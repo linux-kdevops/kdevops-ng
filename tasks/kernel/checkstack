@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/kernel/checkstack --directory DIR
+## Usage: tasks/kernel/checkstack --directory DIR [-- ARGUMENT...]
 ##
 ## List the functions of the built Linux tree in DIR by the stack each
 ## takes, the largest first, with make's checkstack:
@@ -20,5 +20,5 @@ outputs=(stdout stderr)
 transcript
 # A target the tree lacks is a skip, which krecord files (U7).
 status=0
-"${unit[@]}" "${make[@]}" checkstack || status=$?
+"${unit[@]}" "${make[@]}" checkstack "${arguments[@]}" || status=$?
 [ "$status" -eq 0 ] || grep --quiet "$absent" "$log/stderr" || exit "$status"

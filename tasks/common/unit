@@ -33,7 +33,10 @@ unit=(systemd-run "${manager[@]}" --unit="$name" --wait --collect
 	--property=StandardError="append:$directory/$log/${stem:+$stem.}stderr")
 # $producer is for a task that hands krecord its options itself.
 producer=(--producer kdevops-ng --producer-tree "$(realpath "$(dirname "$0")")")
-if [ -n "${record[*]-}" ]; then
+# A record names the command of the task, which a run with arguments of
+# the developer's own is not (I4).
+# shellcheck disable=SC2154 # tasks/common/task sets it
+if [ -n "${record[*]-}" ] && [ ${#arguments[@]} -eq 0 ]; then
 	# "-" ignores krecord's exit status, and env lets a host without
 	# krecord do the work.
 	stop="-env krecord"

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/lorefetch/build --directory DIR
+## Usage: tasks/lorefetch/build --directory DIR [-- ARGUMENT...]
 ##
 ## Build lorefetch in its tree in DIR, a clone you keep for the build,
 ## as build/lorefetch there:
@@ -11,4 +11,4 @@
 directory=$(realpath "$directory")
 
 transcript
-go build -C "$directory" -o build/lorefetch
+go build -C "$directory" "${arguments[@]}" -o build/lorefetch

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/kernel/rust-analyzer --directory DIR
+## Usage: tasks/kernel/rust-analyzer --directory DIR [-- ARGUMENT...]
 ##
 ## Write build/rust-project.json of the Linux tree in DIR, the crates
 ## of the build for rust-analyzer, with make's target of that name. The
@@ -15,4 +15,4 @@
 . "$(dirname "$0")/../common/unit"
 
 transcript
-"${unit[@]}" "${make[@]}" rust-analyzer
+"${unit[@]}" "${make[@]}" rust-analyzer "${arguments[@]}"

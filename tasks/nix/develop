@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/nix/develop
+## Usage: tasks/nix/develop [-- ARGUMENT...]
 ##
 ## Open a shell with the tools of this checkout's flake, from the Nix
 ## store, and none of the host's. Only a host with Nix runs it:
@@ -15,5 +15,5 @@ transcript
 exec nix develop "$checkout" --ignore-env --keep-env-var HOME \
 	--keep-env-var XDG_RUNTIME_DIR --keep-env-var DBUS_SESSION_BUS_ADDRESS \
 	--keep-env-var XDG_STATE_HOME --keep-env-var NIX_SSL_CERT_FILE \
-	--keep-env-var TERM --command \
+	--keep-env-var TERM "${arguments[@]}" --command \
 	env PROMPT_COMMAND=". '$checkout/tasks/nix/files/bashrc'" bash --norc

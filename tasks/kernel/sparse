@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/kernel/sparse --directory DIR --file OBJECT
+## Usage: tasks/kernel/sparse --directory DIR --file OBJECT [-- ARGUMENT...]
 ##
 ## Check the object file OBJECT of the Linux tree in DIR with sparse, as
 ## kbuild's C=2 with its warnings made errors. They are the result, and
@@ -25,7 +25,7 @@ transcript
 # sparse ran where it exited 0 or printed a diagnostic after kbuild's
 # CHECK line for the file, which a compile error lacks (U7).
 status=0
-"${unit[@]}" "${make[@]}" C=2 CF=-Wsparse-error "$file" || status=$?
+"${unit[@]}" "${make[@]}" C=2 CF=-Wsparse-error "$file" "${arguments[@]}" || status=$?
 [ "$status" -eq 0 ] ||
 	{ grep --quiet "^  CHECK   ${file%.o}\.c" "$log/stdout" &&
 		grep --quiet --extended-regexp '^[^ :]+:[0-9]+:[0-9]+: (warning|error):' "$log/stderr"; } ||

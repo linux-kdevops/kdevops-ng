@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/qemu-system/restart --machine NAME
+## Usage: tasks/qemu-system/restart --machine NAME [-- ARGUMENT...]
 ##
 ## Stop the machine NAME and start it again, as after a kernel rebuild:
 ##
@@ -9,4 +9,4 @@
 : "${machine:?}"
 
 transcript
-systemctl --user restart "qemu-system@$machine.service"
+systemctl --user restart "qemu-system@$machine.service" "${arguments[@]}"

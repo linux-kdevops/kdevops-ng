@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/libguestfs/disk --directory DIR
+## Usage: tasks/libguestfs/disk --directory DIR [-- ARGUMENT...]
 ##
 ## Have work.qcow2, the disk of the stopped guest whose state directory
 ## is DIR, keep its kernels itself, as a bare-metal host does: the
@@ -16,5 +16,6 @@ transcript
 rm --force --verbose "${stale[@]}"
 mkdir --parents --verbose "$layers"
 virt-customize --format qcow2 --add "$directory/work.qcow2" \
-	--edit "/etc/fstab:\$_ = '' if m{^modules /usr/lib/modules }"
+	--edit "/etc/fstab:\$_ = '' if m{^modules /usr/lib/modules }" \
+	"${arguments[@]}"
 cp --verbose /dev/null "$layers/$layer"

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/fio/install --directory DIR
+## Usage: tasks/fio/install --directory DIR [-- ARGUMENT...]
 ##
 ## Install the fio built in its tree in DIR for you alone, under
 ## ~/.local/lib/fio with a link in ~/.local/bin:
@@ -14,7 +14,7 @@ checkout=$directory
 . "$(dirname "$0")/../common/prefix"
 
 transcript
-make --directory="$directory" install
+make --directory="$directory" install "${arguments[@]}"
 # fio's version does not tell commits apart: a record names this one.
 echo "$version" >"$prefix/version"
 echo "$url" >"$prefix/url"

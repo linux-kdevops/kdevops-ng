@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/kernel/htmldocs --directory DIR --sphinxdirs DIR
+## Usage: tasks/kernel/htmldocs --directory DIR --sphinxdirs DIR [-- ARGUMENT...]
 ##
 ## Build the HTML of the directory SPHINXDIRS of Documentation in the Linux
 ## tree in DIR, with make's htmldocs from a fresh Sphinx environment, so
@@ -21,5 +21,5 @@ check=htmldocs
 transcript
 # A target the tree lacks is a skip, which krecord files (U7).
 status=0
-"${unit[@]}" "${make[@]}" SPHINXDIRS="$file" SPHINXOPTS=--fresh-env htmldocs || status=$?
+"${unit[@]}" "${make[@]}" SPHINXDIRS="$file" SPHINXOPTS=--fresh-env htmldocs "${arguments[@]}" || status=$?
 [ "$status" -eq 0 ] || grep --quiet "$absent" "$log/stderr" || exit "$status"

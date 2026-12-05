@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/qemu-system/start --machine NAME
+## Usage: tasks/qemu-system/start --machine NAME [-- ARGUMENT...]
 ##
 ## Start the machine NAME, which ~/.config/qemu/systemd/NAME.qemu
 ## describes, with the units qemu-system-generator made of it:
@@ -10,4 +10,4 @@
 : "${machine:?}"
 
 transcript
-systemctl --user start "qemu-system@$machine.service"
+systemctl --user start "qemu-system@$machine.service" "${arguments[@]}"

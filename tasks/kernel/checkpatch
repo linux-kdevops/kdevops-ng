@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/kernel/checkpatch --directory DIR --range RANGE
+## Usage: tasks/kernel/checkpatch --directory DIR --range RANGE [-- ARGUMENT...]
 ##
 ## Check each commit of RANGE in the Linux tree in DIR with the tree's
 ## checkpatch.pl, --strict and with codespell's dictionary:
@@ -19,5 +19,5 @@ outputs=(stdout stderr)
 
 transcript
 status=0
-"${unit[@]}" scripts/checkpatch.pl --strict --codespell --git "$range" || status=$?
+"${unit[@]}" scripts/checkpatch.pl --strict --codespell --git "$range" "${arguments[@]}" || status=$?
 [ "$status" -eq 0 ] || grep --quiet '^total: [0-9]* errors, ' "$log/stdout" || exit "$status"

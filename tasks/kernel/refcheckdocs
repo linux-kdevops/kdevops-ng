@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/kernel/refcheckdocs --directory DIR
+## Usage: tasks/kernel/refcheckdocs --directory DIR [-- ARGUMENT...]
 ##
 ## Check the Linux tree in DIR for a reference to a file under
 ## Documentation that does not exist, with make's refcheckdocs, which
@@ -19,5 +19,5 @@ check=refcheckdocs
 transcript
 # A target the tree lacks is a skip, which krecord files (U7).
 status=0
-"${unit[@]}" "${make[@]}" refcheckdocs || status=$?
+"${unit[@]}" "${make[@]}" refcheckdocs "${arguments[@]}" || status=$?
 [ "$status" -eq 0 ] || grep --quiet "$absent" "$log/stderr" || exit "$status"

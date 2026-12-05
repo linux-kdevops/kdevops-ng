@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/git/fetch --directory DIR
+## Usage: tasks/git/fetch --directory DIR [-- ARGUMENT...]
 ##
 ## Fetch every remote of the tree in DIR, with git fetch --all, so that
 ## the commit a series names as its base is there before a worktree is
@@ -14,4 +14,4 @@
 : "${directory:?}"
 
 transcript
-git -C "$directory" fetch --all
+git -C "$directory" fetch --all "${arguments[@]}"

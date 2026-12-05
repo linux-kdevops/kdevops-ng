@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/kernel/checkkconfigsymbols --directory DIR
+## Usage: tasks/kernel/checkkconfigsymbols --directory DIR [-- ARGUMENT...]
 ##
 ## Check the files of the Linux tree in DIR for a Kconfig symbol they name
 ## and no Kconfig file defines, with the tree's checkkconfigsymbols.py,
@@ -19,4 +19,4 @@ outputs=(stdout stderr)
 . "$(dirname "$0")/../common/unit"
 
 transcript
-"${unit[@]}" scripts/checkkconfigsymbols.py
+"${unit[@]}" scripts/checkkconfigsymbols.py "${arguments[@]}"

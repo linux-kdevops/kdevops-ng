@@ -163,6 +163,16 @@ arguments and prints as the command.
   `TMPDIR` and XDG's directories.
 - I3. A task takes nothing else: no JSON, no file of settings, no variable
   of an engine's.
+- I4. A task whose commands hold one call of its tool takes the tool's
+  own arguments after `--`, and its usage line ends in
+  `[-- ARGUMENT...]`. The tool gets them as they are, after the task's,
+  so a task names an option only for what it must bind (T3) and the
+  tool's manual covers the rest. A run with them files no record: a
+  record names the command of the task, and that run was another one.
+  These take none: a task with two calls of a tool or with none, a task
+  that only reports facts, a task whose tool is krecord, since its
+  arguments are a record's identity, and a task whose run another task
+  records, as a suite's start. No workflow passes any.
 - O1. A task that reports facts prints them as `name=value` lines on
   standard output. A fact a tool holds is the tool's own line, which the
   log shows as it comes, as `krecord find` prints `found=yes`: no task
@@ -197,7 +207,9 @@ inputs and values, then the commands.
 - `tasks/common/task` comes first. It sets Bash's strict mode, gives
   `transcript`, and reads the usage line as the one form the task takes:
   each `--option VALUE` of it, in its order, becomes the variable of the
-  option's name. A task names the options it reads in one
+  option's name, and what follows `--` becomes `arguments` where the
+  line ends in `[-- ARGUMENT...]` (I4). A task names the options it
+  reads in one
   `: "${option:?}"` line, which tells shellcheck they are set, and tests
   nothing else of them. A path a unit takes is made absolute with
   `realpath`.
@@ -478,7 +490,7 @@ argument (I1):
 
 ## 9. Review
 
-Check each changed task against T1 to T6, I1 to I3, O1, U1 to U8 and R1.
+Check each changed task against T1 to T6, I1 to I4, O1, U1 to U8 and R1.
 A finding names the rule, the file and line, what fails, and the smaller
 design.
 

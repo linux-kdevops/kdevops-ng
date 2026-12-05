@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/kernel/smatch --directory DIR --file OBJECT
+## Usage: tasks/kernel/smatch --directory DIR --file OBJECT [-- ARGUMENT...]
 ##
 ## Check the object file OBJECT of the Linux tree in DIR with smatch, as
 ## kbuild's C=2 with its fatal checks, silent but for what smatch says.
@@ -27,7 +27,7 @@ transcript
 # "error:" for any file, which a compiler does not (U7).
 status=0
 # Not --silent: kbuild then sends smatch's standard output to /dev/null.
-"${unit[@]}" "${make[@]}" C=2 CHECK="smatch --project=kernel --fatal-checks" "$file" || status=$?
+"${unit[@]}" "${make[@]}" C=2 CHECK="smatch --project=kernel --fatal-checks" "$file" "${arguments[@]}" || status=$?
 [ "$status" -eq 0 ] ||
 	grep --quiet --extended-regexp "^[^ :]+:[0-9]+ .*(warn|error):" "$log/stdout" "$log/stderr" ||
 	grep --quiet "$absent" "$log/stderr" ||

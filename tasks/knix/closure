@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/knix/closure --closure NAME
+## Usage: tasks/knix/closure --closure NAME [-- ARGUMENT...]
 ##
 ## Build the system NAME of this checkout's flake into the Nix store,
 ## with every package as knix ships it, for you as tasks/knix/host wrote.
@@ -15,4 +15,5 @@ state=${XDG_STATE_HOME:-$HOME/.local/state}/knix
 
 transcript
 nix build "$checkout#nixosConfigurations.$closure.config.system.build.toplevel" \
-	--override-input host "path:$state/host" --out-link "$state/$closure/closure"
+	--override-input host "path:$state/host" --out-link "$state/$closure/closure" \
+	"${arguments[@]}"

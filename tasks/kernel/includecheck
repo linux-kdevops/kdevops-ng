@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/kernel/includecheck --directory DIR
+## Usage: tasks/kernel/includecheck --directory DIR [-- ARGUMENT...]
 ##
 ## Check every C file, header and assembly file of the Linux tree in DIR
 ## for a header it includes more than once, with make's includecheck,
@@ -21,5 +21,5 @@ outputs=(stdout stderr)
 transcript
 # A target the tree lacks is a skip, which krecord files (U7).
 status=0
-"${unit[@]}" "${make[@]}" includecheck || status=$?
+"${unit[@]}" "${make[@]}" includecheck "${arguments[@]}" || status=$?
 [ "$status" -eq 0 ] || grep --quiet "$absent" "$log/stderr" || exit "$status"
