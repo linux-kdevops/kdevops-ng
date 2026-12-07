@@ -1,0 +1,41 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Daniel Gomez <da.gomez@samsung.com>
+Date: Mon, 7 Dec 2026 23:18:03 +0100
+Subject: [PATCH] nvme_tp_monitor: detach before the summary is read
+
+At exit the summary loader reads the five classes with one map lookup
+each and then the program's recursion misses, while the program is
+still attached. Under load the classes are then summed at different
+instants, so commands_seen, the per-class counts and the dropped field
+of one summary do not describe the same set of completions, and a
+consumer that checks one against the other, or against a workload's
+own count, sees a difference that is not a loss.
+
+Detach the program before the second clock anchor and the reads.
+tracepoint_probe_unregister() does not wait for a run in flight on
+another CPU (kernel/tracepoint.c), so a completion that entered the
+program before the detach can still land during the reads; nothing
+new is counted after it.
+
+Not run: loading needs root.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Signed-off-by: Daniel Gomez <da.gomez@samsung.com>
+---
+ nvme_tp_monitor.c | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/nvme_tp_monitor.c b/nvme_tp_monitor.c
+index e795534..b750d92 100644
+--- a/nvme_tp_monitor.c
++++ b/nvme_tp_monitor.c
+@@ -389,6 +389,9 @@ static int run_summary(int dur)
+ 		}
+ 		nanosleep(&nap, NULL);
+ 	}
++	/* Detach first: the classes and the misses are read one after the
++	 * other, and must not count completions in between. */
++	nvme_tp_monitor_bpf__detach(skel);
+ 	emit_anchor();
+ 	error = emit_summary(skel, cast);
+ 	nvme_tp_monitor_bpf__destroy(skel);

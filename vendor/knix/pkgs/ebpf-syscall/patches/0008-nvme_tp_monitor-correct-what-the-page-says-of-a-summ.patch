@@ -1,0 +1,109 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Daniel Gomez <da.gomez@samsung.com>
+Date: Mon, 7 Dec 2026 23:19:24 +0100
+Subject: [PATCH] nvme_tp_monitor: correct what the page says of a summary's
+ limits
+
+The page said that a kernel built with writeback throttling keeps
+statistics for every NVMe queue, that a missed completion is one that
+interrupted the program, and nothing about batched submission or
+multipath. Read against the kernel at v7.3-rc5:
+
+- QUEUE_FLAG_STATS is set by blk_stat_add_callback() and
+  blk_stat_enable_accounting() (block/blk-stat.c). Writeback
+  throttling calls the first at registration only where
+  CONFIG_BLK_WBT_MQ is set (__wbt_enable_default(), block/blk-wbt.c);
+  CONFIG_BLK_WBT alone does not. kyber, bfq and blk-iocost call the
+  second.
+- blk_time_get_ns() returns the plug's cached time in task context
+  (block/blk.h), and the cache is cleared after the plug's requests
+  are issued (__blk_flush_plug(), block/blk-core.c). Requests issued
+  from one plug carry one io_start_time_ns.
+- __bpf_trace_run() skips the program when
+  bpf_prog_get_recursion_context() finds it active on the CPU
+  (kernel/trace/bpf_trace.c). It runs with migration disabled, not
+  preemption, under CONFIG_PREEMPT_RCU, so the second completion need
+  not be an interrupt.
+- A multipath path disk is GENHD_FL_HIDDEN (nvme_alloc_ns(),
+  drivers/nvme/host/core.c) and device_add() creates the dev attribute
+  only for a nonzero devt (drivers/base/core.c), so the device number
+  the summary filter needs cannot be read for it.
+
+The loader's comment on the misses says the same as the page now.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Signed-off-by: Daniel Gomez <da.gomez@samsung.com>
+---
+ man/nvme_tp_monitor.1 | 23 +++++++++++++++++++----
+ nvme_tp_monitor.c     |  5 +++--
+ 2 files changed, 22 insertions(+), 6 deletions(-)
+
+diff --git a/man/nvme_tp_monitor.1 b/man/nvme_tp_monitor.1
+index 5076019..f84397e 100644
+--- a/man/nvme_tp_monitor.1
++++ b/man/nvme_tp_monitor.1
+@@ -98,6 +98,9 @@ adds each completion to a per-CPU array and keeps nothing per request: the
+ latency is the completion time less
+ .BR rq\->io_start_time_ns ,
+ the time the block layer stamped when the driver started the request.
++While the submitting task holds a plug the block layer hands out one cached
++time, so the requests of one submission batch share a start time and the later
++ones include the time it took to issue those before them.
+ Nothing is printed until the monitor stops.
+ .PP
+ The output is a
+@@ -155,8 +158,12 @@ Completions with a nonzero NVMe status.
+ .B unstamped
+ Completions whose request had no start time and so no latency.  The block
+ layer does not stamp a passthrough command, nor any request of a queue that
+-keeps no statistics; a kernel built with writeback throttling keeps them for
+-every NVMe queue.
++keeps no statistics.  A queue keeps them while something asks for them:
++writeback throttling does from the moment the disk is registered on a kernel
++built with
++.BR CONFIG_BLK_WBT_MQ ,
++and so do the kyber and bfq schedulers and blk-iocost while they are in use.
++The monitor says on standard error when a read or a write was unstamped.
+ If every read is unstamped, use the stream.
+ .TP
+ .B negative
+@@ -198,13 +205,21 @@ is the sum of the five counts and
+ is always zero.
+ .B dropped
+ is the number of completions the kernel did not run the program for, because
+-they interrupted it on the same CPU; they are in no count.
++the program was already running on that CPU: a completion in interrupt context
++that arrived while one reaped by a polling task was being counted, or the
++completion of a task that preempted that one on a preemptible kernel.  They
++are in no count.
+ .PP
+ .B \-\-disk
+ is compared as a device number read from sysfs at start, so the name must
+ have a
+ .B dev
+-attribute there.
++attribute there.  The path device of a namespace under native NVMe multipath,
++such as
++.BR nvme0c0n1 ,
++is the disk its requests complete on and has none; summary mode cannot select
++it, and the name of the multipath node above it matches nothing in either
++mode.
+ .SH OUTPUT AND PRIVACY
+ Command records contain IO metadata, not payload bytes, file names, KV object
+ keys, graph nodes, prompts, or tensors.  Completion records contain status,
+diff --git a/nvme_tp_monitor.c b/nvme_tp_monitor.c
+index cf85006..5589a91 100644
+--- a/nvme_tp_monitor.c
++++ b/nvme_tp_monitor.c
+@@ -330,8 +330,9 @@ static int emit_summary(struct nvme_tp_monitor_bpf *skel, int cast)
+ 			"start time and have no latency; see unstamped in "
+ 			"nvme_tp_monitor(1)\n", rw_unstamped, rw);
+ 
+-	/* A completion that interrupts the program on its own CPU is not
+-	 * run; the kernel counts it, and it is this mode's only loss. */
++	/* The kernel does not run the program for a completion that finds
++	 * it already running on that CPU; it counts the miss, and that is
++	 * this mode's only loss. */
+ 	if (bpf_obj_get_info_by_fd(bpf_program__fd(prog), &info, &info_len))
+ 		return -1;
+ 	fprintf(out,

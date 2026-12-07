@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Daniel Gomez <da.gomez@samsung.com>
+Date: Mon, 7 Dec 2026 23:18:27 +0100
+Subject: [PATCH] nvme_tp_monitor: fail when the summary cannot be written
+
+A summary is seven lines written at exit, and they are all the run
+produces. The loader printed them and returned 0 without looking at
+the stream, so a full file system or a closed pipe under --jsonl left
+a short or empty file behind an exit status that said the capture was
+good.
+
+Return 1 when the stream holds an error or the flush fails, as
+nvme_uring_cmd_monitor does for its records. The stream mode is not
+changed.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Signed-off-by: Daniel Gomez <da.gomez@samsung.com>
+---
+ nvme_tp_monitor.c | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/nvme_tp_monitor.c b/nvme_tp_monitor.c
+index fa78cf0..47a9929 100644
+--- a/nvme_tp_monitor.c
++++ b/nvme_tp_monitor.c
+@@ -402,6 +402,10 @@ static int run_summary(int dur)
+ 		fprintf(stderr, "cannot read the summary\n");
+ 		return 1;
+ 	}
++	if (ferror(out) || fflush(out)) {
++		fprintf(stderr, "cannot write the summary\n");
++		return 1;
++	}
+ 	fprintf(stderr, "nvme_tp_monitor: done\n");
+ 	return 0;
+ }

@@ -1,0 +1,524 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Daniel Gomez <da.gomez@samsung.com>
+Date: Mon, 7 Dec 2026 23:33:36 +0100
+Subject: [PATCH] tools/reproduce: measure what iouring_monitor costs a
+ workload
+
+Nothing in the tree says what attaching iouring_monitor costs the
+workload it watches, in either mode, and a comparison of IOPS with
+and without it cannot say where a cost lies or tell a small one from
+noise.
+
+Add a recipe that measures it four ways, each in its own pass because
+two of them slow every BPF program while they are on. The workload is
+synthetic: fio issues 4 KiB direct random reads through io_uring,
+with one job and with four, with no tool, with the event stream and
+with --summary. The target is only read: fio gets --readonly and
+--allow_file_create=0, and a path that is missing or empty is
+refused.
+
+The passes are the IOPS of the three modes, interleaved and repeated,
+with the spread of the runs without the tool beside the differences;
+perf stat on the CPUs fio is pinned to, as cycles, instructions and
+cache and TLB misses per I/O; run_time_ns, run_cnt and
+recursion_misses of each program under kernel.bpf_stats_enabled, with
+the size of each program after the verifier and after the JIT; and
+bpftool prog profile on the two programs the workload runs in each
+mode. The README says what each number tells and what it does not,
+and what each pass needs: the profile needs a PMU and a bpftool built
+with its skeletons, which the Debian and nixpkgs builds tried here
+lack.
+
+Checked in a QEMU guest with four CPUs running Debian's 6.18.15
+x86_64 kernel, against a read-only virtio disk: the four passes ran
+to the end, the profile with a bpftool built from the kernel tree,
+and a missing target, an empty file and a short CPU list were
+refused. The guest's PMU had no last-level-cache event, so the second
+set of profile metrics was reported as unavailable and its table is
+untested. No result is recorded: a guest's numbers say nothing about
+hardware, and the recipe has not run on any.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Signed-off-by: Daniel Gomez <da.gomez@samsung.com>
+---
+ .../iouring-monitor-overhead/README.md        | 152 +++++++++
+ .../iouring-monitor-overhead/bench.sh         | 311 ++++++++++++++++++
+ 2 files changed, 463 insertions(+)
+ create mode 100644 tools/reproduce/iouring-monitor-overhead/README.md
+ create mode 100755 tools/reproduce/iouring-monitor-overhead/bench.sh
+
+diff --git a/tools/reproduce/iouring-monitor-overhead/README.md b/tools/reproduce/iouring-monitor-overhead/README.md
+new file mode 100644
+index 0000000..ed1880c
+--- /dev/null
++++ b/tools/reproduce/iouring-monitor-overhead/README.md
+@@ -0,0 +1,152 @@
++# What iouring_monitor costs an io_uring workload
++
++`bench.sh` runs one fio job, and then four, of 4 KiB direct random reads
++through io_uring against a target you name, three ways: without the tool,
++with its event stream, and with `--summary`. The workload is synthetic: it
++is the densest stream of small requests fio can issue, which is where a
++per-request cost shows most, and it stands for no application.
++
++No result is kept here. The recipe has only been run in a QEMU guest, to
++see that every pass works, and a guest's numbers say nothing about
++hardware. Record a run with the machine, the device and the kernel named.
++
++## What it needs
++
++- root, and a kernel with BTF (`/sys/kernel/btf/vmlinux`);
++- `iouring_monitor` built from this tree (`make iouring_monitor`);
++- fio with the io_uring engine, `bpftool`, `jq`, `awk`, `taskset`;
++- `perf` for the perf pass, and a PMU for it and for the profile pass.
++  Most virtual machines have none, or one without the cache events;
++- for the profile pass, a bpftool whose `bpftool version` lists
++  `skeletons`. Distribution builds often leave it out;
++- for instruction counts of the JIT output, a bpftool whose version lists
++  `llvm` or `libbfd`.
++
++A pass whose tool is missing is skipped or says what failed. Choose passes
++with `PASSES`, for example `PASSES="iops stats"`.
++
++## The target is only read
++
++`TARGET` is a block device or an existing file with data. fio gets
++`--rw=randread --readonly --allow_file_create=0`, and the script refuses a
++path that does not exist or is empty, so fio never lays a file out and
++nothing is written to a device. A file must be on a filesystem that
++supports `O_DIRECT`.
++
++## Run
++
++```sh
++make iouring_monitor
++sudo CPUS=2,3,4,5 TOOL_CPUS=6 \
++    tools/reproduce/iouring-monitor-overhead/bench.sh /dev/nvme1n1 30 5
++```
++
++The arguments are the target, the seconds per fio run and the repeats of
++the IOPS pass; they default to 30 and 3. Each fio job is pinned to one CPU
++of `CPUS`, the single job to the first. `TOOL_CPUS` pins the tool, which
++matters for the stream: its reader is a busy process, and left unpinned it
++may share a CPU with fio. With the defaults the four passes take 36 fio
++runs.
++
++Before a run that is kept: set the CPU frequency governor to
++`performance`, stop what else uses the device or io_uring, and check that
++`TARGET`'s device interrupts arrive on the CPUs in `CPUS`.
++
++## The passes, and what each number tells
++
++Each pass loads the tool afresh for every fio run, and the passes do not
++overlap: `kernel.bpf_stats_enabled` and the profiler both add work to
++every run of a BPF program, so neither is on while IOPS or CPU counters
++are taken. The script restores the sysctl when it exits.
++
++### iops: what the workload loses
++
++fio's IOPS for each of {1, 4 jobs} x {none, stream, summary}, repeated,
++with the order of the three rotated between repeats. The table gives the
++mean per case, its difference from `none` in percent, and
++`none_spread_pct`: the spread (max - min) of the runs without the tool,
++over their mean.
++
++It tells the whole cost as the workload sees it: the programs, the
++tracepoint or trampoline that calls them, their cache footprint, and for
++the stream its reader. It does not tell where the cost is, and a
++difference smaller than `none_spread_pct` is not a measurement. One job
++puts all of the cost on one CPU that is already the limit; four jobs may
++be limited by the device instead, and then show less.
++
++The `tool` column is the tool's own count for the run: ring-buffer drops
++for the stream, requests and completions for the summary, to set against
++`fio_ios`. Without `--pid` they include any other io_uring user.
++
++### perf: what the workload's CPUs spend per I/O
++
++`perf stat -a -C` counts cycles, instructions, cache misses and TLB
++misses on the fio CPUs for the length of the fio run, in the three modes,
++and the table divides each by fio's I/O count. The events are in
++`PERF_EVENTS`; one the PMU lacks is printed as `<not supported>`.
++
++Instructions per I/O depend less on the device and on timing than IOPS
++does, so the difference between a mode and `none` is the number to look at
++first: the instructions the tool adds to each I/O on those CPUs, with the
++kernel's dispatch around the programs. Cycles per I/O say what those
++instructions and their cache misses cost in time. It counts everything on
++those CPUs, fio and interrupts as well, so only differences mean anything;
++it does not see work the tool causes elsewhere, such as the stream's reader
++on another CPU or completions whose interrupts arrive on a CPU outside
++`CPUS`; and an idle CPU in the set adds nothing.
++
++### stats: the programs' own time
++
++With `kernel.bpf_stats_enabled=1` the kernel reads the clock before and
++after every run of every BPF program and keeps the sum and the count per
++program (`__bpf_prog_run()` in `include/linux/filter.h`, and
++`update_prog_stats()` in `kernel/bpf/trampoline.c` for the stream's fexit
++programs). `bpftool prog show` reports them as `run_time_ns` and
++`run_cnt`. The table gives both for each of the tool's programs, their
++quotient, and `bpf_ns_per_io`: the programs' total time over fio's I/O
++count.
++
++It tells how long the programs themselves run, and how often. It leaves
++out the tracepoint dispatch or trampoline around them, and it includes
++part of the two clock reads, so it is neither the whole cost nor an exact
++one. The runs are not all fio's if anything else uses io_uring. The clock
++reads slow every BPF program on the machine, so this pass prints no IOPS.
++
++`recursion_misses` counts runs the kernel skipped because the program was
++already running on that CPU (`__bpf_trace_run()` in
++`kernel/trace/bpf_trace.c`). It must be 0, or the tool's counts are short
++by that many; the summary prints the same counters in its last line.
++
++The pass also saves each program as the verifier left it and as the JIT
++compiled it (`bpftool prog dump xlated` and `jited`, in the log
++directory), and prints `xlated_insns`, `jited_bytes` and the number of
++JIT instructions. These are sizes. They say how much code there is, not
++how much of it a request runs, and nothing of the helpers it calls.
++
++### profile: cycles and misses inside a program
++
++`bpftool prog profile` attaches an fentry and an fexit program to one BPF
++program and reads perf counters in both. The pass profiles the two
++programs this workload runs in each mode (`prep_read` and `on_complete`
++for the stream, `sum_submit` and `sum_complete` for the summary), first
++for cycles and instructions and then for last-level-cache, iTLB and dTLB
++misses, since bpftool takes four metrics at most. The table gives each
++counter's total, the program's runs, their quotient, and `counted_pct`:
++the share of the time the counter was on the PMU. Under 100 the PMU was
++shared and the value is an estimate.
++
++It tells which program the cycles and misses belong to, which no other pass
++does. The values are not the program's alone: each includes the profiler's
++own counter reads on either side of it, a fixed amount per run that can
++exceed the program. Compare two programs under the same metrics, and do not
++add `per_run` to anything from another pass. The profiler's two programs
++run with every run of the one they watch, so this pass prints no IOPS
++either. A set of metrics the PMU cannot count is reported once and not
++tried again.
++
++## Files
++
++Everything is under `OUT` (a new directory in `$TMPDIR` unless set):
++`iops.tsv`, `perf.tsv`, `bpf-stats.tsv` and `profile.tsv` hold the
++tables, and beside them are fio's JSON, the tool's log and summary, perf's
++CSV, bpftool's JSON and the program dumps of every run.
+diff --git a/tools/reproduce/iouring-monitor-overhead/bench.sh b/tools/reproduce/iouring-monitor-overhead/bench.sh
+new file mode 100755
+index 0000000..767049a
+--- /dev/null
++++ b/tools/reproduce/iouring-monitor-overhead/bench.sh
+@@ -0,0 +1,311 @@
++#!/bin/bash
++# SPDX-License-Identifier: Apache-2.0
++#
++# Measure what iouring_monitor costs an io_uring read workload, with no
++# tool, with the event stream and with --summary. README.md says what
++# each pass measures and what its numbers do not tell.
++#
++# usage: bench.sh TARGET [RUNTIME_SECONDS [REPEATS]]     (as root)
++# env:   PASSES           which passes to run    (default "iops perf stats profile")
++#        CPUS             comma list of at least four CPUs for the fio jobs,
++#                         one each              (default 0,1,2,3)
++#        TOOL_CPUS        CPU list to pin iouring_monitor to (default: not pinned)
++#        IODEPTH          fio --iodepth per job  (default 32)
++#        STREAM_OUT       where the event stream goes (default /dev/null,
++#                         which leaves the cost of storing it out)
++#        PERF_EVENTS      events of the perf pass
++#        IOURING_MONITOR  built iouring_monitor  (default: the one in this tree)
++#        FIO, BPFTOOL, PERF  the tools           (default: from PATH)
++#        OUT              directory for the logs (default: a new one in $TMPDIR)
++set -euo pipefail
++
++usage() { sed -n '/^# usage:/,/^# *OUT /p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
++
++[ $# -ge 1 ] && [ $# -le 3 ] || usage
++TARGET=$1
++RUNTIME=${2:-30}
++REPEATS=${3:-3}
++HERE=$(cd "$(dirname "$0")" && pwd)
++IOURING_MONITOR=${IOURING_MONITOR:-$HERE/../../../iouring_monitor}
++FIO=${FIO:-fio}
++BPFTOOL=${BPFTOOL:-bpftool}
++PERF=${PERF:-perf}
++PASSES=${PASSES:-iops perf stats profile}
++CPUS=${CPUS:-0,1,2,3}
++TOOL_CPUS=${TOOL_CPUS:-}
++IODEPTH=${IODEPTH:-32}
++STREAM_OUT=${STREAM_OUT:-/dev/null}
++PERF_EVENTS=${PERF_EVENTS:-cycles,instructions,cache-misses,dTLB-load-misses,iTLB-load-misses}
++# bpftool takes at most four metrics at once, and a PMU may lack some
++PROFILE_SETS=("cycles instructions" "llc_misses itlb_misses dtlb_misses")
++
++die() { echo "bench.sh: $*" >&2; exit 1; }
++note() { echo "# $*"; }
++has_pass() { case " $PASSES " in *" $1 "*) return 0 ;; esac; return 1; }
++
++[ "$(id -u)" -eq 0 ] || die "must run as root to load BPF programs"
++for t in "$FIO" "$BPFTOOL" jq awk; do
++	command -v "$t" >/dev/null || die "$t not found"
++done
++[ -x "$IOURING_MONITOR" ] || die "$IOURING_MONITOR is not built"
++[ "$(echo "$CPUS" | tr ',' '\n' | grep -c '^[0-9][0-9]*$')" -ge 4 ] ||
++	die "CPUS must list at least four CPU numbers separated by commas"
++# fio only ever reads here; a path it would have to lay out is refused
++if [ -b "$TARGET" ]; then
++	:
++elif [ -f "$TARGET" ] && [ -s "$TARGET" ]; then
++	:
++else
++	die "$TARGET is not a block device or a file with data; nothing is created"
++fi
++
++OUT=${OUT:-$(mktemp -d "${TMPDIR:-/tmp}/iouring-monitor-overhead.XXXXXX")}
++mkdir -p "$OUT"
++
++TOOL_PID=
++PROFILE_PIDS=()
++STATS_WAS=$(sysctl -n kernel.bpf_stats_enabled)
++cleanup() {
++	[ -z "$TOOL_PID" ] || kill -TERM "$TOOL_PID" 2>/dev/null || true
++	[ ${#PROFILE_PIDS[@]} -eq 0 ] || kill -INT "${PROFILE_PIDS[@]}" 2>/dev/null || true
++	sysctl -q -w kernel.bpf_stats_enabled="$STATS_WAS"
++}
++trap cleanup EXIT
++
++# start_tool MODE LOG [SUMMARY_JSONL]
++start_tool() {
++	local mode=$1 log=$2 jsonl=${3:-/dev/null} pin=()
++	TOOL_PID=
++	[ -z "$TOOL_CPUS" ] || pin=(taskset -c "$TOOL_CPUS")
++	case $mode in
++	none) return 0 ;;
++	stream) "${pin[@]}" "$IOURING_MONITOR" --jsonl "$STREAM_OUT" 2>"$log" & ;;
++	summary) "${pin[@]}" "$IOURING_MONITOR" --summary --jsonl "$jsonl" 2>"$log" & ;;
++	esac
++	TOOL_PID=$!
++	for _ in $(seq 300); do
++		grep -q attached "$log" 2>/dev/null && return 0
++		kill -0 "$TOOL_PID" 2>/dev/null || break
++		sleep 0.1
++	done
++	cat "$log" >&2
++	die "iouring_monitor ($mode) did not attach"
++}
++
++stop_tool() {
++	[ -n "$TOOL_PID" ] || return 0
++	kill -TERM "$TOOL_PID"
++	wait "$TOOL_PID" || true
++	TOOL_PID=
++}
++
++# fio_args JOBS JSON: one job per CPU, on the first JOBS of CPUS
++fio_args() {
++	FIO_ARGS=(--name=iouring-monitor-overhead --filename="$TARGET"
++		--readonly --allow_file_create=0
++		--ioengine=io_uring --rw=randread --bs=4k --direct=1
++		--iodepth="$IODEPTH" --numjobs="$1" --group_reporting
++		--cpus_allowed="$(echo "$CPUS" | cut -d, -f1-"$1")"
++		--cpus_allowed_policy=split
++		--time_based --runtime="$RUNTIME"
++		--eta=never --output-format=json --output="$2")
++}
++
++fio_ios() { jq '.jobs[0].read.total_ios' "$1"; }
++
++# what the tool itself counted, to set against fio's count
++tool_ios() {
++	case $1 in
++	stream) sed -n 's/.*ringbuf drops=\([0-9]*\).*/drops=\1/p' "$2.log" ;;
++	summary) jq -sr 'map(select(.event_type == "summary")) |
++		"requests=\(map(.requests) | add) completions=\(map(.completions) | add)"' \
++		"$2.jsonl" ;;
++	*) echo - ;;
++	esac
++}
++
++# ids and names of the BPF programs loaded since the list in $1 was taken
++new_progs() {
++	"$BPFTOOL" -j prog show |
++		jq -r --argjson before "$1" \
++			'.[] | select(.id as $i | $before | index($i) | not) | "\(.id) \(.name)"'
++}
++prog_ids() { "$BPFTOOL" -j prog show | jq -c '[.[].id]'; }
++
++note "target=$TARGET runtime=${RUNTIME}s repeats=$REPEATS iodepth=$IODEPTH cpus=$CPUS" \
++	"tool_cpus=${TOOL_CPUS:-any}"
++note "kernel=$(uname -r) arch=$(uname -m) $("$FIO" --version)" \
++	"bpftool=$("$BPFTOOL" version | sed -n '1s/.* v//p') logs=$OUT"
++
++MODES=(none stream summary)
++
++if has_pass iops; then
++	echo
++	note "pass iops: fio alone on its CPUs, bpf_stats off"
++	sysctl -q -w kernel.bpf_stats_enabled=0
++	printf 'jobs\tmode\trun\tiops\tfio_ios\ttool\n' | tee "$OUT/iops.tsv"
++	for jobs in 1 4; do
++		for run in $(seq "$REPEATS"); do
++			# rotate the order, so no mode always runs first
++			for i in 0 1 2; do
++				mode=${MODES[$(((i + run - 1) % 3))]}
++				base=$OUT/iops-j$jobs-$mode-$run
++				start_tool "$mode" "$base.log" "$base.jsonl"
++				fio_args "$jobs" "$base.fio.json"
++				"$FIO" "${FIO_ARGS[@]}"
++				stop_tool
++				printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$jobs" "$mode" "$run" \
++					"$(jq '.jobs[0].read.iops' "$base.fio.json")" \
++					"$(fio_ios "$base.fio.json")" "$(tool_ios "$mode" "$base")" |
++					tee -a "$OUT/iops.tsv"
++			done
++		done
++	done
++	echo
++	# none_spread_pct: (max - min) / mean of the runs without the tool
++	printf 'jobs\tmode\tmean_iops\tvs_none_pct\tnone_spread_pct\n'
++	awk -F'\t' 'NR > 1 {
++			k = $1 FS $2; s[k] += $4; n[k]++
++			if (!(k in lo) || $4 < lo[k]) lo[k] = $4
++			if (!(k in hi) || $4 > hi[k]) hi[k] = $4
++		}
++		END {
++			split("none stream summary", m, " ")
++			for (j = 1; j <= 4; j += 3) {
++				b = s[j FS "none"] / n[j FS "none"]
++				for (i = 1; i <= 3; i++) {
++					v = s[j FS m[i]] / n[j FS m[i]]
++					printf "%d\t%s\t%.0f\t%+.2f\t%.2f\n", j, m[i], v,
++						(v - b) * 100 / b,
++						(hi[j FS "none"] - lo[j FS "none"]) * 100 / b
++				}
++			}
++		}' "$OUT/iops.tsv"
++fi
++
++if has_pass perf; then
++	echo
++	if ! command -v "$PERF" >/dev/null; then
++		note "pass perf: skipped, $PERF not found"
++	else
++		note "pass perf: perf stat counting on the fio CPUs, bpf_stats off"
++		sysctl -q -w kernel.bpf_stats_enabled=0
++		printf 'jobs\tmode\tevent\tcount\tper_io\n' | tee "$OUT/perf.tsv"
++		for jobs in 1 4; do
++			for mode in "${MODES[@]}"; do
++				base=$OUT/perf-j$jobs-$mode
++				start_tool "$mode" "$base.log" "$base.jsonl"
++				fio_args "$jobs" "$base.fio.json"
++				"$PERF" stat -a -C "$(echo "$CPUS" | cut -d, -f1-"$jobs")" \
++					-e "$PERF_EVENTS" -x, -o "$base.perf.csv" -- \
++					"$FIO" "${FIO_ARGS[@]}" ||
++					note "perf stat failed, see $base.perf.csv"
++				stop_tool
++				[ -s "$base.fio.json" ] || continue
++				awk -F, -v j="$jobs" -v m="$mode" \
++					-v ios="$(fio_ios "$base.fio.json")" \
++					'$1 ~ /^[0-9]+$/ {
++						printf "%s\t%s\t%s\t%s\t%.2f\n", j, m, $3, $1, $1 / ios
++					}
++					$1 ~ /^</ { printf "%s\t%s\t%s\t%s\t-\n", j, m, $3, $1 }' \
++					"$base.perf.csv" | tee -a "$OUT/perf.tsv"
++			done
++		done
++	fi
++fi
++
++if has_pass stats; then
++	echo
++	note "pass stats: kernel.bpf_stats_enabled=1; IOPS of these runs mean nothing"
++	sysctl -q -w kernel.bpf_stats_enabled=1
++	printf 'jobs\tmode\tprogram\trun_cnt\trun_time_ns\tns_per_run\trecursion_misses\txlated_insns\tjited_bytes\n' |
++		tee "$OUT/bpf-stats.tsv"
++	for jobs in 1 4; do
++		for mode in stream summary; do
++			base=$OUT/stats-j$jobs-$mode
++			before=$(prog_ids)
++			start_tool "$mode" "$base.log" "$base.jsonl"
++			fio_args "$jobs" "$base.fio.json"
++			"$FIO" "${FIO_ARGS[@]}"
++			"$BPFTOOL" -j prog show >"$base.progs.json"
++			# the programs as the verifier and the JIT left them
++			new_progs "$before" | while read -r id name; do
++				"$BPFTOOL" prog dump xlated id "$id" >"$OUT/$mode-$name.xlated.txt" 2>&1 || true
++				"$BPFTOOL" prog dump jited id "$id" >"$OUT/$mode-$name.jited.txt" 2>&1 || true
++			done
++			stop_tool
++			ios=$(fio_ios "$base.fio.json")
++			jq -r --argjson before "$before" --arg j "$jobs" --arg m "$mode" \
++				'.[] | select(.id as $i | $before | index($i) | not)
++				| [$j, $m, .name, .run_cnt // 0, .run_time_ns // 0,
++				   (if (.run_cnt // 0) > 0
++				    then .run_time_ns / .run_cnt * 10 | round / 10 else "-" end),
++				   .recursion_misses // 0, .bytes_xlated / 8, .bytes_jited] | @tsv' \
++				"$base.progs.json" | tee -a "$OUT/bpf-stats.tsv"
++			jq -r --argjson before "$before" --argjson ios "$ios" \
++				--arg j "$jobs" --arg m "$mode" --arg t "$(tool_ios "$mode" "$base")" \
++				'[.[] | select(.id as $i | $before | index($i) | not)
++				  | .run_time_ns // 0] | add // 0
++				| "# jobs=\($j) mode=\($m) fio_ios=\($ios) tool: \($t) bpf_ns_per_io=\(. / $ios * 10 | round / 10)"' \
++				"$base.progs.json" | tee -a "$OUT/bpf-stats.tsv"
++		done
++	done
++	sysctl -q -w kernel.bpf_stats_enabled=0
++	note "jited instructions, where this bpftool can disassemble:"
++	for f in "$OUT"/*.jited.txt; do
++		n=$(grep -c '^ *[0-9a-f][0-9a-f]*:' "$f" || true)
++		[ "$n" -gt 0 ] || n="no disassembly: $(head -n 1 "$f")"
++		note "$(basename "$f" .jited.txt) $n"
++	done
++fi
++
++if has_pass profile; then
++	echo
++	note "pass profile: bpftool prog profile on the programs this workload runs;"
++	note "its probes run with every run of a program, so no IOPS here either"
++	sysctl -q -w kernel.bpf_stats_enabled=0
++	printf 'jobs\tmode\tprogram\tmetric\trun_cnt\tvalue\tper_run\tcounted_pct\n' |
++		tee "$OUT/profile.tsv"
++	bad=()
++	for jobs in 1 4; do
++		for mode in stream summary; do
++			# fio issues IORING_OP_READ here, so only these two run
++			case $mode in
++			stream) hot="prep_read on_complete" ;;
++			summary) hot="sum_submit sum_complete" ;;
++			esac
++			for s in "${!PROFILE_SETS[@]}"; do
++				[ -z "${bad[$s]:-}" ] || continue
++				base=$OUT/profile-j$jobs-$mode-$s
++				before=$(prog_ids)
++				start_tool "$mode" "$base.log" "$base.jsonl"
++				PROFILE_PIDS=()
++				while read -r id name; do
++					case " $hot " in *" $name "*) ;; *) continue ;; esac
++					# shellcheck disable=SC2086
++					"$BPFTOOL" -j prog profile id "$id" duration "$RUNTIME" \
++						${PROFILE_SETS[$s]} >"$base.$name.json" 2>"$base.$name.err" &
++					PROFILE_PIDS+=($!)
++				done < <(new_progs "$before")
++				sleep 1   # let the profilers attach
++				fio_args "$jobs" "$base.fio.json"
++				"$FIO" "${FIO_ARGS[@]}"
++				wait "${PROFILE_PIDS[@]}" || true
++				PROFILE_PIDS=()
++				stop_tool
++				for name in $hot; do
++					jq -r --arg j "$jobs" --arg m "$mode" --arg p "$name" \
++						'.[] | [$j, $m, $p, .metric, .run_cnt, .value,
++						  (if .run_cnt > 0 then .value / .run_cnt * 100 | round / 100 else "-" end),
++						  (if .enabled > 0 then .running * 100 / .enabled | round else "-" end)]
++						| @tsv' "$base.$name.json" 2>/dev/null | tee -a "$OUT/profile.tsv" |
++						grep . && continue
++					# no PMU, an event it lacks, or a bpftool without its profiler
++					note "no profile of $name, \"${PROFILE_SETS[$s]}\" is not tried again:" \
++						"$(head -n 1 "$base.$name.err") $(head -c 200 "$base.$name.json")"
++					bad[s]=1
++				done
++			done
++		done
++	done
++fi

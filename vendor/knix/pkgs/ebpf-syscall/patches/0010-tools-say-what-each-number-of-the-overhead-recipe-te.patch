@@ -1,0 +1,153 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Daniel Gomez <da.gomez@samsung.com>
+Date: Mon, 7 Dec 2026 23:26:14 +0100
+Subject: [PATCH] tools: say what each number of the overhead recipe tells and
+ does not
+
+A recipe directory carries a README, and this one had none. Its four
+passes answer different questions, and a reader who takes the run time
+per run for the cost of the monitor, or cycles per run from bpftool's
+profiler for the cost of the program, reads more than was measured.
+
+Add the README: how to run the recipe and what it needs, and for each
+pass what the kernel or the tool counts, where in their sources, what
+the number leaves out and what biases it. It records no result; none
+exists yet.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Signed-off-by: Daniel Gomez <da.gomez@samsung.com>
+---
+ tools/reproduce/nvme-tp-overhead/README.md | 124 +++++++++++++++++++++
+ 1 file changed, 124 insertions(+)
+ create mode 100644 tools/reproduce/nvme-tp-overhead/README.md
+
+diff --git a/tools/reproduce/nvme-tp-overhead/README.md b/tools/reproduce/nvme-tp-overhead/README.md
+new file mode 100644
+index 0000000..d89859f
+--- /dev/null
++++ b/tools/reproduce/nvme-tp-overhead/README.md
+@@ -0,0 +1,124 @@
++# What nvme_tp_monitor costs the workload it watches
++
++`bench.sh` runs fio's 4k random read with io_uring on one NVMe namespace
++with no monitor, with the stream and with `--summary`, and measures the
++difference four ways. The workload is synthetic: one block size, one
++queue depth, reads only. No result is recorded here; nothing has been
++run on a device yet.
++
++```sh
++make nvme_tp_monitor
++sudo CPUS=2-5 tools/reproduce/nvme-tp-overhead/bench.sh /dev/nvme1n1
++```
++
++fio runs with `--readonly`, and the script refuses a partition or a
++device that is not NVMe. It needs root, fio, bpftool and jq; perf for
++the last pass. It stops if anything is already attached to an nvme
++tracepoint, because every pass takes the tracepoint with nothing on it
++as its floor. `PASSES="iops stats"` runs a subset; the header of the
++script lists the other variables.
++
++Each pass is a separate set of fio runs, because each measurement
++changes what the others would read.
++
++## iops: what the workload loses
++
++The mean IOPS of `REPS` interleaved runs per arm, with
++`kernel.bpf_stats_enabled` off, and the change against no monitor.
++
++It holds everything: the tracepoint's dispatch, the program, the cache
++lines the program takes from the workload, and for the stream the
++process that reads the ring buffer. It attributes nothing, and it is
++only as fine as the runs repeat: the table prints each arm's spread,
++and a change inside the spread of the `none` arm is not a result. One
++job and four are both run because they need not agree: with one job
++every completion lands on the CPU that also submits, and with four the
++device may be the limit before any CPU is.
++
++## stats: what a program run takes
++
++With `kernel.bpf_stats_enabled=1` the kernel reads `sched_clock()`
++before and after every program run and keeps the sum and the count per
++program (`__bpf_prog_run()`, `include/linux/filter.h`). The table is
++`run_time_ns / run_cnt` for each of the monitor's programs, with
++`recursion_misses`.
++
++- It is the program alone. The tracepoint's call into BPF around it
++  (`__bpf_trace_run()`, `kernel/trace/bpf_trace.c`) is outside the two
++  clock reads, and so is anything the program's cache use costs the
++  workload afterwards.
++- It includes the clock reads' own cost, so it is an upper bound, and
++  the IOPS of this pass are not used.
++- The programs run for every NVMe completion on the machine and return
++  early for another disk. With other NVMe traffic the mean is over both
++  kinds of run; `runs` against fio's count shows how much there was.
++- A miss is a completion the kernel did not run the program for
++  because it was already running on that CPU. It is counted whether
++  the statistics are on or not, and it is not in `runs`.
++
++The pass also prints the run by fio's count and by the monitor's own.
++The summary's `commands_seen` plus `dropped` should be fio's `total_ios`
++plus whatever else completed on the namespace; the stream's
++`commands_seen` counts commands, not completions.
++
++While the programs are loaded the pass saves `bpftool prog dump xlated`
++and `dump jited` for each and counts their lines: the instructions
++after the verifier's rewrites, the calls left among them, and the
++native instructions. This says what the kernel made of the source, for
++instance whether the per-CPU array lookup was inlined
++(`percpu_array_map_gen_lookup()`, `kernel/bpf/arraymap.c`) and which
++helper calls remain. It is the size of the program, not the length of
++the path a completion takes through it. The jited dump needs a bpftool
++built with a disassembler and a `kernel.kptr_restrict` that shows
++addresses to root (`bpf_dump_raw_ok()`, `include/linux/filter.h`); the
++byte count is printed either way.
++
++## profile: hardware counters per program run
++
++`bpftool prog profile` attaches an entry and an exit program to the
++monitor's program and reads perf counters in both
++(`src/skeleton/profiler.bpf.c` in bpftool). The pass asks for cycles
++and instructions, L1 data loads and last-level cache misses, and
++instruction and data TLB misses, two at a time so that the counters
++are not multiplexed; `counted` is the share of the time each counter
++was running.
++
++It needs a bpftool built with skeletons, hardware counters, which a
++virtual machine may not have, BTF for the program, and a kernel
++that lets one tracing program attach to another
++(`bpf_check_attach_target()`, `kernel/bpf/verifier.c`). Where any of
++these is missing the pass says so and goes on.
++
++The counts include the end of bpftool's entry program and the start of
++its exit program, a constant per run. Compare two programs under the
++same counters, or one program before and after a change; do not read
++cycles per run as the program's cost. The misses per run are the
++number IOPS cannot give: whether the program's map and the request
++fields it loads were in the cache when it ran. The monitor is slowed
++by the wrapping, so this pass reports nothing else.
++
++## perf: what the CPUs under fio do per I/O
++
++`perf stat -a -C` counts `EVENTS` on the CPUs fio is pinned to, one a
++job, for the whole fio run, and the table divides by fio's `total_ios`
++and subtracts the `none` arm.
++
++The difference in instructions per I/O holds the tracepoint's dispatch
++and the program together, where `stats` and `profile` see the program
++alone, and an instruction count does not move with the device's speed
++or the CPU's frequency. The difference in cycles adds what the monitor
++does to the workload's own cache use. Neither holds work done on other
++CPUs: the stream's reader when the scheduler puts it elsewhere, or
++completions when the namespace has fewer hardware queues than there are
++CPUs and the interrupt lands on another one. The script prints a line
++when that is the case. Anything else running on those CPUs is counted
++too.
++
++## Before reading a result
++
++- Set the cpufreq governor to `performance`; `env.txt` in the log
++  directory records it with the kernel, the disk, its queue count,
++  `wbt_lat_usec` and the tool versions.
++- A summary whose reads are `unstamped` measured the counting and not
++  the histogram; see nvme_tp_monitor(1).
++- Name the hardware and the kernel with any number taken from this.

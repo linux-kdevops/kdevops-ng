@@ -1,0 +1,237 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Daniel Gomez <da.gomez@samsung.com>
+Date: Mon, 7 Dec 2026 23:01:08 +0100
+Subject: [PATCH] tools: add a recipe that measures what nvme_tp_monitor costs
+
+Nothing in the tree says what the monitor takes from the workload it
+watches, for the stream or for the new summary mode.
+
+Add a script that runs fio's 4k random read with io_uring on a
+namespace, at one job and at four, with no monitor, with the stream
+and with --summary, and prints the mean IOPS of each and its change
+against no monitor. A second pass turns kernel.bpf_stats_enabled on
+and prints run_time_ns over run_cnt for each attached program. The
+passes are separate because the statistics add two clock reads to
+every program run, which would count against the monitor in the IOPS.
+
+fio runs with --readonly and the script refuses a partition or a
+device that is not NVMe. The stream goes through a FIFO to a tail
+that keeps its drops record alone.
+
+The script passes shellcheck and its report was run on made-up
+figures. It needs root and was not run against a device.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Signed-off-by: Daniel Gomez <da.gomez@samsung.com>
+---
+ tools/reproduce/nvme-tp-overhead/bench.sh | 201 ++++++++++++++++++++++
+ 1 file changed, 201 insertions(+)
+ create mode 100755 tools/reproduce/nvme-tp-overhead/bench.sh
+
+diff --git a/tools/reproduce/nvme-tp-overhead/bench.sh b/tools/reproduce/nvme-tp-overhead/bench.sh
+new file mode 100755
+index 0000000..96fd1ea
+--- /dev/null
++++ b/tools/reproduce/nvme-tp-overhead/bench.sh
+@@ -0,0 +1,201 @@
++#!/usr/bin/env bash
++# SPDX-License-Identifier: Apache-2.0
++#
++# What nvme_tp_monitor costs a 4k random read: fio with no monitor,
++# with the stream and with --summary, at one job and at four.
++#
++#   sudo tools/reproduce/nvme-tp-overhead/bench.sh /dev/nvme1n1
++#
++# fio runs with --readonly and only reads; nothing writes to the device.
++#
++# Each arm runs twice over.  The IOPS runs keep kernel.bpf_stats_enabled
++# off, because the two clock reads it adds to every program run are a
++# cost of the measurement, not of the monitor.  The ns runs turn it on
++# and divide run_time_ns by run_cnt for each attached program.
++#
++# Environment:
++#   MONITOR   the nvme_tp_monitor binary       (./nvme_tp_monitor)
++#   RUNTIME   seconds of each fio run          (30)
++#   RAMP      seconds fio discards first       (5)
++#   REPS      IOPS runs per arm, interleaved   (3)
++#   IODEPTH   io_uring queue depth per job     (64)
++#   JOBS      job counts to run                ("1 4")
++#   OUT       directory for the logs           (a new one under $TMPDIR)
++set -euo pipefail
++
++usage() {
++	sed -n '3,22p' "$0" | sed 's/^# \{0,1\}//' >&2
++	exit 2
++}
++
++[[ $# -eq 1 ]] || usage
++dev=$1
++MONITOR=${MONITOR:-./nvme_tp_monitor}
++RUNTIME=${RUNTIME:-30}
++RAMP=${RAMP:-5}
++REPS=${REPS:-3}
++IODEPTH=${IODEPTH:-64}
++JOBS=${JOBS:-1 4}
++
++die() { echo "bench: $*" >&2; exit 1; }
++
++[[ $EUID -eq 0 ]] || die "run as root: the monitor loads BPF programs"
++[[ -b $dev ]] || die "$dev is not a block device"
++disk=$(basename "$(readlink -f "$dev")")
++[[ $disk == nvme* ]] || die "$disk is not an NVMe namespace"
++[[ -e /sys/class/block/$disk/dev ]] || die "$disk has no entry in sysfs"
++[[ ! -e /sys/class/block/$disk/partition ]] ||
++	die "$disk is a partition; pass the whole namespace"
++dev=/dev/$disk
++[[ -x $MONITOR ]] || die "no monitor at $MONITOR; build it or set MONITOR"
++for tool in fio bpftool jq awk; do
++	command -v "$tool" >/dev/null || die "$tool is not installed"
++done
++
++OUT=${OUT:-$(mktemp -d "${TMPDIR:-/tmp}/nvme-tp-overhead.XXXXXX")}
++mkdir -p "$OUT"
++stats_was=$(sysctl -n kernel.bpf_stats_enabled)
++mon_pid=
++tail_pid=
++
++stop_monitor() {
++	[[ -n $mon_pid ]] || return 0
++	kill -TERM "$mon_pid" 2>/dev/null || true
++	wait "$mon_pid" 2>/dev/null || true
++	mon_pid=
++	if [[ -n $tail_pid ]]; then
++		wait "$tail_pid" 2>/dev/null || true
++		tail_pid=
++	fi
++}
++
++cleanup() {
++	stop_monitor
++	sysctl -q kernel.bpf_stats_enabled="$stats_was"
++}
++trap cleanup EXIT
++trap 'exit 130' INT TERM
++
++# start_monitor ARM TAG: attach and leave the pid in mon_pid.  The stream
++# is some gigabytes at these rates, so it goes through a FIFO to a tail
++# that keeps the last line, the drops record.
++start_monitor() {
++	local arm=$1 tag=$2 i
++	local err=$OUT/$tag.stderr
++
++	case $arm in
++	stream)
++		rm -f "$OUT/$tag.fifo"
++		mkfifo "$OUT/$tag.fifo"
++		tail -n 1 <"$OUT/$tag.fifo" >"$OUT/$tag.drops.json" &
++		tail_pid=$!
++		"$MONITOR" --disk "$disk" --jsonl "$OUT/$tag.fifo" 2>"$err" &
++		;;
++	summary)
++		"$MONITOR" --summary --disk "$disk" \
++			--jsonl "$OUT/$tag.summary.jsonl" 2>"$err" &
++		;;
++	esac
++	mon_pid=$!
++	for ((i = 0; i < 100; i++)); do
++		grep -q attached "$err" 2>/dev/null && return 0
++		kill -0 "$mon_pid" 2>/dev/null || break
++		sleep 0.1
++	done
++	cat "$err" >&2
++	die "the monitor did not attach ($arm)"
++}
++
++# The monitor's programs, by the names it gives them.
++prog_stats() {
++	bpftool -j prog show | jq -r '
++		.[] | select(.name == "nvme_setup" or .name == "nvme_complete" or
++			     .name == "nvme_sum_cast" or .name == "nvme_sum_probe")
++		| [.name, (.run_cnt // 0), (.run_time_ns // 0)] | @tsv'
++}
++
++run_fio() {
++	local jobs=$1 tag=$2
++
++	fio --name=overhead --filename="$dev" --readonly --rw=randread \
++		--bs=4k --direct=1 --ioengine=io_uring --iodepth="$IODEPTH" \
++		--numjobs="$jobs" --group_reporting --time_based \
++		--runtime="$RUNTIME" --ramp_time="$RAMP" \
++		--output-format=json --output="$OUT/$tag.fio.json" >/dev/null
++	jq -r '.jobs[0].read.iops' "$OUT/$tag.fio.json"
++}
++
++iops=$OUT/iops.tsv
++ns=$OUT/ns.tsv
++: >"$iops"
++: >"$ns"
++
++echo "bench: $dev, ${RUNTIME}s runs after ${RAMP}s, iodepth $IODEPTH, logs in $OUT" >&2
++
++sysctl -q kernel.bpf_stats_enabled=0
++for jobs in $JOBS; do
++	for ((rep = 1; rep <= REPS; rep++)); do
++		for arm in none stream summary; do
++			tag=iops-j$jobs-$arm-$rep
++			[[ $arm == none ]] || start_monitor "$arm" "$tag"
++			v=$(run_fio "$jobs" "$tag")
++			stop_monitor
++			printf '%s\t%s\t%s\t%s\n' "$jobs" "$arm" "$rep" "$v" >>"$iops"
++			echo "bench: jobs=$jobs $arm run $rep: $v IOPS" >&2
++		done
++	done
++done
++
++sysctl -q kernel.bpf_stats_enabled=1
++for jobs in $JOBS; do
++	for arm in stream summary; do
++		tag=ns-j$jobs-$arm
++		start_monitor "$arm" "$tag"
++		run_fio "$jobs" "$tag" >/dev/null
++		prog_stats | while IFS=$'\t' read -r name cnt time; do
++			printf '%s\t%s\t%s\t%s\t%s\n' \
++				"$jobs" "$arm" "$name" "$cnt" "$time" >>"$ns"
++		done
++		stop_monitor
++	done
++done
++sysctl -q kernel.bpf_stats_enabled="$stats_was"
++
++echo
++echo "IOPS, mean of $REPS runs, and the change against no monitor"
++awk -F'\t' '
++	{ sum[$1, $2] += $4; n[$1, $2]++; jobs[$1] = 1 }
++	END {
++		printf "%-5s %-8s %12s %9s\n", "jobs", "arm", "iops", "change"
++		split("none stream summary", arms, " ")
++		for (j in jobs) {
++			base = sum[j, "none"] / n[j, "none"]
++			for (a = 1; a <= 3; a++) {
++				m = sum[j, arms[a]] / n[j, arms[a]]
++				printf "%-5s %-8s %12.0f %+8.2f%%\n", j, arms[a], m,
++					(m - base) * 100 / base
++			}
++		}
++	}' "$iops" | sort -k1,1n -s
++
++echo
++echo "ns per program run, with kernel.bpf_stats_enabled=1"
++awk -F'\t' '
++	BEGIN { printf "%-5s %-8s %-15s %12s %10s\n",
++		"jobs", "arm", "program", "runs", "ns/run" }
++	{ printf "%-5s %-8s %-15s %12d %10.1f\n", $1, $2, $3, $4,
++		$4 ? $5 / $4 : 0 }' "$ns"
++
++echo
++echo "the stream's last record, and the summaries' drops records"
++for f in "$OUT"/*.drops.json; do
++	[[ -e $f ]] || continue
++	printf '%s\t%s\n' "$(basename "$f" .drops.json)" "$(cat "$f")"
++done
++for f in "$OUT"/*.summary.jsonl; do
++	[[ -e $f ]] || continue
++	printf '%s\t%s\n' "$(basename "$f" .summary.jsonl)" \
++		"$(jq -c 'select(.event_type == "drops")' "$f")"
++done
++echo
++echo "raw: $iops $ns"

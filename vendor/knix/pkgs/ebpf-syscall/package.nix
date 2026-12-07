@@ -46,8 +46,8 @@
   cargo,
   rustc,
   rustPlatform,
-  python3,
-  libbpf-tools,
+  python313,
+  linux_latest,
 }:
 
 let
@@ -64,14 +64,19 @@ let
 in
 stdenv.mkDerivation (finalAttrs: {
   pname = "ebpf-syscall";
-  version = "0-unstable-2026-09-25";
+  version = "0-unstable-2026-11-23";
 
   src = fetchFromGitHub {
     owner = "SamsungDS";
     repo = "ebpf-syscall";
-    rev = "f620df63614e494a13f5102cfe5a82202d7fafc8";
-    hash = "sha256-AbUHWjvZiW8YgFP5mJ882KZEP2qRTz3fUXo7Vfhfbl8=";
+    rev = "ef6f16958d12dd428f5b71319057189ae2f6778b";
+    hash = "sha256-GxkJsfKMmVFjDf3hgFqTJjuvW0m7PHPbvyEvhJXHFWs=";
   };
+
+  # Commits not yet in the repository: the arm64 build of
+  # syscall_monitor, and the --summary mode of nvme_tp_monitor and
+  # iouring_monitor with the recipes that measure what each costs.
+  patches = lib.filesystem.listFilesRecursive ./patches;
 
   nativeBuildInputs = [
     llvmPackages.clang
@@ -81,8 +86,9 @@ stdenv.mkDerivation (finalAttrs: {
     cargo
     rustc
     rustPlatform.cargoSetupHook
-    # pyo3's build script probes the interpreter's config at build time.
-    python3
+    # pyo3's build script probes the interpreter's config at build time,
+    # and the crate's PyO3 0.24.2 takes no Python newer than 3.13.
+    python313
   ];
 
   buildInputs = [
@@ -108,13 +114,13 @@ stdenv.mkDerivation (finalAttrs: {
 
   # The Makefile generates vmlinux.h from /sys/kernel/btf/vmlinux,
   # which the sandbox cannot see, and skips the recipe when the file
-  # already exists. Provide the CO-RE header the libbpf-tools package
-  # already pins (bcc's x86 vmlinux.h) so both stay on the same
-  # nixpkgs update cadence; the nvme_core module types are local
+  # already exists. Write it from the BTF of the nixpkgs kernel, which
+  # is of the host's architecture, where syscall_monitor reads the
+  # registers of a call; the nvme_core module types are local
   # preserve_access_index mirrors in the sources and need no header.
   # The crate gets the pinned lockfile the cargo hook expects.
   postPatch = ''
-    cp ${libbpf-tools.src}/libbpf-tools/x86/vmlinux.h vmlinux.h
+    bpftool btf dump file ${linux_latest.dev}/vmlinux format c > vmlinux.h
     cp ${./ebpf-syscall-raw-block.Cargo.lock} ${finalAttrs.cargoRoot}/Cargo.lock
   '';
 
@@ -149,7 +155,7 @@ stdenv.mkDerivation (finalAttrs: {
       $out/share/ebpf-syscall/tools/kvio/vendor/lmcache/rust/raw_block/target
 
     printf '#!%s\nexec %s/bin/python3 %s/share/ebpf-syscall/tools/kvio/kvio "$@"\n' \
-      "${stdenv.shell}" "${python3}" "$out" > $out/bin/kvio
+      "${stdenv.shell}" "${python313}" "$out" > $out/bin/kvio
     chmod 755 $out/bin/kvio
     runHook postInstall
   '';

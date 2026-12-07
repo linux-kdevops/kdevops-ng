@@ -1,0 +1,41 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Daniel Gomez <da.gomez@samsung.com>
+Date: Mon, 7 Dec 2026 22:53:51 +0100
+Subject: [PATCH] syscall_monitor: give a call the architecture lacks its own
+ number
+
+The table gives -1 to a call an architecture does not have. arm64 has
+no open, stat, lstat, access, dup2, fork, vfork, rename, mkdir or
+unlink, so its enum held ten constants of the same value, and the
+switch that kind_of() builds from the list did not compile:
+
+  syscall_monitor.bpf.c:107:15: error: duplicate case value: 'SC_open'
+  and 'SC_stat' both equal '-1'
+
+Number each missing call below zero with __COUNTER__. No system call
+has a negative number, so none of them matches at run time, as before.
+
+The BPF object now compiles with -D__TARGET_ARCH_arm64, on an x86
+host. It has not been loaded on arm64.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Signed-off-by: Daniel Gomez <da.gomez@samsung.com>
+---
+ syscall_table.h | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/syscall_table.h b/syscall_table.h
+index f1ae577..d03ac20 100644
+--- a/syscall_table.h
++++ b/syscall_table.h
+@@ -107,7 +107,9 @@ enum sc_kind {
+ #define SC_NR(name, x86, a64, kind) SC_##name = x86,
+ #define SC_ARCH_NAME "x86_64"
+ #elif defined(__TARGET_ARCH_arm64) || defined(__aarch64__)
+-#define SC_NR(name, x86, a64, kind) SC_##name = a64,
++/* A call the architecture lacks gets a number of its own below zero, so
++ * that a switch over the list has no two cases alike. */
++#define SC_NR(name, x86, a64, kind) SC_##name = (a64) < 0 ? -1 - __COUNTER__ : (a64),
+ #define SC_ARCH_NAME "aarch64"
+ #else
+ #error "syscall_table.h: add this architecture's syscall numbers"

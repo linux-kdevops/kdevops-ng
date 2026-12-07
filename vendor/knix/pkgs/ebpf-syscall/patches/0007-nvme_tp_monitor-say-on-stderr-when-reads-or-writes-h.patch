@@ -1,0 +1,59 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Daniel Gomez <da.gomez@samsung.com>
+Date: Mon, 7 Dec 2026 23:18:42 +0100
+Subject: [PATCH] nvme_tp_monitor: say on stderr when reads or writes have no
+ start time
+
+blk_mq_start_request() stamps io_start_time_ns only when the queue has
+QUEUE_FLAG_STATS set (block/blk-mq.c). Where nothing asked the queue
+for statistics, every read and write of a summary is counted as
+unstamped and the histograms stay empty. The records say so, but a
+user who looks at the latency first finds zeros and no reason.
+
+Print one line on stderr at exit when a read or a write was unstamped,
+with the count and a pointer to the man page, which names what sets
+the flag. Passthrough commands are never stamped and fall in the
+other class, so they do not raise it.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Signed-off-by: Daniel Gomez <da.gomez@samsung.com>
+---
+ nvme_tp_monitor.c | 11 ++++++++++-
+ 1 file changed, 10 insertions(+), 1 deletion(-)
+
+diff --git a/nvme_tp_monitor.c b/nvme_tp_monitor.c
+index 47a9929..cf85006 100644
+--- a/nvme_tp_monitor.c
++++ b/nvme_tp_monitor.c
+@@ -271,7 +271,7 @@ static int emit_summary(struct nvme_tp_monitor_bpf *skel, int cast)
+ 	int ncpu = libbpf_num_possible_cpus();
+ 	struct bpf_prog_info info = {};
+ 	__u32 info_len = sizeof(info);
+-	unsigned long long seen = 0;
++	unsigned long long seen = 0, rw = 0, rw_unstamped = 0;
+ 	struct summary_val *percpu;
+ 
+ 	if (ncpu <= 0)
+@@ -304,6 +304,10 @@ static int emit_summary(struct nvme_tp_monitor_bpf *skel, int cast)
+ 		for (int i = 0; i < SUM_SLOTS; i++)
+ 			lat_count += sum.slots[i];
+ 		seen += sum.count;
++		if (cls <= 1) {	/* read and write */
++			rw += sum.count;
++			rw_unstamped += sum.unstamped;
++		}
+ 		fprintf(out, "{\"event_type\":\"nvme_summary\",\"disk\":");
+ 		if (disk_filter)
+ 			fprintf(out, "\"%s\"", disk_filter);
+@@ -320,6 +324,11 @@ static int emit_summary(struct nvme_tp_monitor_bpf *skel, int cast)
+ 		fprintf(out, "]}\n");
+ 	}
+ 	free(percpu);
++	if (rw_unstamped)
++		fprintf(stderr,
++			"nvme_tp_monitor: %llu of %llu reads and writes carried no "
++			"start time and have no latency; see unstamped in "
++			"nvme_tp_monitor(1)\n", rw_unstamped, rw);
+ 
+ 	/* A completion that interrupts the program on its own CPU is not
+ 	 * run; the kernel counts it, and it is this mode's only loss. */
