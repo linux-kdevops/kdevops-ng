@@ -17,6 +17,11 @@ rm --recursive --force --verbose "$dir/machine"
 mkdir --verbose "$dir/machine"
 cp --verbose /proc/cpuinfo /proc/meminfo /proc/sys/kernel/arch \
 	"$suite/version" "$suite/url" "$dir/machine"
+# krecord takes from lscpu the model an arm64 cpuinfo lacks, the caches
+# and SMT. A guest has no cpufreq, and then no governor.
+lscpu >"$dir/machine/lscpu"
+cat /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor \
+	>"$dir/machine/governor" 2>/dev/null || :
 "$(dirname "$0")/tools" "$dir/machine/tools" "$list"
 # A machine without a disk that names itself has no /dev/disk/by-id.
 shopt -s nullglob

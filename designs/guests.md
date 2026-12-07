@@ -403,7 +403,10 @@ written from the guest for them.
   tree run at once, as two transports of the nvme group (9a).
 - `/usr/lib/SUITE/facts`, an `ExecStartPre=` of the unit, keeps in
   `machine/` what a record names and the suite's results lack: the
-  guest's `/proc/cpuinfo`, `/proc/meminfo` and arch, the links under
+  guest's `/proc/cpuinfo`, `/proc/meminfo` and arch, what `lscpu`
+  prints, since an arm64 `cpuinfo` names no model and none names the
+  caches, each CPU's cpufreq governor where the machine has cpufreq,
+  the links under
   `/dev/disk/by-id` and `/dev/mapper` in `devices`, since a suite
   names a device by its link's basename alone, and the commit of the
   suite's install with the address to read it at. They are copied as
