@@ -17,7 +17,8 @@ chat completion asking for the recorded output length with end-of-sequence
 ignored, so every run generates the same number of tokens; the arrival of the
 first streamed chunk is the time to first token.
 
-The server's /metrics counters are read before and after the replay and their
+The server's /metrics counters, and those of a cache server where one is
+named, are read before and after the replay and their
 deltas land in the summary, which tells a fast run that hit the cache from one
 that sent short prompts; when either read fails the deltas are null and the
 summary names the failed read. Writes summary.json, turns.json and
@@ -52,7 +53,9 @@ PRESETS: dict[str, tuple[str | None, bool, str]] = {
 }
 
 _METRIC_RE = re.compile(r"^([a-zA-Z_:][a-zA-Z0-9_:]*)(?:\{[^}]*\})?\s+(\S+)\s*$")
-_METRIC_PREFIXES = ("lmcache:", "lmcache_", "vllm:prefix_cache", "vllm:gpu_prefix")
+_METRIC_PREFIXES = ("lmcache:", "lmcache_", "vllm:")
+# What differences into a count or a time: a counter, and a histogram's two sums.
+_METRIC_SUFFIXES = ("_total", "_sum", "_count")
 _CONTEXT_ERRORS = ("maximum context length", "is longer than the maximum model length")
 
 
@@ -105,17 +108,18 @@ def failure_reason(error: str) -> str:
 
 
 def parse_metrics(text: str) -> dict[str, float]:
-    """The cache counters in a Prometheus text page, summed over labels.
+    """The servers' counters in a Prometheus text page, summed over labels.
 
-    Only `_total` samples are counters; gauges, histogram buckets and the
-    `_created` timestamps would not difference into a count.
+    A `_total` sample is a counter, and a histogram's `_sum` and `_count`
+    grow as one does; gauges, histogram buckets and the `_created`
+    timestamps would not difference into a count.
     """
     out: dict[str, float] = {}
     for line in text.splitlines():
         m = _METRIC_RE.match(line)
         if not m or not m.group(1).startswith(_METRIC_PREFIXES):
             continue
-        if not m.group(1).endswith("_total"):
+        if not m.group(1).endswith(_METRIC_SUFFIXES):
             continue
         try:
             out[m.group(1)] = out.get(m.group(1), 0.0) + float(m.group(2))
@@ -292,6 +296,8 @@ async def run(args: argparse.Namespace) -> int:
             print(f"cannot pick a model from {endpoint}: {exc}", file=sys.stderr)
             return 1
         before, before_error = await scrape_metrics(http, endpoint)
+        cache = args.cache_endpoint.rstrip("/")
+        cache_before = (await scrape_metrics(http, cache))[0] if cache else None
         t0 = time.monotonic()
         sem = asyncio.Semaphore(args.workers)
         await asyncio.gather(
@@ -312,6 +318,7 @@ async def run(args: argparse.Namespace) -> int:
         )
         wall = time.monotonic() - t0
         after, after_error = await scrape_metrics(http, endpoint)
+        cache_after = (await scrape_metrics(http, cache))[0] if cache else None
 
     order = {str(s[0]["session_id"]): i for i, s in enumerate(sessions)}
     results.sort(key=lambda r: (order[r["session_id"]], r["turn"]))
@@ -344,6 +351,7 @@ async def run(args: argparse.Namespace) -> int:
         "prompt_tokens": sum(r["prompt_tokens"] for r in results),
         "completion_tokens": sum(r["completion_tokens"] for r in results),
         "cache_metrics_delta": metrics_delta(before, after),
+        "cache_server_metrics_delta": metrics_delta(cache_before, cache_after),
         "metrics_errors": {
             k: v for k, v in (("before", before_error), ("after", after_error)) if v
         },
@@ -365,6 +373,11 @@ def main() -> int:
     ap.add_argument("--output", help="results directory, created")
     ap.add_argument(
         "--endpoint", default=env("KVBENCH_ENDPOINT", "http://127.0.0.1:8200")
+    )
+    ap.add_argument(
+        "--cache-endpoint",
+        default=env("KVBENCH_CACHE_ENDPOINT", ""),
+        help="a cache server with /metrics of its own; empty reads none",
     )
     ap.add_argument("--model", default=env("KVBENCH_MODEL", ""))
     ap.add_argument(
