@@ -100,7 +100,7 @@ input that the file does not declare:
    :class: cmd-host
 
    $ dagu --config engines/dagu/config.yaml start series -- \
-       message_id=20260101-topic-v1-0-0123456789ab@example.org \
+       msgid=20260101-topic-v1-0-0123456789ab@example.org \
        directory=~/linux copy_in=~/blktests \
        'machines=["blktests-block","blktests-nvme"]'
 

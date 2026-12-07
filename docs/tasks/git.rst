@@ -47,8 +47,8 @@ commit, detached, in a worktree that ``worktree`` added:
    :caption: host
    :class: cmd-host
 
-   $ tasks/git/commits --directory ~/wt/series --range v7.3..
-   $ tasks/git/switch --directory ~/wt/series --commit-ish HEAD~1
+   $ tasks/git/commits --directory ~/wt/series --revision-range v7.3..
+   $ tasks/git/switch --directory ~/wt/series --start-point HEAD~1
 
 .. _requirements-git:
 

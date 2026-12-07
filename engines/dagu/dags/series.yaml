@@ -9,10 +9,10 @@ type: chain
 params:
   schema:
     type: object
-    required: [message_id]
+    required: [msgid]
     additionalProperties: false
     properties:
-      message_id:
+      msgid:
         type: string
         pattern: "^[A-Za-z0-9._@+=-]+$"
         description: The Message-ID the series was posted as, without the <>.
@@ -73,7 +73,7 @@ handler_on:
       dag: records-commit
       params:
         since: ${context.attempt.started_at}
-        ran: the series ${message_id}
+        ran: the series ${msgid}
 
 steps:
   # A series is posted on a base its list's tree got that week. One
@@ -88,13 +88,13 @@ steps:
   - id: git_worktree_series
     run: >-
       tasks/git/worktree --directory ${directory}
-      --path ~/.local/state/b4/${message_id}/series --commit-ish HEAD
+      --path ~/.local/state/b4/${msgid}/series --commit-ish HEAD
 
   - id: b4_mbox
     run: >-
       engines/dagu/facts base_commit -- tasks/b4/mbox
-      --directory ~/.local/state/b4/${message_id}/series
-      --message-id "${message_id}" --project linux
+      --directory ~/.local/state/b4/${msgid}/series
+      --msgid "${msgid}" --project linux
     outputs:
       - name: base_commit
 
@@ -103,14 +103,14 @@ steps:
   - id: git_worktree_base
     run: >-
       tasks/git/worktree --directory ${directory}
-      --path ~/.local/state/b4/${message_id}/base
+      --path ~/.local/state/b4/${msgid}/base
       --commit-ish "${steps.b4_mbox.outputs.base_commit}"
 
   - id: b4_shazam
     run: >-
       engines/dagu/facts commit -- tasks/b4/shazam
-      --directory ~/.local/state/b4/${message_id}/series
-      --message-id "${message_id}" --project linux
+      --directory ~/.local/state/b4/${msgid}/series
+      --msgid "${msgid}" --project linux
     outputs:
       - name: commit
 
@@ -120,7 +120,7 @@ steps:
       dag: series-trees
       params:
         directory: ${directory}
-        id: ${message_id}
+        id: ${msgid}
         base_commit: ${steps.b4_mbox.outputs.base_commit}
         start_commit: ${steps.b4_mbox.outputs.base_commit}
         commit: ${steps.b4_shazam.outputs.commit}

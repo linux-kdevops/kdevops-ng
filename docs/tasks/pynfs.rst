@@ -259,7 +259,7 @@ that changed verdict again on both machines:
    :class: cmd-host
 
    $ dagu --config engines/dagu/config.yaml start series -- \
-       message_id=20260101-topic-v1-0-0123456789ab@example.org \
+       msgid=20260101-topic-v1-0-0123456789ab@example.org \
        directory=~/linux \
        profile=guest+pynfs+kernel-nfsd-sunrpc-and-lockd-servers \
        'pynfs_machines=["pynfs-v40","pynfs-v41"]' pynfs_copy_in=~/src/pynfs

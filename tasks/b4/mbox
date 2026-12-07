@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/b4/mbox --directory DIR --message-id ID --project NAME [-- ARGUMENT...]
+## Usage: tasks/b4/mbox --directory DIR --msgid ID --project NAME [-- ARGUMENT...]
 ##
 ## Keep the thread of the series posted as ID in the tree in DIR, of the
 ## project NAME, linux or qemu, and print base_commit=COMMIT where the
 ## series names its base:
 ##
 ##   tasks/b4/mbox --directory ~/wt/qemu \
-##       --message-id 20260101-topic-v1-0-0123456789ab@example.org \
+##       --msgid 20260101-topic-v1-0-0123456789ab@example.org \
 ##       --project qemu
 ##
 ## Its tool's output goes to stdout and stderr in build/logs/b4-mbox/ of
 ## DIR.
 . "$(dirname "$0")/../common/task"
-: "${directory:?} ${message_id:?} ${project:?}"
+: "${directory:?} ${msgid:?} ${project:?}"
 directory=$(realpath "$directory")
 # b4's cache follows it when set.
 variables=(XDG_CACHE_HOME)
@@ -25,8 +25,8 @@ record=(--project "$project" --command "b4 mbox" --message-id-file build/logs/b4
 . "$(dirname "$0")/../common/unit"
 
 transcript
-echo "$message_id" | tee "$log/message-id"
+echo "$msgid" | tee "$log/message-id"
 "${unit[@]}" b4 --no-stdin mbox --outdir "$log" --mbox-name thread.mbx \
-	"$message_id" \
+	"$msgid" \
 	"${arguments[@]}"
 sed --quiet '0,/^base-commit: /s//base_commit=/p' "$log/thread.mbx"

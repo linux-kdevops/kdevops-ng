@@ -71,7 +71,7 @@ steps:
     run: >-
       tasks/git/switch
       --directory ~/.local/state/b4/${steps.b4_prep.outputs.change_id}/series
-      --commit-ish "${steps.b4_prep.outputs.end_commit}"
+      --start-point "${steps.b4_prep.outputs.end_commit}"
 
   # The build's records, and a suite's after it, are of this series.
   - id: kernel_series

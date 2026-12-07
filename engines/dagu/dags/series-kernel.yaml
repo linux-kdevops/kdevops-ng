@@ -32,7 +32,7 @@ steps:
   - id: git_commits
     run: >-
       engines/dagu/facts 'commit[commits]' -- tasks/git/commits
-      --directory ${series} --range "${start_commit}..${commit}"
+      --directory ${series} --revision-range "${start_commit}..${commit}"
     outputs:
       - {name: commits, type: json}
 
@@ -47,7 +47,7 @@ steps:
         - id: git_switch
           run: >-
             tasks/git/switch --directory ${series}
-            --commit-ish "${foreach.commit}"
+            --start-point "${foreach.commit}"
         - id: kernel_merge_config
           depends: [git_switch]
           run: >-
@@ -67,7 +67,7 @@ steps:
         LLVM: ${LLVM}
 
   - id: git_switch_base
-    run: tasks/git/switch --directory ${base} --commit-ish "${base_commit}"
+    run: tasks/git/switch --directory ${base} --start-point "${base_commit}"
 
   - id: kernel_base
     action: dag.run

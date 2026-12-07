@@ -52,7 +52,7 @@ steps:
       --commit-ish "${commit}"
 
   - id: git_switch
-    run: tasks/git/switch --directory ${path} --commit-ish "${commit}"
+    run: tasks/git/switch --directory ${path} --start-point "${commit}"
 
   # The build's records, and the samples after it, are of this series.
   - id: kernel_series
