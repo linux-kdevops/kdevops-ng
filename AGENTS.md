@@ -41,6 +41,8 @@ lasts goes to `designs/` before the work ends.
   be removed.
 - `designs/suites.md`: the pattern a test suite follows on a guest and
   on bare metal, and what a new one adds.
+- `designs/kvcache.md`: the units of the kvcache suite, the files of a
+  sample and where each metric comes from.
 - `designs/lore.md`: how the mail of a `MAINTAINERS` entry is fetched
   from lore, and why.
 - `designs/output.md`: where a tool's output goes and why, with the
