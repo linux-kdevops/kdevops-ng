@@ -6,6 +6,7 @@
 # and set the device's queue as JOB asks.
 set -o errexit -o nounset -o pipefail
 log=$1 device=$2 job=$3
+here=$(realpath "$(dirname "$0")")
 # The task's stdout and stderr are the record's, so this writes to
 # neither but for the reason it stops.
 exec {stderr}>&2 >"$log/before.log" 2>&1
@@ -26,7 +27,7 @@ cp --verbose /proc/cpuinfo /proc/meminfo /proc/sys/kernel/arch "$log/machine"
 lscpu >"$log/machine/lscpu"
 cat /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor \
 	>"$log/machine/governor" 2>/dev/null || :
-"$(dirname "$0")/../../krecords/files/tools" "$log/machine/tools" "$(dirname "$0")/tools" ||
+PATH=/usr/local/bin:$PATH "$here/../../krecords/files/tools" "$log/machine/tools" "$here/tools" ||
 	fail "no build of a tool the job runs with, see before.log"
 path=$(readlink --canonicalize "$device")
 [ -e "$path" ] || fail "$device does not exist"
@@ -74,13 +75,7 @@ for queue in queue "/sys/class/block/$counters/queue"; do
 		fail "$name builds commands of another size than $sectors KiB: give it ATTR{queue/max_sectors_kb} (docs/getting-started/requirements.rst)"
 	echo "$sectors" >"$queue/max_sectors_kb"
 done
-cp --verbose size "$log/device"
-find queue -maxdepth 1 -type f -exec grep --with-filename "" {} + >"$log/device/queue"
-cat device/model >"$log/device/model"
-cat device/firmware_rev device/rev >"$log/device/firmware" 2>/dev/null || :
-cat device/transport device/nvme*/transport 2>/dev/null | sort --unique >"$log/device/transport" || :
-nvme id-ctrl --output-format=json "/dev/$name" >"$log/device/id-ctrl.json" || :
-nvme id-ns --output-format=json "/dev/$name" >"$log/device/id-ns.json" || :
+PATH=/usr/local/bin:$PATH "$here/../../krecords/files/device" "$log/device" "$name"
 iu=$(<queue/optimal_io_size)
 [ "$iu" -ne 0 ] || iu=$(<queue/physical_block_size)
 printf 'DEVICE=/dev/%s\nIU=%s\n' "$name" "$iu" >"$log/environment"

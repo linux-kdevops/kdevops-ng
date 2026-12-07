@@ -300,8 +300,8 @@ without. A sample of this host names neither a QEMU nor a shape, and takes
 The record is named for the device's model:
 ``fio/qemu-nvme-ctrl/atomic-merge.json`` for QEMU's NVMe controller. The
 record of a job on a file is ``fio/file/atomic-merge.json``. Each
-sample holds the device as :src:`tasks/fio/files/device.jq` writes it from
-``device/``. The device's fields are:
+sample holds the device as :src:`tasks/krecords/files/device.jq` writes it
+from ``device/``. The device's fields are:
 
 - the model, firmware, transport and size;
 - the ``queue`` attributes, as the kernel under test shows them;
