@@ -125,6 +125,10 @@ buildPythonPackage.override
       [
         cccl
         cuda_cudart
+        # torch's ATen/cuda headers include these.
+        libcublas
+        libcusolver
+        libcusparse
       ]
     );
 
