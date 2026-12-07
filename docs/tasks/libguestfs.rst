@@ -93,7 +93,7 @@ kdevops-ng makes a disk in layers. Each of these tasks changes
 of the directory. :src:`tasks/libguestfs/files/layers` holds the order
 of the layers: ``overlay``, ``resize``, ``customize``, ``install``,
 ``disk``, and then the suites' own layers, ``blktests``, ``fio``,
-``pynfs`` and ``fstests``.
+``ebpf-syscall``, ``pynfs`` and ``fstests``.
 
 When a task starts, it removes the file of its own layer and the files
 of the layers after it. When the task ends, it writes the file of its
@@ -167,11 +167,12 @@ its own kernels, for a machine of the disk family
 (:doc:`/tasks/qemu-system`). It takes the share of the host's modules
 out of the disk's ``fstab``.
 
-The ``disk`` profile of ``install`` runs between ``resize`` and
-``disk``. It installs :cmd:`make` and ``strip``. It also grows the root
-file system into the room that ``resize`` added, because an image's
-root file system has no room for a second kernel. On Fedora, the
-profile also sets SELinux to permissive. Without that, sshd refuses the
+The ``grow`` profile of ``install`` grows the root file system into the
+room that ``resize`` added. An image's root file system has no room for
+a second kernel, nor for the build tools of a suite. The ``disk``
+profile, which runs between ``resize`` and ``disk``, installs
+:cmd:`make` and ``strip``. On Fedora, it also sets SELinux to
+permissive. Without that, sshd refuses the
 key in root's home, because root's home is your home, on a share
 without labels.
 
@@ -232,6 +233,15 @@ in the disk already. The guest must be stopped.
      - ``~/.local/lib/fio``
      - Nothing. The build takes the configure options of the host's
        build, :src:`tasks/fio/files/configure` (:doc:`/tasks/fio`).
+   * - :src:`ebpf-syscall <tasks/libguestfs/ebpf-syscall>`
+     - ``ebpf-syscall``
+     - ``~/.local/lib/ebpf-syscall``
+     - Nothing. The build has the monitors ``syscall_monitor``,
+       ``iouring_monitor``, ``nvme_tp_monitor``,
+       ``nvme_uring_cmd_monitor`` and ``mmap_readamp``, with a link each
+       in ``/usr/local/bin``. kvio needs :cmd:`cargo`, and is left out.
+       The monitors' types come from the BTF of the kernel that the
+       appliance runs, which CO-RE relocates to the guest's kernel.
    * - :src:`fstests <tasks/libguestfs/fstests>`
      - ``fstests``, ``nfs``
      - ``~/.local/lib/xfstests``
@@ -279,7 +289,7 @@ stopped guest, as :cmd:`virt-customize` does with ``--write``. The
 ``suite-machine`` workflow writes a machine's
 ``/etc/blktests/environment`` and ``/etc/fstests/environment`` with it.
 
-Of the four suites, only fio also has a build on your host, made by
+Of these, only fio also has a build on your host, made by
 :src:`tasks/fio/build` and :src:`tasks/fio/install`. blktests, fstests
 and pynfs need root, and run only in guests
 (:doc:`/getting-started/bare-metal`). A new suite follows the same

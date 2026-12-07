@@ -16,6 +16,7 @@ tasks/libguestfs/files/blktests/units/*
 tasks/libguestfs/files/images/*/*
 tasks/libguestfs/files/profiles/*/blktests
 tasks/libguestfs/files/profiles/*/fio
+tasks/libguestfs/files/profiles/*/grow
 tasks/libguestfs/files/sysusers/blktests.conf
 tasks/libguestfs/fio
 tasks/qemu-system/files/families/10-machine.conf

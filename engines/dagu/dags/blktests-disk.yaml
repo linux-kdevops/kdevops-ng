@@ -20,12 +20,20 @@ params:
         description: A name under tasks/libguestfs/files/images.
       profile:
         type: string
-        default: blktests
+        default: grow+blktests
         description: The package profiles, joined by +.
+      size:
+        type: string
+        default: 10G
+        description: The size of the disk, as qemu-img takes it.
       fio:
         type: string
         default: ""
         description: Your fio tree, for a disk of the fio family too, or none.
+      ebpf_syscall:
+        type: string
+        default: ""
+        description: Your ebpf-syscall tree, for the monitors in the disk, or none.
 
 steps:
   - id: libguestfs_download_image
@@ -38,6 +46,11 @@ steps:
       tasks/libguestfs/overlay
       --file ~/.local/state/machines/blktests-${distribution}-packages/work.qcow2
       --backing ~/.local/state/machines/${distribution}.qcow2
+
+  - id: libguestfs_resize
+    run: >-
+      tasks/libguestfs/resize
+      --file ~/.local/state/machines/blktests-${distribution}-packages/work.qcow2 --size "${size}"
 
   - id: libguestfs_customize
     run: >-
@@ -67,6 +80,17 @@ steps:
     continue_on:
       skipped: true
 
+  - id: libguestfs_install_ebpf_syscall
+    run: >-
+      tasks/libguestfs/install
+      --add ~/.local/state/machines/blktests-${distribution}-packages/work.qcow2
+      --distribution "${distribution}" --profile ebpf-syscall
+    preconditions:
+      - condition: "${ebpf_syscall}"
+        expected: "re:."
+    continue_on:
+      skipped: true
+
   - id: libguestfs_overlay
     run: >-
       tasks/libguestfs/overlay
@@ -91,6 +115,17 @@ steps:
       --copy-in ${fio}
     preconditions:
       - condition: "${fio}"
+        expected: "re:."
+    continue_on:
+      skipped: true
+
+  - id: libguestfs_ebpf_syscall
+    run: >-
+      tasks/libguestfs/ebpf-syscall
+      --add ~/.local/state/machines/blktests-${distribution}/work.qcow2
+      --copy-in ${ebpf_syscall}
+    preconditions:
+      - condition: "${ebpf_syscall}"
         expected: "re:."
     continue_on:
       skipped: true

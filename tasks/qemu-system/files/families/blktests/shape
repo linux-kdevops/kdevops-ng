@@ -13,6 +13,7 @@ tasks/libguestfs/blktests-setup
 tasks/libguestfs/files/blktests/units/*
 tasks/libguestfs/files/images/*/*
 tasks/libguestfs/files/profiles/*/blktests
+tasks/libguestfs/files/profiles/*/grow
 tasks/libguestfs/files/sysusers/blktests.conf
 tasks/qemu-system/files/families/10-machine.conf
 tasks/qemu-system/files/families/blktests/blktests-.qemu.d/*

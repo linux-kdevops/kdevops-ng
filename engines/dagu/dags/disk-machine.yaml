@@ -78,7 +78,7 @@ steps:
     run: >-
       tasks/libguestfs/install
       --add ${steps.qemu_system_state_directory.outputs.directory}/work.qcow2
-      --distribution "${distribution}" --profile disk
+      --distribution "${distribution}" --profile grow+disk
 
   - id: libguestfs_disk
     run: >-

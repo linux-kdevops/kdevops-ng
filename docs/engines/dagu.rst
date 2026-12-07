@@ -133,8 +133,10 @@ input that the file does not declare:
      - Makes the disk that the machines of the blktests and fio families
        are overlays of, from a distribution's image and your blktests
        tree, with the unit that runs a group (:doc:`/tasks/blktests`).
-       When the ``fio`` input names your fio tree, the disk gets that
-       tree too.
+       The disk is 10G unless ``size`` says otherwise. When the ``fio``
+       input names your fio tree, the disk gets that tree too, and when
+       ``ebpf_syscall`` names your ebpf-syscall tree, the disk gets its
+       monitors.
    * - :src:`suite-machine <engines/dagu/dags/suite-machine.yaml>`
      - Makes one machine of the blktests, fio, fstests or pynfs family
        for a tree, on an overlay of a suite's disk.

@@ -29,6 +29,10 @@ metal, and what a new one adds. The reasons are in `designs/units.md`,
   is first on `PATH`, as `/usr/local/bin/fio`, ahead of the
   distribution's fio that the `blktests` profile installs. blktests'
   own tests then run that build too.
+- The monitors of ebpf-syscall are programs of a tree under review as
+  well, and not a suite: `tasks/libguestfs/ebpf-syscall` builds them
+  in the disk like fio, and each is linked in `/usr/local/bin`. kvio
+  is left out, since it needs cargo.
 - In a guest of the Nix store, the packages come from the system of
   the flake (`designs/guests.md`, 1a).
 
