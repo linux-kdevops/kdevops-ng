@@ -65,6 +65,15 @@ where you publish your records into the same path:
 
    $ git init ~/.local/state/krecords
 
+The task commits as you, so Git needs your name and your email address
+on the :term:`host <Host>`, as for any commit:
+
+.. code-block:: console
+   :class: cmd-host
+
+   $ git config --global user.name "Your Name"
+   $ git config --global user.email you@example.org
+
 Record paths
 ============
 
