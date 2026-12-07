@@ -130,6 +130,19 @@ workflows do not, so one call serves every family. `env_passthrough`
 of `engines/dagu/config.yaml` hands the same variable from the
 developer's shell to a workflow run alone.
 
+What Dagu does with an input shapes a workflow, each seen in a run:
+
+- A step's command opens a `~` that starts a word and expands
+  `${HOME}`. The default of an input does neither, so a default names
+  no path under the home but as a word of its own, as
+  `~/.ssh/guests.pub`, and the disk workflows write
+  `root:file:${HOME}/.ssh/guests.pub` in the step.
+- `foreach` walks a list of objects, and a step reads a key as
+  `${foreach.run.find}`. An object without a key the step names fails
+  the step, so the schema requires every key, an empty one too.
+- An input is no shell: `;`, `$(...)` and backticks reach a task as
+  text.
+
 Dagu is run from a terminal, `dagu start`, and holds a run's state under
 `~/.local/state/dagu`. No distribution but Nix ships it, and elsewhere
 the branch kdevops-ng runs is built by `tasks/dagu` (principle 2).

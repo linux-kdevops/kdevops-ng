@@ -118,13 +118,20 @@ once on the kernel the Linux tree in DIR built, as one transient unit of
    runs as a user on bare metal.
 4. `tasks/SUITE/start`, `record` and `is-active`, on
    `tasks/common/unit`, `facts` and `done`, and `files/tools` with the
-   tools whose build changes what the suite reports.
+   tools whose build changes what the suite reports. `baseline` and
+   `turned` take krecord's `--find` and `--turned`, and `version`
+   prints the suite's build in a disk.
 5. A family under `tasks/qemu-system/files/families/SUITE` with its
-   `shape` list, and the workflows `SUITE-disk`, `SUITE-machine` and
-   `SUITE`.
+   `shape` list, and the workflows `SUITE-disk` and `SUITE`, whose
+   input `find` is what the records find the machine's runs by.
+   `suite-machine` and `series-machine` serve every family.
 6. A page under `docs/tasks/` with its Requirements, for the host's
    packages.
 7. The reader in kresults.
+
+The suites stay alike (`designs/reductions.md`, 2): what one has as a
+task or a workflow of its own every suite has, under the same name and
+with the same options, and what is shared is shared by all.
 
 ## 6. Open
 
