@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/knix/build/vllm --cuda-capabilities LIST --cuda-version VERSION [-- ARGUMENT...]
+##
+## Build knix's vllm into the Nix store, with ~/.local/state/knix/build/vllm
+## to keep it from the store's garbage collection. LIST and VERSION are
+## nixpkgs' cudaCapabilities and cudaVersion: the compute capabilities of
+## the host's GPUs, with a space between them, and the CUDA release of
+## its driver. Both empty build for the processor. A first build takes
+## hours (docs/tasks/kvcache.rst):
+##
+##   tasks/knix/build/vllm --cuda-capabilities 12.1 --cuda-version 13.0
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --cuda-capabilities ] || [ "${3-}" != --cuda-version ] ||
+	[ $# -lt 4 ] || [ "${5---}" != -- ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+cuda_capabilities=$2 cuda_version=$4
+shift 4
+[ $# -eq 0 ] || shift
+checkout=$(realpath "$(dirname "$0")/../../..")
+files=$(realpath "$(dirname "$0")/../files")
+state=${XDG_STATE_HOME:-$HOME/.local/state}/knix/build
+
+PS4='$ ' && set -o xtrace
+mkdir --parents --verbose "$state"
+# --impure: vllm.nix asks Nix for this host's system. More jobs than six
+# at once ran the first host that built it out of memory.
+nix build --impure --file "$files/vllm.nix" \
+	--argstr checkout "$checkout" \
+	--argstr cudaCapabilities "$cuda_capabilities" \
+	--argstr cudaVersion "$cuda_version" \
+	--cores 6 --max-jobs 1 --keep-going --print-build-logs \
+	--out-link "$state/vllm" "$@"

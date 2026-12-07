@@ -67,7 +67,10 @@ A task is `tasks/<subsystem>/<name>`, the subsystem being what its tasks
 work on. The name is a verb where the tool's name does not say what is
 asked, `tasks/kernel/build`, and the tool's own name where its verdict is
 what is asked, `tasks/kernel/sparse`. No directory is made up to sort
-tasks, as `check/` would be. A test a developer runs once by hand, to
+tasks, as `check/` would be. The one directory below a subsystem is
+`build/`, whose tasks each build the package they are named for, as
+`tasks/knix/build/vllm`: the package's own name is kept, and it stays
+apart from the subsystem's verbs. A test a developer runs once by hand, to
 see one thing, gets no task: what is run again goes through a suite.
 
 ### T3. A task binds what a developer would have to look up
@@ -506,6 +509,10 @@ from (I1), and each says why it is named as it is:
   `HEADER_CHECK` and `SPHINXDIRS`, in the form an option has. The task
   hands each to make as an argument, `HEADER_CHECK=FILE`, so the log's
   command line names the file.
+- `--cuda-capabilities` and `--cuda-version` of `tasks/knix/build/vllm`
+  are nixpkgs' settings `cudaCapabilities` and `cudaVersion`, in the
+  form an option has. The task hands both to `tasks/knix/files/vllm.nix`
+  with `--argstr`.
 
 `--unit` of `tasks/krecords/run`, `tasks/kernel/record`,
 `tasks/fio/record` and `tasks/fio/passed` has the name of krecord's
