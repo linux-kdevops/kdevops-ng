@@ -102,6 +102,10 @@ Tools
 With Nix, the flake of kdevops-ng replaces the package lists on these
 pages, apart from what root installs for the host: the keys of the
 distributions' images (:ref:`requirements-libguestfs`) and driverctl.
+On an arm64 host the flake has no ``guestfs-tools``, because nixpkgs has
+the appliance of libguestfs for x86 alone. No task of :doc:`/tasks/libguestfs`
+runs on such a host.
+
 The flake follows the ``nixos-26.11`` release of `nixpkgs`_, for the
 tools and for a guest's system. :src:`flake.lock` pins each commit
 that Nix builds a tool from, and no tool changes until that file does.
