@@ -674,7 +674,12 @@ logs.
   that make a file system or verify what they wrote, and the metadata
   of a namespace, need it back. QEMU has no block driver that keeps
   its data in memory; a file on tmpfs would, at the price of the
-  host's memory for every byte written.
+  host's memory for every byte written. A job that reads no data back
+  and measures the guest's own path takes a third namespace on
+  `null-co` from the drop-in `20-nvme-null.conf`. A drop-in adds a
+  namespace and cannot change the driver of one the family has:
+  qemu-system-generator only appends lines, and QEMU refuses `driver`
+  set over a `format`.
 - The fan-out is a workflow's. `engines/dagu/dags/suite-machine.yaml`
   makes a machine from its name, and `engines/dagu/dags/blktests.yaml`
   starts it, waits for the boot, runs the groups it is given and files
