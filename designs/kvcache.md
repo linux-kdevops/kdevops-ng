@@ -185,6 +185,29 @@ short. kvcache-bench tells the two apart in `failures.json`.
   nvidia-smi writes each line to a file as it prints it, or loses its
   last lines when it is stopped, is not known. `gpu_energy`,
   `server_gpu_memory` and the device's counters have not run either.
+- No replay traces the server's system calls or the device's commands.
+  The monitors of SamsungDS/ebpf-syscall, `syscall_monitor`,
+  `iouring_monitor` and `nvme_tp_monitor`, write a JSON line for each
+  event and build with Nix on x86. They need `CAP_BPF` and
+  `CAP_PERFMON`, which a developer's manager cannot give a unit. Three
+  grants were weighed, and none has run:
+  - File capabilities on root's copy of each monitor, executable by one
+    group. `Documentation/admin-guide/perf-security.rst` of the kernel
+    describes this for perf. The monitors then run as a developer's
+    units bound to the replay, as `nvidia-smi-dmon@.service` does. A
+    member of the group reads every process's system calls.
+  - Units of the system manager and a polkit rule for their names.
+    systemd hands polkit the unit and the verb, so the grant is the
+    commands root wrote. A developer's unit cannot depend on them, so
+    tasks would have to start and stop them.
+  - `PrivateBPF=` with the `BPFDelegate` settings, from systemd 258 and
+    Linux 6.9, hands a unit in a user namespace a BPF token. They are
+    settings of the system manager, made for containers. Whether a
+    token lets a program attach to a tracepoint was not checked. The
+    first host runs systemd 255.
+  blktrace reads its events from debugfs, which root alone enters, so
+  on a host it needs more than the monitors do. In a guest the replay's
+  unit is root's and blktrace needs no grant.
 - `prepare` derives the device from the server's working directory. An
   option would say it, and no tool's word fits one yet.
 - kvcache has no `passed` and no `perf` task, which fio has.
