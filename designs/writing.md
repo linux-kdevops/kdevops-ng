@@ -25,9 +25,11 @@ show.
 
 The message closes with a `Signed-off-by` in your Git identity, a
 person's, who answers for the change under the
-[Developer Certificate of Origin]. No trailer marks the use of a tool. A
-message names a tool only when the tool found the problem the commit
-fixes.
+[Developer Certificate of Origin]. A change that carries another
+person's work names them in a `Co-developed-by`, followed at once by
+their own `Signed-off-by`, above yours, as [submitting-patches.rst]
+asks. No trailer marks the use of a tool. A message names a tool only
+when the tool found the problem the commit fixes.
 
 ## Commit messages
 

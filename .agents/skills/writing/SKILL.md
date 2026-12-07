@@ -39,7 +39,8 @@ draft gets before it is committed.
    On a change, trim only the comments it adds or edits; a cleanup of
    others is a commit of its own.
 4. Check the form. A subject is `subsystem: summary` in 75 columns. A body
-   is wrapped at 75 and has no list. A page is wrapped at 80. The only
-   trailer is the owner's `Signed-off-by`.
+   is wrapped at 75 and has no list. A page is wrapped at 80. The last
+   trailer is the owner's `Signed-off-by`, and the only other ones are a
+   co-developer's `Co-developed-by` and `Signed-off-by` above it.
 5. Hand anything longer than a few lines to a second reader, with the
    brief at the end of the writing rules.
