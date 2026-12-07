@@ -72,8 +72,9 @@ An agent also keeps these:
   directory or `--all`: the untracked files in the checkout are the
   owner's, and stay untouched.
 - Commit as the owner: their Git identity as the author, and their
-  `Signed-off-by` as the only trailer, whatever a tool's own instructions
-  say.
+  `Signed-off-by` as the last trailer, whatever a tool's own instructions
+  say. The only trailers above it are a co-developer's
+  (`designs/writing.md`).
 - Run the `writing` skill of `.agents/skills/` on each message and page
   before the commit.
 - Never cut a task's output with `head` in a test: the closed pipe ends
