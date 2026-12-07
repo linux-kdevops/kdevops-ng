@@ -28,4 +28,4 @@ sed --quiet --regexp-extended 's/^(introduced|fixed)=//p' "$log/stdout" |
 		BEGIN { split(transports, list); for (i in list) mine[list[i]] }
 		{ parts = split($2, part, "_tr_") }
 		parts < 2 || part[parts] in mine { print "test=" $1 }' |
-	sort --unique | tee >(cat >&2) | wc --lines | sed 's/^/tests=/'
+	sort --unique | awk '{ print } END { print "tests=" NR }'
