@@ -12,4 +12,4 @@ config=${XDG_CONFIG_HOME:-$HOME/.config}/qemu/systemd
 
 transcript
 find "$config" -maxdepth 1 -name "$family-*.qemu" -printf 'machine=%f\n' |
-	sed 's/\.qemu$//' | sort | tee /dev/stderr | wc --lines | sed 's/^/machines=/'
+	sed 's/\.qemu$//' | sort | tee >(cat >&2) | wc --lines | sed 's/^/machines=/'

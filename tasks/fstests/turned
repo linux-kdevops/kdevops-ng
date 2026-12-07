@@ -20,4 +20,4 @@ object=$machine
 transcript
 "${unit[@]}" krecord fstests --turned "$named" --config build/.config
 sed --quiet --regexp-extended 's/^(introduced|fixed)=/test=/p' "$log/stdout" |
-	sort --unique | tee /dev/stderr | wc --lines | sed 's/^/tests=/'
+	sort --unique | tee >(cat >&2) | wc --lines | sed 's/^/tests=/'
