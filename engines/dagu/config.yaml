@@ -22,6 +22,10 @@ env_passthrough:
   - CC
   - CXX
   - NVMET_TRTYPES
+  - KVBENCH_SESSIONS
+  - KVBENCH_WORKERS
+  - KVBENCH_MAX_TOKENS
+  - KVBENCH_CACHE_ENDPOINT
 paths:
   dags_dir: engines/dagu/dags
   data_dir: ~/.local/state/dagu/data

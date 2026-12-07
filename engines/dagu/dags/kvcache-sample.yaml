@@ -1,0 +1,160 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+description: >-
+  Replay a preset of recorded agent sessions once against a vLLM that
+  starts with an empty cache, in a machine, a node of the inventory, or
+  on this host, as a unit there, and write the run as a sample of the
+  tree (docs/tasks/kvcache.rst).
+working_dir: ../../..
+type: chain
+params:
+  schema:
+    type: object
+    required: [machine, directory, config]
+    additionalProperties: false
+    properties:
+      machine: {type: string, description: "The machine, or .host for this host."}
+      directory:
+        type: string
+        description: The Linux tree whose kernel the machine or the host runs.
+      config:
+        type: string
+        description: A configuration of vLLM under tasks/vllm/files/configs.
+      preset:
+        type: string
+        default: swebench-realistic
+        description: A preset of kvcache-bench.
+      shape:
+        type: string
+        pattern: "^([0-9a-f]{64})?$"
+        default: ""
+        description: >-
+          The machine's shape, as tasks/qemu-system/shape prints it, or
+          empty for this host.
+      sample:
+        type: integer
+        default: 1
+        description: >-
+          Which run of the preset this is. Dagu runs a workflow once for
+          one set of inputs, so each run of kvcache's loop names its own.
+      KVBENCH_SESSIONS:
+        type: string
+        default: "8"
+        description: How many sessions kvcache-bench replays.
+      KVBENCH_WORKERS:
+        type: string
+        default: "2"
+        description: How many sessions kvcache-bench replays at a time.
+      KVBENCH_MAX_TOKENS:
+        type: string
+        default: "256"
+        description: The most tokens kvcache-bench asks of a turn.
+      KVBENCH_CACHE_ENDPOINT:
+        type: string
+        default: http://127.0.0.1:8201
+        description: >-
+          Where kvcache-bench reads the counters of LMCache's server.
+
+# The server holds the GPU's memory until it stops, however the sample
+# ended.
+handler_on:
+  exit:
+    run: >-
+      tasks/vllm/stop --host "${machine}"
+      --config tasks/vllm/files/configs/${config}.yaml
+
+steps:
+  # A server left running would answer from the cache of another run.
+  - id: vllm_stop
+    run: >-
+      tasks/vllm/stop --host "${machine}"
+      --config tasks/vllm/files/configs/${config}.yaml
+
+  - id: vllm_start
+    run: >-
+      tasks/vllm/start --host "${machine}"
+      --config tasks/vllm/files/configs/${config}.yaml
+
+  - id: kvcache_prepare
+    run: >-
+      tasks/kvcache/prepare
+      --output ${directory}/build/logs/kvcache-start/${preset}
+      --config tasks/vllm/files/configs/${config}.yaml
+      --unit kvcache-start-${preset}.service
+    nodes:
+      labels: machine=${machine}
+    preconditions:
+      - condition: "${machine}"
+        expected: .host
+        negate: true
+    continue_on:
+      skipped: true
+
+  - id: kvcache_prepare_host
+    run: >-
+      tasks/kvcache/prepare
+      --output ${directory}/build/logs/kvcache-start/${preset}
+      --config tasks/vllm/files/configs/${config}.yaml
+      --unit kvcache-start-${preset}.service
+    preconditions:
+      - condition: "${machine}"
+        expected: .host
+    continue_on:
+      skipped: true
+
+  # A replay that fails is recorded too.
+  - id: kvcache_start
+    run: >-
+      tasks/systemd/run
+      --directory ${directory}/build/logs/kvcache-start/${preset}
+      --unit=kvcache-start-${preset}.service
+      --property=RuntimeDirectory=kvcache-start-${preset}
+      --property=Wants=nvidia-smi-dmon@kvcache-start-${preset}.service
+      --property=ReadWritePaths=-${HOME}/.cache
+      --property=IOAccounting=yes --property=MemoryAccounting=yes
+      --setenv=KVBENCH_SESSIONS=${KVBENCH_SESSIONS}
+      --setenv=KVBENCH_WORKERS=${KVBENCH_WORKERS}
+      --setenv=KVBENCH_MAX_TOKENS=${KVBENCH_MAX_TOKENS}
+      --setenv=KVBENCH_CACHE_ENDPOINT=${KVBENCH_CACHE_ENDPOINT} --
+      tasks/kvcache/start
+      --output ${directory}/build/logs/kvcache-start/${preset}
+      --config tasks/vllm/files/configs/${config}.yaml --preset "${preset}"
+    nodes:
+      labels: machine=${machine}
+    preconditions:
+      - condition: "${machine}"
+        expected: .host
+        negate: true
+    continue_on:
+      failed: true
+      skipped: true
+
+  - id: kvcache_start_host
+    run: >-
+      tasks/systemd/run
+      --directory ${directory}/build/logs/kvcache-start/${preset}
+      --unit=kvcache-start-${preset}.service
+      --property=RuntimeDirectory=kvcache-start-${preset}
+      --property=Wants=nvidia-smi-dmon@kvcache-start-${preset}.service
+      --property=ReadWritePaths=-${HOME}/.cache
+      --property=IOAccounting=yes --property=MemoryAccounting=yes
+      --setenv=KVBENCH_SESSIONS=${KVBENCH_SESSIONS}
+      --setenv=KVBENCH_WORKERS=${KVBENCH_WORKERS}
+      --setenv=KVBENCH_MAX_TOKENS=${KVBENCH_MAX_TOKENS}
+      --setenv=KVBENCH_CACHE_ENDPOINT=${KVBENCH_CACHE_ENDPOINT} --
+      tasks/kvcache/start
+      --output ${directory}/build/logs/kvcache-start/${preset}
+      --config tasks/vllm/files/configs/${config}.yaml --preset "${preset}"
+    preconditions:
+      - condition: "${machine}"
+        expected: .host
+    continue_on:
+      failed: true
+      skipped: true
+
+  - id: kvcache_record
+    run: >-
+      tasks/kvcache/record --directory ${directory}
+      --unit ${directory}/build/logs/kvcache-start/${preset}
+      --machine "${machine}"
+      --config tasks/vllm/files/configs/${config}.yaml --preset "${preset}"
+      --shape "${shape}"

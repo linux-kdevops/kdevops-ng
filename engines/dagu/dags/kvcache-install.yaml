@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+description: >-
+  Build kvcache-bench and vLLM with Nix for the GPUs of this host and
+  install them for you alone, with vLLM's units and configurations
+  (docs/tasks/kvcache.rst).
+working_dir: ../../..
+type: chain
+params:
+  schema:
+    type: object
+    additionalProperties: false
+    properties:
+      cuda_capabilities:
+        type: string
+        default: ""
+        description: >-
+          The compute capabilities of the host's GPUs, with a space
+          between them, or empty to build for the processor.
+      cuda_version:
+        type: string
+        default: ""
+        description: >-
+          The CUDA release of the host's driver, which nvidia-smi prints
+          as "CUDA Version", or empty to build for the processor.
+      configs:
+        type: array
+        items: {type: string}
+        default: [prefix, lmcache, lmcache-fs]
+        description: Configurations of vLLM under tasks/vllm/files/configs.
+
+steps:
+  - id: knix_build_kvcache_bench
+    run: tasks/knix/build/kvcache-bench
+
+  - id: kvcache_install
+    run: tasks/kvcache/install
+
+  - id: knix_build_vllm
+    run: >-
+      tasks/knix/build/vllm --cuda-capabilities "${cuda_capabilities}"
+      --cuda-version "${cuda_version}"
+
+  - id: vllm_install
+    run: tasks/vllm/install
+
+  - id: each_config
+    foreach:
+      items: ${configs}
+      as: config
+      max_concurrent: 1
+      steps:
+        - id: vllm_config
+          run: tasks/vllm/config --config tasks/vllm/files/configs/${foreach.config}.yaml
