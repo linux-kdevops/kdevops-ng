@@ -118,6 +118,7 @@
           pkgsUnstable = import nixpkgs-unstable {
             inherit (final.stdenv.hostPlatform) system;
             inherit (final) config;
+            overlays = [ (import ./overlays/nccl.nix) ];
           };
         };
         fio = import ./overlays/fio/overlay.nix;
