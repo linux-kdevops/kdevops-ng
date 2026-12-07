@@ -2,4 +2,8 @@
 # Guest: fio
 # core/irq-time-accounting.config times the interrupt handlers, which a
 # sample's system_busy counts (docs/tasks/fio.rst).
+# security/ebpf.config has the JIT and the BTF a BPF program that watches
+# a sample is loaded with, and debug/blktrace.config what blktrace reads.
 core/irq-time-accounting.config
+security/ebpf.config
+debug/blktrace.config
