@@ -35,7 +35,7 @@ params:
         description: >-
           A fio tree of yours to build in the system, or none for the
           fio that knix ships.
-      ssh_inject:
+      authorized_keys:
         type: string
         default: ~/.ssh/guests.pub
         description: The public key of the machine's root.
@@ -56,7 +56,7 @@ params:
 
 steps:
   - id: knix_host
-    run: tasks/knix/host --ssh-inject ${ssh_inject}
+    run: tasks/knix/host --authorized-keys ${authorized_keys}
 
   - id: knix_closure
     run: tasks/knix/closure --closure "${closure}"

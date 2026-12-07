@@ -21,9 +21,11 @@ guest mounts root's ``~/.local/lib`` over ``~/.local/lib`` of your home
 
    $ tasks/kernel/merge_config --directory ~/linux \
        --profile guest+blktests+block-layer
-   $ tasks/libguestfs/install --directory ~/.local/state/qemu-system/guest \
+   $ tasks/libguestfs/install \
+       --add ~/.local/state/qemu-system/guest/work.qcow2 \
        --distribution debian-14 --profile blktests
-   $ tasks/libguestfs/blktests --directory ~/.local/state/qemu-system/guest \
+   $ tasks/libguestfs/blktests \
+       --add ~/.local/state/qemu-system/guest/work.qcow2 \
        --copy-in ~/blktests
 
 :src:`tasks/libguestfs/blktests` writes the commit of your blktests tree
@@ -444,8 +446,7 @@ image is not there yet, and makes two disks beside it:
 - ``blktests-debian-14``, an overlay of the first disk, with
   ``blktests``.
 
-Root takes the key that ``ssh_inject`` names, or ``~/.ssh/guests.pub``
-without ``ssh_inject``. The packages are those of ``profile``, or of
+Root takes the key ``~/.ssh/guests.pub``. The packages are those of ``profile``, or of
 ``blktests`` without ``profile``, with ``+fio`` added when ``fio`` names
 your fio tree. Making the disk again leaves the machines' disks without
 their backing file.

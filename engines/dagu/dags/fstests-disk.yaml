@@ -22,10 +22,6 @@ params:
         type: string
         default: fstests+nfs
         description: The package profiles, joined by +.
-      ssh_inject:
-        type: string
-        default: ~/.ssh/guests.pub
-        description: The public key root takes in the guest.
 
 steps:
   - id: libguestfs_download_image
@@ -36,29 +32,29 @@ steps:
   - id: libguestfs_overlay_packages
     run: >-
       tasks/libguestfs/overlay
-      --directory ~/.local/state/machines/fstests-${distribution}-packages
-      --backing-file ~/.local/state/machines/${distribution}.qcow2
+      --file ~/.local/state/machines/fstests-${distribution}-packages/work.qcow2
+      --backing ~/.local/state/machines/${distribution}.qcow2
 
   - id: libguestfs_customize
     run: >-
       tasks/libguestfs/customize
-      --directory ~/.local/state/machines/fstests-${distribution}-packages
-      --hostname fstests --ssh-inject ${ssh_inject}
+      --add ~/.local/state/machines/fstests-${distribution}-packages/work.qcow2
+      --hostname fstests --ssh-inject root:file:${HOME}/.ssh/guests.pub
 
   - id: libguestfs_install
     run: >-
       tasks/libguestfs/install
-      --directory ~/.local/state/machines/fstests-${distribution}-packages
+      --add ~/.local/state/machines/fstests-${distribution}-packages/work.qcow2
       --distribution "${distribution}" --profile "${profile}"
 
   - id: libguestfs_overlay
     run: >-
       tasks/libguestfs/overlay
-      --directory ~/.local/state/machines/fstests-${distribution}
-      --backing-file ~/.local/state/machines/fstests-${distribution}-packages/work.qcow2
+      --file ~/.local/state/machines/fstests-${distribution}/work.qcow2
+      --backing ~/.local/state/machines/fstests-${distribution}-packages/work.qcow2
 
   - id: libguestfs_fstests
     run: >-
       tasks/libguestfs/fstests
-      --directory ~/.local/state/machines/fstests-${distribution}
+      --add ~/.local/state/machines/fstests-${distribution}/work.qcow2
       --copy-in ${copy_in}

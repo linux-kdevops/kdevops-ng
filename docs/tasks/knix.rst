@@ -15,7 +15,7 @@ make a machine on a :term:`distribution <Distribution>`'s image.
    :caption: host
    :class: cmd-host
 
-   $ tasks/knix/host --ssh-inject ~/.ssh/guests.pub
+   $ tasks/knix/host --authorized-keys ~/.ssh/guests.pub
    $ tasks/knix/closure --closure guest
    $ tasks/qemu-system/family --family fio
    $ tasks/knix/machine --machine fio-mam-series --directory ~/linux \
@@ -35,7 +35,7 @@ The system holds ``init`` and ``initrd``, and no kernel and no disk.
 It mounts your home at its own path, as root's home, and lets root in
 with your public key. :src:`host <tasks/knix/host>` writes the two once
 in ``~/.local/state/knix/host/``, as the files ``home`` and
-``authorized_keys``, from its ``--ssh-inject``. The flake's ``host``
+``authorized_keys``, from its ``--authorized-keys``. The flake's ``host``
 input reads them. One build therefore serves every :term:`tree <Tree>`
 and every machine of yours.
 

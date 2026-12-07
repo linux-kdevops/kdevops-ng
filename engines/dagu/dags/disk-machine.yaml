@@ -28,10 +28,6 @@ params:
         type: string
         default: /dev/null
         description: A file of settings of yours for the machine, /dev/null for none.
-      ssh_inject:
-        type: string
-        default: ~/.ssh/guests.pub
-        description: The public key root takes in the guest.
 
 steps:
   - id: libguestfs_download_image
@@ -64,27 +60,27 @@ steps:
   - id: libguestfs_overlay
     run: >-
       tasks/libguestfs/overlay
-      --directory ${steps.qemu_system_state_directory.outputs.directory}
-      --backing-file ~/.local/state/machines/${distribution}.qcow2
+      --file ${steps.qemu_system_state_directory.outputs.directory}/work.qcow2
+      --backing ~/.local/state/machines/${distribution}.qcow2
 
   - id: libguestfs_resize
     run: >-
       tasks/libguestfs/resize
-      --directory ${steps.qemu_system_state_directory.outputs.directory} --size "${size}"
+      --file ${steps.qemu_system_state_directory.outputs.directory}/work.qcow2 --size "${size}"
 
   - id: libguestfs_customize
     run: >-
       tasks/libguestfs/customize
-      --directory ${steps.qemu_system_state_directory.outputs.directory}
-      --hostname "${machine}" --ssh-inject ${ssh_inject}
+      --add ${steps.qemu_system_state_directory.outputs.directory}/work.qcow2
+      --hostname "${machine}" --ssh-inject root:file:${HOME}/.ssh/guests.pub
 
   - id: libguestfs_install
     run: >-
       tasks/libguestfs/install
-      --directory ${steps.qemu_system_state_directory.outputs.directory}
+      --add ${steps.qemu_system_state_directory.outputs.directory}/work.qcow2
       --distribution "${distribution}" --profile disk
 
   - id: libguestfs_disk
     run: >-
       tasks/libguestfs/disk
-      --directory ${steps.qemu_system_state_directory.outputs.directory}
+      --add ${steps.qemu_system_state_directory.outputs.directory}/work.qcow2

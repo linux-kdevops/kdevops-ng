@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/libguestfs/disk --directory DIR [-- ARGUMENT...]
+## Usage: tasks/libguestfs/disk --add FILE [-- ARGUMENT...]
 ##
-## Have work.qcow2, the disk of the stopped guest whose state directory
-## is DIR, keep its kernels itself, as a bare-metal host does: the
+## Have FILE, the disk of a stopped guest, keep its kernels itself, as a bare-metal host does: the
 ## modules are the disk's own and not the host's share, so
 ## tasks/kernel/install installs a tree's kernel there:
 ##
-##   tasks/libguestfs/disk --directory ~/.local/state/qemu-system/disk-debian
+##   tasks/libguestfs/disk \
+##       --add ~/.local/state/qemu-system/disk-debian/work.qcow2
 . "$(dirname "$0")/../common/task"
-: "${directory:?}"
+: "${add:?}"
 . "$(dirname "$0")/../common/layer"
 
 transcript
 rm --force --verbose "${stale[@]}"
 mkdir --parents --verbose "$layers"
-virt-customize --format qcow2 --add "$directory/work.qcow2" \
+virt-customize --format qcow2 --add "$disk" \
 	--edit "/etc/fstab:\$_ = '' if m{^modules /usr/lib/modules }" \
 	"${arguments[@]}"
 cp --verbose /dev/null "$layers/$layer"

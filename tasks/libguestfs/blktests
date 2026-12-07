@@ -1,18 +1,19 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/libguestfs/blktests --directory DIR --copy-in TREE [-- ARGUMENT...]
+## Usage: tasks/libguestfs/blktests --add FILE --copy-in TREE [-- ARGUMENT...]
 ##
-## Build blktests from your tree TREE in work.qcow2, the disk of the
-## stopped guest whose state directory is DIR, once
+## Build blktests from your tree TREE in FILE, the disk of a stopped
+## guest, once
 ## tasks/libguestfs/install has run its blktests profile, and install it
 ## as root's ~/.local/lib/blktests there, which the guest mounts over
 ## your home's. Set the disk up for it too: the user a test runs
 ## commands as, and the units that make the devices a few tests ask for:
 ##
-##   tasks/libguestfs/blktests --directory ~/.local/state/machines/blktests-debian-14 \
+##   tasks/libguestfs/blktests \
+##       --add ~/.local/state/machines/blktests-debian-14/work.qcow2 \
 ##       --copy-in ~/blktests
 . "$(dirname "$0")/../common/task"
-: "${directory:?} ${copy_in:?}"
+: "${add:?} ${copy_in:?}"
 . "$(dirname "$0")/../common/layer"
 copy_in=$(realpath "$copy_in")
 tree=/work/$(basename "$copy_in")
@@ -39,7 +40,7 @@ rm --force --verbose "${stale[@]}"
 mkdir --parents --verbose "$layers"
 # A build of the tree on the host left objects of its libraries there.
 # blktests prints no version, so the version file names the commit.
-virt-customize --format qcow2 --add "$directory/work.qcow2" \
+virt-customize --format qcow2 --add "$disk" \
 	--memsize 4096 --smp "$jobs" \
 	--mkdir /work --copy-in "$copy_in:/work" \
 	--run-command "make --directory=$tree clean" \

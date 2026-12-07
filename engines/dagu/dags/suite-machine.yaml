@@ -96,5 +96,5 @@ steps:
   - id: libguestfs_overlay
     run: >-
       tasks/libguestfs/overlay
-      --directory ${steps.qemu_system_state_directory.outputs.directory}
-      --backing-file ~/.local/state/machines/${disk}-${distribution}/work.qcow2
+      --file ${steps.qemu_system_state_directory.outputs.directory}/work.qcow2
+      --backing ~/.local/state/machines/${disk}-${distribution}/work.qcow2

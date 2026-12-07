@@ -18,10 +18,6 @@ params:
         type: string
         default: debian-14
         description: A name under tasks/libguestfs/files/images.
-      ssh_inject:
-        type: string
-        default: ~/.ssh/guests.pub
-        description: The public key root takes in the guest.
 
 steps:
   - id: libguestfs_download_image
@@ -32,29 +28,29 @@ steps:
   - id: libguestfs_overlay_packages
     run: >-
       tasks/libguestfs/overlay
-      --directory ~/.local/state/machines/pynfs-${distribution}-packages
-      --backing-file ~/.local/state/machines/${distribution}.qcow2
+      --file ~/.local/state/machines/pynfs-${distribution}-packages/work.qcow2
+      --backing ~/.local/state/machines/${distribution}.qcow2
 
   - id: libguestfs_customize
     run: >-
       tasks/libguestfs/customize
-      --directory ~/.local/state/machines/pynfs-${distribution}-packages
-      --hostname pynfs --ssh-inject ${ssh_inject}
+      --add ~/.local/state/machines/pynfs-${distribution}-packages/work.qcow2
+      --hostname pynfs --ssh-inject root:file:${HOME}/.ssh/guests.pub
 
   - id: libguestfs_install
     run: >-
       tasks/libguestfs/install
-      --directory ~/.local/state/machines/pynfs-${distribution}-packages
+      --add ~/.local/state/machines/pynfs-${distribution}-packages/work.qcow2
       --distribution "${distribution}" --profile pynfs
 
   - id: libguestfs_overlay
     run: >-
       tasks/libguestfs/overlay
-      --directory ~/.local/state/machines/pynfs-${distribution}
-      --backing-file ~/.local/state/machines/pynfs-${distribution}-packages/work.qcow2
+      --file ~/.local/state/machines/pynfs-${distribution}/work.qcow2
+      --backing ~/.local/state/machines/pynfs-${distribution}-packages/work.qcow2
 
   - id: libguestfs_pynfs
     run: >-
       tasks/libguestfs/pynfs
-      --directory ~/.local/state/machines/pynfs-${distribution}
+      --add ~/.local/state/machines/pynfs-${distribution}/work.qcow2
       --copy-in ${copy_in}

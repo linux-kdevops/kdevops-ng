@@ -1,17 +1,18 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/libguestfs/fio --directory DIR --copy-in TREE [-- ARGUMENT...]
+## Usage: tasks/libguestfs/fio --add FILE --copy-in TREE [-- ARGUMENT...]
 ##
-## Build fio from your tree TREE in work.qcow2, the disk of the stopped
-## guest whose state directory is DIR, with the guest's own compiler and
+## Build fio from your tree TREE in FILE, the disk of a stopped guest,
+## with the guest's own compiler and
 ## libraries, once tasks/libguestfs/install has run its fio profile, and
 ## install it as root's ~/.local/lib/fio there, which the guest mounts
 ## over your home's, with a link in /usr/local/bin:
 ##
-##   tasks/libguestfs/fio --directory ~/.local/state/qemu-system/guest \
+##   tasks/libguestfs/fio \
+##       --add ~/.local/state/qemu-system/guest/work.qcow2 \
 ##       --copy-in ~/fio
 . "$(dirname "$0")/../common/task"
-: "${directory:?} ${copy_in:?}"
+: "${add:?} ${copy_in:?}"
 . "$(dirname "$0")/../common/layer"
 copy_in=$(realpath "$copy_in")
 tree=/work/$(basename "$copy_in")
@@ -25,7 +26,7 @@ transcript
 rm --force --verbose "${stale[@]}"
 mkdir --parents --verbose "$layers"
 # fio's version does not tell commits apart: the version file names one.
-virt-customize --format qcow2 --add "$directory/work.qcow2" \
+virt-customize --format qcow2 --add "$disk" \
 	--memsize 4096 --smp "$jobs" \
 	--mkdir /work --copy-in "$copy_in:/work" \
 	--run-command "cd $tree && make clean && ./configure --prefix=$prefix $options" \

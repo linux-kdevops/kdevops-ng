@@ -23,10 +23,10 @@ Disk
 
    $ git clone https://github.com/linux-nfs/pynfs ~/src/pynfs
    $ tasks/libguestfs/install \
-       --directory ~/.local/state/machines/pynfs-debian-14-packages \
+       --add ~/.local/state/machines/pynfs-debian-14-packages/work.qcow2 \
        --distribution debian-14 --profile pynfs
    $ tasks/libguestfs/pynfs \
-       --directory ~/.local/state/machines/pynfs-debian-14 \
+       --add ~/.local/state/machines/pynfs-debian-14/work.qcow2 \
        --copy-in ~/src/pynfs
 
 The ``pynfs`` package profile holds what pynfs' README lists to build

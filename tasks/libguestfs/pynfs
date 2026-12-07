@@ -1,19 +1,20 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/libguestfs/pynfs --directory DIR --copy-in TREE [-- ARGUMENT...]
+## Usage: tasks/libguestfs/pynfs --add FILE --copy-in TREE [-- ARGUMENT...]
 ##
-## Copy your pynfs tree TREE into the disk DIR/work.qcow2, a layer over
+## Copy your pynfs tree TREE into the disk FILE, a layer over
 ## the packages tasks/libguestfs/install put there, build it in place
 ## with its setup.py, as root's ~/.local/lib/pynfs there, which the guest
 ## mounts over your home's, and give the guest the export pynfs tests
 ## its own NFS server on:
 ##
-##   tasks/libguestfs/pynfs --directory ~/.local/state/machines/pynfs-debian-14 \
+##   tasks/libguestfs/pynfs \
+##       --add ~/.local/state/machines/pynfs-debian-14/work.qcow2 \
 ##       --copy-in ~/src/pynfs
 ##
 ## virt-customize prints what it does.
 . "$(dirname "$0")/../common/task"
-: "${directory:?} ${copy_in:?}"
+: "${add:?} ${copy_in:?}"
 . "$(dirname "$0")/../common/layer"
 copy_in=$(realpath "$copy_in")
 tree=/work/$(basename "$copy_in")
@@ -35,7 +36,7 @@ rm --force --verbose "${stale[@]}"
 mkdir --parents --verbose "$layers"
 # pynfs has no release and prints no version, so the version file names
 # the commit. It runs from the tree it was built in.
-virt-customize --format qcow2 --add "$directory/work.qcow2" \
+virt-customize --format qcow2 --add "$disk" \
 	--memsize 4096 \
 	--mkdir /work --copy-in "$copy_in:/work" \
 	--run-command "cd $tree && ./setup.py build" \

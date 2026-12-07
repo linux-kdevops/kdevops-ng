@@ -20,15 +20,20 @@ guest's state directory, which you make first. In the commands below:
    $ tasks/libguestfs/download_image \
        --directory ~/.local/state/machines --distribution debian-13
    $ mkdir --parents --verbose ~/.local/state/qemu-system/guest
-   $ tasks/libguestfs/overlay --directory ~/.local/state/qemu-system/guest \
-       --backing-file ~/.local/state/machines/debian-13-genericcloud-amd64.qcow2
-   $ tasks/libguestfs/customize --directory ~/.local/state/qemu-system/guest \
-       --hostname guest --ssh-inject ~/.ssh/guests.pub
-   $ tasks/libguestfs/install --directory ~/.local/state/qemu-system/guest \
+   $ tasks/libguestfs/overlay \
+       --file ~/.local/state/qemu-system/guest/work.qcow2 \
+       --backing ~/.local/state/machines/debian-13-genericcloud-amd64.qcow2
+   $ tasks/libguestfs/customize \
+       --add ~/.local/state/qemu-system/guest/work.qcow2 \
+       --hostname guest --ssh-inject root:file:$HOME/.ssh/guests.pub
+   $ tasks/libguestfs/install \
+       --add ~/.local/state/qemu-system/guest/work.qcow2 \
        --distribution debian-13 --profile block-layer+nvm-express-driver
-   $ tasks/libguestfs/install --directory ~/.local/state/qemu-system/guest \
+   $ tasks/libguestfs/install \
+       --add ~/.local/state/qemu-system/guest/work.qcow2 \
        --distribution debian-13 --profile blktests
-   $ tasks/libguestfs/blktests --directory ~/.local/state/qemu-system/guest \
+   $ tasks/libguestfs/blktests \
+       --add ~/.local/state/qemu-system/guest/work.qcow2 \
        --copy-in ~/blktests
 
 :src:`download_image <tasks/libguestfs/download_image>` downloads the
@@ -185,9 +190,10 @@ task runs, with the disk's directory and your tree:
    :caption: host
    :class: cmd-host
 
-   $ tasks/libguestfs/install --directory ~/.local/state/qemu-system/guest \
+   $ tasks/libguestfs/install \
+       --add ~/.local/state/qemu-system/guest/work.qcow2 \
        --distribution debian-14 --profile fio
-   $ tasks/libguestfs/fio --directory ~/.local/state/qemu-system/guest \
+   $ tasks/libguestfs/fio --add ~/.local/state/qemu-system/guest/work.qcow2 \
        --copy-in ~/fio
 
 The suite's task copies the tree into the disk and removes what a build

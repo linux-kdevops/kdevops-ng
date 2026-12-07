@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/libguestfs/customize --directory DIR --hostname NAME --ssh-inject FILE [-- ARGUMENT...]
+## Usage: tasks/libguestfs/customize --add FILE --hostname NAME --ssh-inject USER[:SELECTOR] [-- ARGUMENT...]
 ##
-## Set up work.qcow2, the disk of the guest whose state directory is DIR,
-## before its first boot: its name, its host keys, the public key FILE
-## for root, its network, and the two shares of the host: the modules
+## Set up FILE, the disk of a guest, before its first boot: its name, its
+## host keys, the public key that virt-customize's --ssh-inject takes, as
+## root:file:KEY, its network, and the two shares of the host: the modules
 ## of the kernel it boots, and your home at the path it has here, which
 ## is root's home in the guest. The guest must be stopped:
 ##
-##   tasks/libguestfs/customize --directory ~/.local/state/qemu-system/guest \
-##       --hostname guest --ssh-inject ~/.ssh/guests.pub
+##   tasks/libguestfs/customize \
+##       --add ~/.local/state/qemu-system/guest/work.qcow2 \
+##       --hostname guest --ssh-inject root:file:$HOME/.ssh/guests.pub
 . "$(dirname "$0")/../common/task"
-: "${directory:?} ${hostname:?} ${ssh_inject:?}"
+: "${add:?} ${hostname:?} ${ssh_inject:?}"
 . "$(dirname "$0")/../common/layer"
-ssh_inject=$(realpath "$ssh_inject")
 mark=x-kdevops-ng
 ssh=/root/.ssh
 # The suites built in the disk, for the guest's own libraries, at the
@@ -36,13 +36,15 @@ rm --force --verbose "${stale[@]}"
 mkdir --parents --verbose "$layers"
 # The guest mounts its suites over it, and boots no further without it.
 mkdir --parents --verbose "$HOME/.local/lib"
-virt-customize --add "$directory/work.qcow2" \
+# --ssh-inject writes to the home /etc/passwd names, which an earlier run
+# moved: the key goes to /root, which the guest mounts over ~/.ssh.
+virt-customize --add "$disk" \
 	--hostname "$hostname" \
 	--run-command 'ssh-keygen -A' \
 	--touch /etc/cloud/cloud-init.disabled \
-	--mkdir "$ssh" --chmod "0700:$ssh" --mkdir "$lib" \
-	--upload "$ssh_inject:$ssh/authorized_keys" \
-	--chown "0:0:$ssh/authorized_keys" --chmod "0600:$ssh/authorized_keys" \
+	--mkdir "$lib" \
+	--edit "/etc/passwd:s|^(root:[^:]*:0:0:[^:]*):[^:]*:|\$1:/root:|" \
+	--delete "$ssh/authorized_keys" --ssh-inject "$ssh_inject" \
 	--edit "/etc/passwd:s|^(root:[^:]*:0:0:[^:]*):[^:]*:|\$1:$HOME:|" \
 	--write "/etc/systemd/network/80-kdevops-ng.network:$network" \
 	--mkdir /etc/systemd/resolved.conf.d \

@@ -26,10 +26,6 @@ params:
         type: string
         default: ""
         description: Your fio tree, for a disk of the fio family too, or none.
-      ssh_inject:
-        type: string
-        default: ~/.ssh/guests.pub
-        description: The public key root takes in the guest.
 
 steps:
   - id: libguestfs_download_image
@@ -40,19 +36,19 @@ steps:
   - id: libguestfs_overlay_packages
     run: >-
       tasks/libguestfs/overlay
-      --directory ~/.local/state/machines/blktests-${distribution}-packages
-      --backing-file ~/.local/state/machines/${distribution}.qcow2
+      --file ~/.local/state/machines/blktests-${distribution}-packages/work.qcow2
+      --backing ~/.local/state/machines/${distribution}.qcow2
 
   - id: libguestfs_customize
     run: >-
       tasks/libguestfs/customize
-      --directory ~/.local/state/machines/blktests-${distribution}-packages
-      --hostname blktests --ssh-inject ${ssh_inject}
+      --add ~/.local/state/machines/blktests-${distribution}-packages/work.qcow2
+      --hostname blktests --ssh-inject root:file:${HOME}/.ssh/guests.pub
 
   - id: libguestfs_install
     run: >-
       tasks/libguestfs/install
-      --directory ~/.local/state/machines/blktests-${distribution}-packages
+      --add ~/.local/state/machines/blktests-${distribution}-packages/work.qcow2
       --distribution "${distribution}" --profile "${profile}"
     preconditions:
       - condition: "${fio}"
@@ -63,7 +59,7 @@ steps:
   - id: libguestfs_install_fio
     run: >-
       tasks/libguestfs/install
-      --directory ~/.local/state/machines/blktests-${distribution}-packages
+      --add ~/.local/state/machines/blktests-${distribution}-packages/work.qcow2
       --distribution "${distribution}" --profile "${profile}+fio"
     preconditions:
       - condition: "${fio}"
@@ -74,19 +70,19 @@ steps:
   - id: libguestfs_overlay
     run: >-
       tasks/libguestfs/overlay
-      --directory ~/.local/state/machines/blktests-${distribution}
-      --backing-file ~/.local/state/machines/blktests-${distribution}-packages/work.qcow2
+      --file ~/.local/state/machines/blktests-${distribution}/work.qcow2
+      --backing ~/.local/state/machines/blktests-${distribution}-packages/work.qcow2
 
   - id: libguestfs_blktests
     run: >-
       tasks/libguestfs/blktests
-      --directory ~/.local/state/machines/blktests-${distribution}
+      --add ~/.local/state/machines/blktests-${distribution}/work.qcow2
       --copy-in ${copy_in}
 
   - id: libguestfs_fio
     run: >-
       tasks/libguestfs/fio
-      --directory ~/.local/state/machines/blktests-${distribution}
+      --add ~/.local/state/machines/blktests-${distribution}/work.qcow2
       --copy-in ${fio}
     preconditions:
       - condition: "${fio}"

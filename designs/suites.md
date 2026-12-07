@@ -41,7 +41,7 @@ user's files, PKG being the name the suite's own install gives it. The
 path is one on every machine, and the build at it is the one made for
 that machine.
 
-- In a guest: `tasks/libguestfs/SUITE --directory DIR --copy-in TREE`
+- In a guest: `tasks/libguestfs/SUITE --add FILE --copy-in TREE`
   builds in the disk with the guest's compiler and libraries, cleaning
   first, and installs into `/root/.local/lib/PKG`, which `customize`
   mounts over the shared `~/.local/lib`. Its layer is listed in

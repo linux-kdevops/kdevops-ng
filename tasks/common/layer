@@ -1,11 +1,11 @@
 # shellcheck shell=bash disable=SC2034 # the task that sources this reads them
 # SPDX-License-Identifier: copyleft-next-0.3.1
-# A layer of the disk in $directory is done when its file in layers/
-# exists. $stale is its own and the later layers'.
-: "${directory:?}"
+# A layer of the disk $disk is done when its file in layers/ beside the
+# disk exists. $stale is its own and the later layers'. The disk is
+# virt-customize's $add or qemu-img's $file.
 # The overlay makes the directory, and its task works from inside it.
-directory=$(realpath --canonicalize-missing "$directory")
-layers=$directory/layers
+disk=$(realpath --canonicalize-missing "${add:-${file:?}}")
+layers=$(dirname "$disk")/layers
 order=(overlay resize customize install disk blktests fio pynfs fstests)
 layer=$(basename "$0")
 stale=()
