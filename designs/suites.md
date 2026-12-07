@@ -122,6 +122,17 @@ fio is one program and has no unit in the disk.
   a closure.
 - fio's results go to `build/logs/fio-start/JOB/` of the Linux tree,
   and `tasks/fio/record` reads them there.
+- A host that stays on the kernel its distribution built, as one whose
+  vendor ships the driver for that kernel alone, has no build to boot.
+  DIR is then that kernel's source at the commit of its package, with
+  the three files of a build that a record task reads, written by the
+  developer: a copy of `/boot/config-RELEASE` as `build/.config`, a
+  name in `build/.config.name` and the running release in
+  `build/include/config/kernel.release`. Every record task then takes
+  the tree as it takes a built one, with no branch for it, and the
+  record names a commit and a `.config` as any other does. Nothing
+  checks the commit or the config: the developer checks out the tag of
+  the package and copies the file.
 
 ## 5. Parts of a new suite
 
