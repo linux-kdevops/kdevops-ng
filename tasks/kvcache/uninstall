@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: copyleft-next-0.3.1
 ## Usage: tasks/kvcache/uninstall
 ##
-## Remove what tasks/kvcache/install made: the link in ~/.local/bin:
+## Remove what tasks/kvcache/install made: the link in ~/.local/bin, and
+## the unit that samples the GPU from your service manager:
 ##
 ##   tasks/kvcache/uninstall
 set -o errexit -o nounset -o pipefail
@@ -13,3 +14,4 @@ fi
 
 PS4='$ ' && set -o xtrace
 rm --force --verbose ~/.local/bin/kvcache-bench
+systemctl --user disable nvidia-smi-dmon@.service

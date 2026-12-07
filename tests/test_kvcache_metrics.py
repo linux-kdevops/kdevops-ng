@@ -9,6 +9,8 @@ from collections.abc import Mapping
 from pathlib import Path
 
 PROGRAM = Path(__file__).resolve().parents[1] / "tasks/kvcache/files/metrics.jq"
+DMON = PROGRAM.with_name("dmon.jq")
+APPS = PROGRAM.with_name("compute-apps.jq")
 STAT = PROGRAM.with_name("stat.jq")
 SUMMARY = {
     "ttft_p50": 0.1006,
@@ -113,6 +115,48 @@ class Metrics(unittest.TestCase):
         self.assertEqual((float(stores), rest), (7.0, ["count", "lower"]))
         self.assertNotIn("lmcache_l1_evicted", found)
         self.assertEqual(len(found), 12)
+
+    def test_what_dmon_sampled(self) -> None:
+        printed = (
+            "# gpu    pwr  gtemp  mtemp     sm    mem   mclk   pclk  pviol  tviol\n"
+            "# Idx      W      C      C      %      %    MHz    MHz      %   bool\n"
+            "    0     20     40      -     10      -      -   2400      0      0\n"
+            "    0     40     50      -     90      -      -   2000      5      0\n"
+            "# gpu    pwr  gtemp  mtemp     sm    mem   mclk   pclk  pviol  tviol\n"
+            "# Idx      W      C      C      %      %    MHz    MHz      %   bool\n"
+            "    0     30     45      -     50      -      -   2200      0      0\n"
+        )
+        rows = printed_by(DMON, printed, "--slurpfile", "summary", summary=True)
+        self.assertEqual(
+            rows,
+            [
+                "gpu_utilization_mean\t50\t%\thigher",
+                "gpu_utilization_peak\t90\t%\thigher",
+                "gpu_power_mean\t30\tW\tlower",
+                "gpu_power_peak\t40\tW\tlower",
+                "gpu_energy\t90\tJ\tlower",
+                "completion_tokens_per_joule\t225.0888888888889\t1/J\thigher",
+                "gpu_temperature_peak\t50\tC\tlower",
+                "gpu_clock_mean\t2200\tMHz\thigher",
+                "gpu_clock_min\t2000\tMHz\thigher",
+                "gpu_power_violation_peak\t5\t%\tlower",
+                "gpu_thermal_violation_peak\t0\t\tlower",
+            ],
+        )
+        self.assertEqual(
+            printed_by(DMON, "", "--slurpfile", "summary", summary=True), []
+        )
+
+    def test_the_gpu_memory_of_the_servers_processes(self) -> None:
+        apps = "2320459, 38727\n2672, 43\n2320460, 1\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            procs = Path(tmp, "cgroup.procs")
+            procs.write_text("2320459\n2320460\n11\n")
+            rows = printed_by(APPS, apps, "--rawfile", "procs", str(procs))
+            procs.write_text("11\n")
+            none = printed_by(APPS, apps, "--rawfile", "procs", str(procs))
+        self.assertEqual(rows, [f"server_gpu_memory\t{38728 * 2**20}\tB\tlower"])
+        self.assertEqual(none, [])
 
     def test_what_the_device_completed(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

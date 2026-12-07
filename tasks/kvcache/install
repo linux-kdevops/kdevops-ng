@@ -3,7 +3,8 @@
 ## Usage: tasks/kvcache/install
 ##
 ## Install the kvcache-bench that tasks/knix/build/kvcache-bench built
-## for you alone, as a link in ~/.local/bin:
+## for you alone, as a link in ~/.local/bin, and the unit that samples
+## the GPU beside a replay, for your service manager:
 ##
 ##   tasks/kvcache/install
 set -o errexit -o nounset -o pipefail
@@ -11,6 +12,7 @@ if [ $# -ne 0 ]; then
 	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
 	exit 2
 fi
+files=$(realpath "$(dirname "$0")")/files
 build=${XDG_STATE_HOME:-$HOME/.local/state}/knix/build/kvcache-bench
 if [ ! -x "$build/bin/kvcache-bench" ]; then
 	echo "$0: $build has no kvcache-bench: tasks/knix/build/kvcache-bench builds it" >&2
@@ -21,3 +23,4 @@ PS4='$ ' && set -o xtrace
 mkdir --parents --verbose ~/.local/bin
 ln --symbolic --force --no-dereference --verbose "$build/bin/kvcache-bench" \
 	~/.local/bin/kvcache-bench
+systemctl --user link --force "$files/nvidia-smi-dmon@.service"

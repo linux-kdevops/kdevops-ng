@@ -72,6 +72,12 @@ fi
 : >"$log/metrics"
 if [ -f "$unit/summary.json" ]; then
 	jq --raw-output --from-file "$files/metrics.jq" "$unit/summary.json" >"$log/metrics"
+	[ ! -f "$unit/dmon" ] ||
+		jq --raw-input --slurp --raw-output --slurpfile summary "$unit/summary.json" \
+			--from-file "$files/dmon.jq" "$unit/dmon" >>"$log/metrics"
+	[ ! -f "$unit/compute-apps" ] ||
+		jq --raw-input --slurp --raw-output --rawfile procs "$unit/server/cgroup.procs" \
+			--from-file "$files/compute-apps.jq" "$unit/compute-apps" >>"$log/metrics"
 	[ ! -f "$unit/stat.after" ] ||
 		jq --null-input --raw-output --rawfile before "$unit/stat.before" \
 			--rawfile after "$unit/stat.after" --from-file "$files/stat.jq" >>"$log/metrics"
