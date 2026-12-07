@@ -37,4 +37,4 @@ steps:
   - id: fio_perf
     run: >-
       tasks/fio/perf --directory ${directory} --host "${machine}"
-      --job "${job}" --device "${device}"
+      --job tasks/fio/files/jobs/${job}.fio --filename "${device}"

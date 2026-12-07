@@ -763,8 +763,10 @@ differs from blktests in these.
   in a guest of another distribution; and where an atomic job's block
   is larger than the device's `atomic_write_unit_max_bytes`, for which
   fio says only `EINVAL`.
-- The job is a file of `tasks/fio/files/jobs` and names no device: fio
-  expands `${DEVICE}`. The device is chosen when the job runs, so a
+- The job is a file of `tasks/fio/files/jobs` and names no device: the
+  task takes it as fio's `--filename`, which fio applies to every job
+  of a file, and the unit's command names `${DEVICE}`, which the
+  service manager expands. The device is chosen when the job runs, so a
   machine has no config. The task takes it as a link of
   `/dev/disk/by-id`, which survives a renumbering, and `ExecStartPre=`
   writes the kernel's name for it to the unit's `EnvironmentFile=`,

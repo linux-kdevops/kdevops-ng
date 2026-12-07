@@ -10,7 +10,6 @@
 ; group_reporting.
 
 [atomic-verify]
-filename=${DEVICE}
 rw=randwrite
 bs=4k
 size=256m

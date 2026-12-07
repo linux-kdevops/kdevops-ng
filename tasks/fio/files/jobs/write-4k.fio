@@ -4,7 +4,6 @@
 ; the atomic writes of the series are read against.
 
 [write-4k]
-filename=${DEVICE}
 rw=write
 bs=4k
 ioengine=io_uring

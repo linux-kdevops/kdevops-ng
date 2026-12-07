@@ -156,9 +156,10 @@ what the job shows.
    The pass leaves the device as hours of random writes would. A drive's
    numbers are taken in that state (`Drive preconditioning`_).
 
-The device is not named in a job file. Each job file names
-``filename=${DEVICE}``, which fio expands from its environment, as it
-expands ``${BATCH}`` of ``atomic-write-max`` and, in the depth jobs,
+The device is not named in a job file. :src:`start <tasks/fio/start>`
+takes it as ``--filename``, fio's own option, and fio applies an option of
+its command line to every job of the file. fio expands ``${BATCH}`` of
+``atomic-write-max`` from its environment and, in the depth jobs,
 ``${QUEUES}`` and ``${REGION}``, the device's hardware queues and the
 bytes of the device to each. The device is therefore chosen when the
 job runs. A job file that holds the comment ``; queue/nomerges=2`` runs
@@ -180,9 +181,11 @@ built. The job runs in the machine that boots that kernel or, with
    :class: cmd-host
 
    $ tasks/fio/start --directory ~/linux --host fio-atomic-series \
-       --job atomic-merge --device /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme0_1
+       --job tasks/fio/files/jobs/atomic-merge.fio \
+       --filename /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme0_1
    $ tasks/fio/start --directory ~/linux --host .host \
-       --job atomic-write --device /dev/disk/by-id/nvme-eui.0123456789abcdef
+       --job tasks/fio/files/jobs/atomic-write.fio \
+       --filename /dev/disk/by-id/nvme-eui.0123456789abcdef
 
 The device is a link of ``/dev/disk/by-id``, which names the same
 namespace whatever number the kernel gives it at boot. The device of the
@@ -222,7 +225,7 @@ replace the files of the start before:
    ├── stderr       its warnings and errors
    ├── exit         fio's exit status
    ├── unit         the command line the service manager ran
-   ├── environment  DEVICE and IU as the job reads them
+   ├── environment  DEVICE for the command, and IU as the job reads it
    ├── before.log   what before did, and after.log what after did
    ├── machine/     the processors and memory of the machine
    ├── device/      the device the job ran on
@@ -238,7 +241,9 @@ transport and size, every attribute of its ``queue/`` from sysfs, and for
 NVMe what :cmd:`nvme` ``id-ctrl`` and ``id-ns`` print. The script also
 writes ``environment``, which holds two variables:
 
-- ``DEVICE``, the kernel's name for the device.
+- ``DEVICE``, the kernel's name for the device. The unit's command is
+  ``fio --filename=${DEVICE}``, which the service manager expands, so fio
+  and the record see no serial number of a link of ``/dev/disk/by-id``.
 - ``IU``, the device's indirection unit: its optimal I/O size, or else its
   physical block size. ``precondition`` writes in blocks of this size.
 
@@ -266,9 +271,9 @@ names neither a QEMU nor a shape, and takes ``--machine .host --shape
    $ tasks/qemu-system/shape --family fio --method disk --drop-in /dev/null
    shape=HEX
    $ tasks/fio/record --directory ~/linux --machine fio-atomic-series \
-       --job atomic-merge --shape HEX
+       --job tasks/fio/files/jobs/atomic-merge.fio --shape HEX
    $ tasks/fio/record --directory ~/linux --machine .host \
-       --job atomic-write --shape ''
+       --job tasks/fio/files/jobs/atomic-write.fio --shape ''
 
 The record is named for the device's model:
 ``fio/qemu-nvme-ctrl/atomic-merge.json`` for QEMU's NVMe controller. Each
@@ -352,7 +357,8 @@ second for as long as fio runs:
    :class: cmd-host
 
    $ tasks/fio/perf --directory ~/linux --host fio-mam-series \
-       --job atomic-write --device /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme0_1
+       --job tasks/fio/files/jobs/atomic-write.fio \
+       --filename /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme0_1
 
 The task writes ``perf.data`` to ``build/logs/fio-perf/JOB/`` of the
 tree, and beside it ``report``, what :cmd:`perf` ``report`` prints of

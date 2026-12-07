@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/fio/passed --directory DIR --job JOB
+## Usage: tasks/fio/passed --directory DIR --job FILE
 ##
-## Fail where the last run of the job JOB that tasks/fio/start ran on the
+## Fail where the last run of the job file FILE that tasks/fio/start ran on the
 ## kernel of the Linux tree in DIR ended with an error, for a job whose
 ## error has to stop what comes after it, as a preconditioning:
 ##
-##   tasks/fio/passed --directory ~/linux --job precondition
+##   tasks/fio/passed --directory ~/linux --job tasks/fio/files/jobs/precondition.fio
 . "$(dirname "$0")/../common/task"
 : "${directory:?} ${job:?}"
 directory=$(realpath "$directory")
-document=$directory/build/logs/fio-start/$job/stdout
+document=$directory/build/logs/fio-start/$(basename "$job" .fio)/stdout
 
 transcript
 # fio prints a job's error before the document, on the same stream.

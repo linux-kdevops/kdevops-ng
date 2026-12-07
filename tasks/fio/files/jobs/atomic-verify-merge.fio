@@ -8,7 +8,6 @@
 ; and verify_header_seed are off for the same reasons. metrics.jq needs group_reporting.
 
 [atomic-verify-merge]
-filename=${DEVICE}
 rw=write
 bs=16k
 size=256m

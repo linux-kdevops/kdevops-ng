@@ -4,7 +4,6 @@
 ; layer can merge: the device's stat in sysfs counts the merges.
 
 [atomic-merge]
-filename=${DEVICE}
 rw=write
 bs=16k
 size=64k

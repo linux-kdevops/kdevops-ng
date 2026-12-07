@@ -5,7 +5,6 @@
 ; device before a link is full, where its commands a second are short.
 
 [atomic-write-4k]
-filename=${DEVICE}
 rw=write
 bs=4k
 ioengine=io_uring

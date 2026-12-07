@@ -11,8 +11,9 @@
 # (tasks/fio/record picks the fields); its counters in stat.before; and
 # the system's times and interrupts in system.before/.
 #
-# The job reads the device from the unit's environment file, environment:
-# DEVICE by the kernel's name, from which no record can take a serial
+# The unit's command and the job read the unit's environment file,
+# environment: DEVICE by the kernel's name, which the command hands fio as
+# --filename and from which no record can take a serial
 # number or an EUI as it can from a link of /dev/disk/by-id, and IU, the
 # device's indirection unit as kdevops takes it, its optimal I/O size or
 # else its physical block size, and BATCH, how many of the job's blocks

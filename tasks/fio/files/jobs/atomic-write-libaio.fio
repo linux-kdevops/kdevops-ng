@@ -5,7 +5,6 @@
 ; batches merge as io_uring's do.
 
 [atomic-write-libaio]
-filename=${DEVICE}
 rw=write
 bs=16k
 ioengine=libaio

@@ -7,7 +7,6 @@
 ; write it cannot merge. metrics.jq needs group_reporting.
 
 [atomic-write-pvsync2]
-filename=${DEVICE}
 rw=write
 bs=16k
 ioengine=pvsync2

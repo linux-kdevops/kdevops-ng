@@ -5,7 +5,6 @@
 ; block never written costs the device no read of its media.
 
 [randread-depth-1]
-filename=${DEVICE}
 rw=randread
 bs=${IU}
 ioengine=io_uring

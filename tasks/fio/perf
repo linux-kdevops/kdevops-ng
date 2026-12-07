@@ -1,31 +1,33 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/fio/perf --directory DIR --host NAME --job JOB --device PATH
+## Usage: tasks/fio/perf --directory DIR --host NAME --job FILE --filename PATH
 ##
-## Run the fio job JOB once on the device PATH under perf record, in the
+## Run the fio job file FILE once on the device PATH under perf record, in the
 ## guest NAME that boots the kernel the Linux tree in DIR built, whose
 ## root samples every processor. The run is a profile and no sample:
 ## sampling takes time from the job. perf.data and report, what perf
-## report prints of it, go to build/logs/fio-perf/JOB/ of DIR:
+## report prints of it, go to build/logs/fio-perf/ of DIR, under the file's name:
 ##
 ##   tasks/fio/perf --directory ~/linux --host fio-mam-series \
-##       --job atomic-write --device /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme0_1
+##       --job tasks/fio/files/jobs/atomic-write.fio \
+##       --filename /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme0_1
 . "$(dirname "$0")/../common/task"
-: "${host:?} ${job:?} ${device:?}"
+: "${host:?} ${job:?} ${filename:?}"
 . "$(dirname "$0")/../common/kbuild"
-object=$job
+object=$(basename "$job" .fio)
 privileged=yes
 . "$(dirname "$0")/../common/unit"
 . "$(dirname "$0")/../common/fio"
 data=$directory/$log/perf.data
 
 transcript
+# shellcheck disable=SC2016 # the manager expands ${DEVICE}, not this shell
 # 99 samples a second of each processor: perf's default of 4000 writes
 # gigabytes for the processors of a NUMA node over two minutes.
 "${unit[@]}" "${prepared[@]}" \
 	perf record --all-cpus --call-graph fp --freq 99 --output "$data" \
 	--event '{cycles,instructions,ref-cycles}:S' -- \
-	fio --output-format=json "$files/jobs/$job.fio"
+	fio --output-format=json '--filename=${DEVICE}' "$job"
 # The guest's kernel names its own symbols, so the report is made there.
 # A column for each event: a processor's seconds follow its frequency,
 # its instructions do not.

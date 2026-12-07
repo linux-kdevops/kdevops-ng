@@ -5,7 +5,6 @@
 ; of the series are read against.
 
 [write-depth-4]
-filename=${DEVICE}
 rw=write
 bs=16k
 ioengine=io_uring

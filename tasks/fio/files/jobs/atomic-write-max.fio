@@ -5,7 +5,6 @@
 ; its max_sectors_kb: one command a batch where the writes merge.
 
 [atomic-write-max]
-filename=${DEVICE}
 rw=write
 bs=16k
 ioengine=io_uring

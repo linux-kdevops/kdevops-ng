@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/fio/record --directory DIR --machine NAME --job JOB --shape HEX
+## Usage: tasks/fio/record --directory DIR --machine NAME --job FILE --shape HEX
 ##
-## File the sample tasks/fio/start left of the job JOB, as a record of
+## File the sample tasks/fio/start left of the job file FILE, as a record of
 ## the build in the Linux tree in DIR under the device's model. NAME is
 ## the running machine it ran in and HEX its shape, or .host and an
 ## empty HEX where it ran on this host:
 ##
 ##   tasks/fio/record --directory ~/linux --machine fio-mam-series \
-##       --job atomic-write --shape HEX
+##       --job tasks/fio/files/jobs/atomic-write.fio --shape HEX
 ##   tasks/fio/record --directory ~/linux --machine .host \
-##       --job atomic-write --shape ''
+##       --job tasks/fio/files/jobs/atomic-write.fio --shape ''
 ##
 ## Its tool's output, the metrics and the device go to
 ## build/logs/fio-record/ of DIR.
@@ -20,7 +20,9 @@
 settings+=(--property=StateDirectory=krecords)
 . "$(dirname "$0")/../common/unit"
 files=$(realpath "$(dirname "$0")")/files
-sample=$build/logs/fio-start/$job
+job=$(realpath "$job")
+title=$(basename "$job" .fio)
+sample=$build/logs/fio-start/$title
 kept=$sample/device
 exit_status=$(<"$sample/exit")
 # A machine's record names its QEMU and its shape, and the host's none.
@@ -57,11 +59,11 @@ jq --raw-output --rawfile before "$sample/stat.before" \
 	--rawfile interrupts_after "$sample/system.after/interrupts" \
 	--rawfile controller "$kept/controller" --rawfile clk_tck "$sample/system.before/clk_tck" \
 	--from-file "$files/metrics.jq" "$log/fio.json" >"$log/metrics"
-"${unit[@]}" krecord sample --command "fio $job.fio" \
-	--output "fio/$model/$job.json" --exit "$exit_status" \
+"${unit[@]}" krecord sample --command "fio $title.fio" \
+	--output "fio/$model/$title.json" --exit "$exit_status" \
 	--started "$started" --seconds "$seconds" \
 	--machine "$sample/machine" "${virtual[@]}" \
 	--device "$log/device.json" --resources "$sample/cgroup" \
-	--metrics "$log/metrics" --job "$files/jobs/$job.fio" \
+	--metrics "$log/metrics" --job "$job" \
 	--line "$sample/unit" \
 	--output-file "$sample/stderr" "${config[@]}" "${producer[@]}"

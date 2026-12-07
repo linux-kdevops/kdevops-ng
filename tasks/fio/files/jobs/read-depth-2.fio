@@ -5,7 +5,6 @@
 ; device no read of its media.
 
 [read-depth-2]
-filename=${DEVICE}
 rw=read
 bs=16k
 ioengine=io_uring

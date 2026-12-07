@@ -52,7 +52,8 @@ steps:
   - id: fio_start
     run: >-
       tasks/fio/start --directory ${directory} --host "${machine}"
-      --job precondition --device "${device}"
+      --job tasks/fio/files/jobs/precondition.fio --filename "${device}"
 
   - id: fio_passed
-    run: tasks/fio/passed --directory ${directory} --job precondition
+    run: tasks/fio/passed --directory ${directory}
+      --job tasks/fio/files/jobs/precondition.fio

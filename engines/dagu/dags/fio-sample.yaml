@@ -38,11 +38,11 @@ steps:
   - id: fio_start
     run: >-
       tasks/fio/start --directory ${directory} --host "${machine}"
-      --job "${job}" --device "${device}"
+      --job tasks/fio/files/jobs/${job}.fio --filename "${device}"
     continue_on:
       failed: true
 
   - id: fio_record
     run: >-
       tasks/fio/record --directory ${directory} --machine "${machine}"
-      --job "${job}" --shape "${shape}"
+      --job tasks/fio/files/jobs/${job}.fio --shape "${shape}"

@@ -8,7 +8,6 @@
 ; of the device.
 
 [atomic-write]
-filename=${DEVICE}
 rw=write
 bs=16k
 ioengine=io_uring

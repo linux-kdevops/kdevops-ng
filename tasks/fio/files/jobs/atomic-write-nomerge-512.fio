@@ -6,7 +6,6 @@
 ; queue/nomerges=2
 
 [atomic-write-nomerge-512]
-filename=${DEVICE}
 rw=write
 bs=512
 ioengine=io_uring

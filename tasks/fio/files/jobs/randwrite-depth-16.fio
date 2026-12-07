@@ -6,7 +6,6 @@
 ; the device is saturated.
 
 [randwrite-depth-16]
-filename=${DEVICE}
 rw=randwrite
 bs=${IU}
 ioengine=io_uring

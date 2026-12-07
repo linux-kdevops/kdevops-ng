@@ -7,7 +7,6 @@
 ; queue/max_sectors_kb=16
 
 [write-512-16k]
-filename=${DEVICE}
 rw=write
 bs=512
 ioengine=io_uring
