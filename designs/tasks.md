@@ -478,8 +478,8 @@ format: its `validate` accepts every file a task leaves.
 - These tasks write a file through a redirection, which Bash's trace
   does not show, so their logs do not name the file (section 5):
   `record` and `resume` of `tasks/blktests`, `install`, `perf` and
-  `record` of `tasks/fio`, and `compile_commands-from` and
-  `rust-analyzer-from` of `tasks/kernel`.
+  `record` of `tasks/fio`, `compile_commands-from` and
+  `rust-analyzer-from` of `tasks/kernel`, and `config` of `tasks/vllm`.
 - No task removes a machine's drop-in. A developer removes the file and
   starts `qemu-system-generator.service`.
 
@@ -526,6 +526,10 @@ from (I1), and each says why it is named as it is:
   are nixpkgs' settings `cudaCapabilities` and `cudaVersion`, in the
   form an option has. The task hands both to `tasks/knix/files/vllm.nix`
   with `--argstr`.
+- `--config` of the kvcache and vllm tasks is the file `vllm serve`
+  takes as `--config`. systemd runs the server, not the task, so the
+  task hands vLLM nothing: the file's name is the instance of
+  `vllm@.service`, which reads the copy `tasks/vllm/config` wrote.
 
 `--unit` of `tasks/krecords/run`, `tasks/kernel/record`,
 `tasks/fio/record` and `tasks/fio/passed` has the name of krecord's

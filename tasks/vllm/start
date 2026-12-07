@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/vllm/start --host NAME --config FILE [-- ARGUMENT...]
+##
+## Start the vLLM that serves the configuration file FILE in the machine
+## NAME, or on this host where NAME is .host, and wait until its
+## readiness unit reports that it answers:
+##
+##   tasks/vllm/start --host .host --config tasks/vllm/files/configs/lmcache.yaml
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --host ] || [ "${3-}" != --config ] || [ $# -lt 4 ] ||
+	[ "${5---}" != -- ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+host=$2 config=$4
+shift 4
+[ $# -eq 0 ] || shift
+manager=(--user)
+if [ "$host" != .host ]; then
+	manager=(--host="$host")
+elif [ "$EUID" -eq 0 ]; then
+	manager=()
+fi
+instance=$(basename "$config" .yaml)
+
+PS4='$ ' && set -o xtrace
+systemctl "${manager[@]}" start "vllm-ready@$instance.service" "$@"

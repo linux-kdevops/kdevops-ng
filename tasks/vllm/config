@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/vllm/config --config FILE
+##
+## Write the vLLM configuration file FILE under its name in
+## ~/.config/vllm, followed by the lines of ~/.config/vllm/host.yaml
+## where this host has one:
+##
+##   tasks/vllm/config --config tasks/vllm/files/configs/lmcache.yaml
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --config ] || [ $# -ne 2 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+config=$(realpath "$2")
+installed=${XDG_CONFIG_HOME:-$HOME/.config}/vllm
+# What only this host can say, as the share of a memory the GPU and
+# the processor have in common.
+host=$installed/host.yaml
+[ -f "$host" ] || host=/dev/null
+target=$installed/$(basename "$config")
+
+PS4='$ ' && set -o xtrace
+mkdir --parents --verbose "$installed"
+cat "$config" "$host" >"$target.new"
+mv --force --verbose "$target.new" "$target"
