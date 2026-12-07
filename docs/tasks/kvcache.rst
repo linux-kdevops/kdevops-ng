@@ -266,6 +266,52 @@ A record names the first three values. :src:`tasks/kvcache/start` run by
 hand takes all four from your environment, and ``kvcache-bench`` uses its
 own defaults for those you leave unset.
 
+Watch a replay
+==============
+
+A replay of ``swebench-realistic`` takes about an hour for each server
+configuration. These commands show what the machine does meanwhile, and
+none of them changes the record.
+
+The units of the replay, and the server's log:
+
+.. code-block:: console
+   :class: cmd-host
+
+   $ systemctl --user list-units 'kvcache-start-*' 'vllm*' 'nvidia-smi-dmon@*'
+   $ journalctl --user --follow --unit 'vllm@*'
+
+The GPU, with the memory of each process that uses it. ``nvtop`` needs no
+installation with Nix:
+
+.. code-block:: console
+   :class: cmd-host
+
+   $ nix run nixpkgs#nvtopPackages.nvidia
+
+The line a second that the record's GPU metrics are made from
+(:ref:`kvcache-metrics`):
+
+.. code-block:: console
+   :class: cmd-host
+
+   $ tail --follow "$XDG_RUNTIME_DIR"/nvidia-smi-dmon@kvcache-start-*
+
+The processors, the memory, the disks and the processes, with ``btop``.
+Its build in nixpkgs also shows the GPU where it finds the driver's
+``libnvidia-ml.so.1``, which no package of Nix holds. Give it a directory
+with a link to the distribution's library and nothing else, so that it
+loads no other library of the distribution. On an arm64 host with Ubuntu:
+
+.. code-block:: console
+   :class: cmd-host
+
+   $ mkdir --parents ~/.local/lib/nvml
+   $ ln --symbolic /usr/lib/aarch64-linux-gnu/libnvidia-ml.so.1 ~/.local/lib/nvml/
+   $ LD_LIBRARY_PATH=~/.local/lib/nvml nix run nixpkgs#btop
+
+.. _kvcache-metrics:
+
 Metrics
 =======
 
