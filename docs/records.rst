@@ -54,6 +54,17 @@ record names the lab where it was made, and names no :term:`host <Host>`:
 
    $ git config --global kresults.origin my-lab
 
+The records directory is a Git repository that you create once: no
+:term:`task <Task>` creates it. :cmd:`krecord` writes records without it,
+but the task that commits them refuses a directory that is no repository
+(:doc:`/tasks/krecords`). Create an empty one, or clone the repository
+where you publish your records into the same path:
+
+.. code-block:: console
+   :class: cmd-host
+
+   $ git init ~/.local/state/krecords
+
 Record paths
 ============
 
@@ -91,9 +102,6 @@ the series became are stored inside it (:doc:`/tasks/b4`). A series on a
 base also has a record of the base. That record is written once, and every
 series on the base names it. A checkpatch record is stored under the last
 commit of the range that checkpatch checked.
-
-The records directory is a Git repository, and one task commits the records
-(:doc:`/tasks/krecords`).
 
 The records of a :term:`tree <Tree>` with uncommitted changes are stored
 separately, under the name of its commit with ``-dirty`` appended. A rerun
