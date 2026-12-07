@@ -49,6 +49,7 @@ follows ``--``, after the task's own arguments:
    kernel
    knix
    krecords
+   kvcache
    libguestfs
    lorefetch
    nix

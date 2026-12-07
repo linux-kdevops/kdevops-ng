@@ -208,6 +208,20 @@ input that the file does not declare:
      - Runs ``fio-series`` for each of several fio jobs in turn, on the
        device in the state the runs before it left it
        (:doc:`/getting-started/nvme-passthrough`).
+   * - :src:`kvcache-install <engines/dagu/dags/kvcache-install.yaml>`
+     - Builds kvcache-bench and vLLM with Nix for the GPU of this host,
+       and installs them for you with vLLM's units and configurations
+       (:doc:`/tasks/kvcache`).
+   * - :src:`kvcache <engines/dagu/dags/kvcache.yaml>`
+     - Replays a preset of recorded agent sessions against vLLM under
+       each of its configurations, a number of times, and writes the
+       records of each replay.
+   * - :src:`kvcache-pass <engines/dagu/dags/kvcache-pass.yaml>`
+     - Replays a preset once under each configuration, as one pass of
+       ``kvcache``.
+   * - :src:`kvcache-sample <engines/dagu/dags/kvcache-sample.yaml>`
+     - Replays a preset once against a server that starts with an empty
+       cache, writes the record, and stops the server.
    * - :src:`fio-install <engines/dagu/dags/fio-install.yaml>`
      - Builds fio from your tree and installs it for you alone
        (:doc:`/tasks/fio`).
