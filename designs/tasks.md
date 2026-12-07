@@ -367,6 +367,19 @@ the reason for each part.
   only where it has none, as `scripts/kernel-doc`. The target is how a
   developer runs the check, and it keeps up with the tree: no task
   copies the files a target reads or the flags it gives its tool.
+- U9. A unit file that the tree ships is written as systemd's own are
+  (`systemd.unit(5)`). `Description=` names the unit with a capitalised
+  noun phrase that is not the unit's name again and ends in no full
+  stop, since systemd prints it after "Started". `Documentation=` gives
+  the manual of what the unit runs, as `man:` or `https:`. A service
+  that runs for long is `Type=exec`, so that its start fails where the
+  program is missing. A unit whose program a machine may lack has a
+  condition that skips it, where a failed start would leave a failed
+  unit. A process that has to run beside another unit's is a unit bound
+  to that unit with `BindsTo=` and `After=`. No script leaves a process
+  behind with `&`: the manager would not name it, show it or keep its
+  output. The units under `tasks/libguestfs/files/` are older than the
+  rule, and four of the five have no `Documentation=`.
 
 ## 7. Records
 
