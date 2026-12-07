@@ -21,6 +21,11 @@ rm --recursive --force --verbose "$log/machine" "$log/device" \
 	"$log/system.after" "$log/environment"
 mkdir --verbose "$log/machine"
 cp --verbose /proc/cpuinfo /proc/meminfo /proc/sys/kernel/arch "$log/machine"
+# krecord takes from lscpu the model an arm64 cpuinfo lacks, the caches
+# and SMT. A guest has no cpufreq, and then no governor.
+lscpu >"$log/machine/lscpu"
+cat /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor \
+	>"$log/machine/governor" 2>/dev/null || :
 "$(dirname "$0")/../../krecords/files/tools" "$log/machine/tools" "$(dirname "$0")/tools" ||
 	fail "no build of a tool the job runs with, see before.log"
 path=$(readlink --canonicalize "$device")
