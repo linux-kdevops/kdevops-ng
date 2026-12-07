@@ -29,8 +29,11 @@ behind the units, the files of a sample and the metrics.
   the tier lies beside the models, and a start finds it as empty as the
   server's memory.
 - `IOAccounting=yes` is set in the unit, since `tasks/kvcache/start`
-  reads the server's cgroup and a developer's manager does not delegate
-  the `io` controller to a unit that does not ask.
+  reads the server's cgroup. It gives an `io.stat` only where root has
+  delegated the `io` controller to the developer's manager, which
+  systemd does not do by default (`docs/getting-started/requirements.rst`).
+  Without it the cgroup has `io.pressure` alone, and a record's
+  `server.io` holds only the stalled seconds.
 - What the wrapper of `vllm` sets in the server's environment, and why,
   is in `designs/nix.md`, section 4.
 
@@ -161,13 +164,27 @@ short. kvcache-bench tells the two apart in `failures.json`.
   reserved 111 GiB of 128 and the host stopped answering. With
   `gpu-memory-utilization: 0.3` the same machine gave the model 26.68
   GiB for the KV cache.
+- vLLM asks LMCache only for the tokens its own prefix cache does not
+  hold. With 26.68 GiB for the KV cache and two sessions at a time,
+  vLLM evicted nothing a later turn needed: `lmcache_hit_ratio` was 0
+  under `lmcache` and `lmcache-fs`, and the three configurations
+  measured the same TTFT, 0.39 s, 0.43 s and 0.46 s at the median.
+- A server's memory peak counts vLLM's own processes, 4.0 GiB under
+  `prefix`, beside LMCache's memory: 36.7 GiB under `lmcache` with its
+  32 GiB.
 
 ## 7. Open
 
-- The monitor unit, the GPU's line of a record and the `lmcache_`
-  metrics have not run on a machine with a GPU. Whether nvidia-smi
-  writes each line to a file as it prints it, or loses its last lines
-  when it is stopped, is not known.
+- No run has made LMCache answer (section 6). vLLM's KV cache has to
+  be smaller than what the sessions replayed at a time hold, and no
+  smaller than one window of the model. `kv-cache-memory-bytes` sets
+  it, and which size and how many workers do that is not measured.
+- Under `lmcache-fs` the server's memory peaked at 16.4 GiB with 4 GiB
+  for LMCache. What holds the other 8 GiB is not known.
+- The monitor unit has not run on a machine with a GPU. Whether
+  nvidia-smi writes each line to a file as it prints it, or loses its
+  last lines when it is stopped, is not known. `gpu_energy`,
+  `server_gpu_memory` and the device's counters have not run either.
 - `prepare` derives the device from the server's working directory. An
   option would say it, and no tool's word fits one yet.
 - kvcache has no `passed` and no `perf` task, which fio has.
