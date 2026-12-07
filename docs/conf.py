@@ -94,6 +94,7 @@ cmd_links = {
     "dagu": "https://github.com/dagucloud/dagu",
     "rustup": "https://rust-lang.github.io/rustup/",
     "qemu-img": "https://www.qemu.org/docs/master/tools/qemu-img.html",
+    "virt-cat": "https://libguestfs.org/virt-cat.1.html",
     "virt-customize": "https://libguestfs.org/virt-customize.1.html",
     "spatch": "https://coccinelle.gitlabpages.inria.fr/website/",
     "ssh": "https://man.openbsd.org/ssh",

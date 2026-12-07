@@ -1,26 +1,26 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/blktests/record --directory DIR --machine NAME --shape HEX
+## Usage: tasks/blktests/record --directory DIR --machine NAME --shape HEX --group GROUP
 ##
-## File what blktests left of each test in the guest of the machine
-## NAME, on the kernel the Linux tree in DIR built, with krecord blktests
-## and the guest's console, and print filed=yes, or filed=no where
-## nothing is there yet. The machine runs. Its shape HEX
-## (tasks/qemu-system/shape) files each group's whole run:
+## File what blktests left of each test of the group GROUP in the guest
+## of the machine NAME, on the kernel the Linux tree in DIR built, with
+## krecord blktests and the guest's console, and print filed=yes, or
+## filed=no where nothing is there yet. The machine runs. Its shape HEX
+## files each group's whole run:
 ##
-##   tasks/blktests/record --directory ~/linux --machine guest --shape HEX
+##   tasks/blktests/record --directory ~/linux --machine guest \
+##       --shape HEX --group nvme
 ##
 ## The tool's output goes to build/logs/blktests-record/NAME/.
 . "$(dirname "$0")/../common/task"
 . "$(dirname "$0")/../common/kbuild"
-: "${machine:?} ${shape:?}"
+: "${machine:?} ${shape:?} ${group:?}"
 # Two machines on one tree file at once.
 # shellcheck disable=SC2034 # common/unit names the log after it
 object=$machine
 settings+=(--property=StateDirectory=krecords)
 . "$(dirname "$0")/../common/unit"
 . "$(dirname "$0")/../common/results"
-. "$(dirname "$0")/../common/group"
 console=${XDG_STATE_HOME:-$HOME/.local/state}/qemu-system/$machine/console.log
 
 transcript

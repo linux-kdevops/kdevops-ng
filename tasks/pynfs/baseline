@@ -1,31 +1,26 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/pynfs/baseline --directory DIR --machine NAME --shape HEX --copy-in TREE --qemu FILE
+## Usage: tasks/pynfs/baseline --directory DIR --find VERSION --shape HEX --pynfs BUILD --qemu FILE
 ##
-## Ask the records whether pynfs, for the version the machine NAME is
-## named for, on the Linux tree in DIR with the shape HEX, the pynfs of
-## TREE and the QEMU program FILE that the machine will run, ran to the
-## end already: krecord prints found=yes with the run, or found=no. The
-## machine need not run:
+## Ask the records whether pynfs ran to the end already for VERSION,
+## nfs4.0 or nfs4.1, on the Linux tree in DIR, in a machine of the shape
+## HEX that runs the QEMU program FILE and the build BUILD of pynfs,
+## which tasks/pynfs/version prints: krecord prints found=yes with the
+## run, or found=no:
 ##
-##   tasks/pynfs/baseline --directory ~/linux-base \
-##       --machine pynfs-v41-base --shape HEX --copy-in ~/src/pynfs \
+##   tasks/pynfs/baseline --directory ~/linux-base --find nfs4.1 \
+##       --shape HEX --pynfs pynfs-0.5-4-ge315fb80532a \
 ##       --qemu /usr/bin/qemu-system-x86_64
 ##
-## Its tool's output goes to build/logs/pynfs-baseline/NAME/ of DIR.
+## Its tool's output goes to build/logs/pynfs-baseline/VERSION/ of DIR.
 . "$(dirname "$0")/../common/task"
 . "$(dirname "$0")/../common/kbuild"
-: "${shape:?} ${copy_in:?} ${qemu:?}"
-. "$(dirname "$0")/../common/pynfs"
+: "${find:?} ${shape:?} ${pynfs:?} ${qemu:?}"
 # shellcheck disable=SC2034 # common/unit names the log after it
-object=$machine
+object=$find
 . "$(dirname "$0")/../common/unit"
-checkout=$(realpath "$copy_in")
-# $version is the machine's until here, and the tree's build after.
-nfs=nfs$version
-. "$(dirname "$0")/../common/origin"
 qemu=$(realpath "$qemu")
 
 transcript
-"${unit[@]}" krecord pynfs --find "$nfs" --shape "$shape" \
-	--config build/.config --pynfs "$version" --qemu "$qemu"
+"${unit[@]}" krecord pynfs --find "$find" --shape "$shape" \
+	--config build/.config --pynfs "$pynfs" --qemu "$qemu"

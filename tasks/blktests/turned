@@ -1,32 +1,30 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/blktests/turned --directory DIR --machine NAME
+## Usage: tasks/blktests/turned --directory DIR --turned GROUP
 ##
-## Ask the records, with krecord blktests, which tests of the group of
-## the machine NAME the series of the Linux tree in DIR turned against
-## its base: failed where the base passed, or passed where it failed.
-## Print test=TEST for each, once, and tests=N, their number. A test
-## that turned on a transport NAME does not run is not listed:
+## Ask the records, with krecord blktests, which tests of the group
+## GROUP the series of the Linux tree in DIR turned against its base:
+## failed where the base passed, or passed where it failed. Print
+## test=TEST for each, once, and tests=N, their number. A test that
+## turned on a transport blktests' NVMET_TRTYPES leaves out is not listed:
 ##
-##   tasks/blktests/turned --directory ~/linux \
-##       --machine blktests-nvme-tcp-series
+##   NVMET_TRTYPES=tcp tasks/blktests/turned --directory ~/linux \
+##       --turned nvme
 ##
-## Its tool's output goes to build/logs/blktests-turned/NAME/ of DIR.
+## Its tool's output goes to build/logs/blktests-turned/GROUP/ of DIR.
 . "$(dirname "$0")/../common/task"
 . "$(dirname "$0")/../common/kbuild"
-: "${machine:?}"
-# Two machines on one tree ask at once.
+: "${turned:?}"
 # shellcheck disable=SC2034 # common/unit names the log after it
-object=$machine
+object=$turned
 . "$(dirname "$0")/../common/unit"
-. "$(dirname "$0")/../common/group"
 
 transcript
-"${unit[@]}" krecord blktests --turned "$group" --config build/.config
+"${unit[@]}" krecord blktests --turned "$turned" --config build/.config
 # krecord names each test with the directory of its record, which ends
 # in _tr_TRANSPORT for a test that ran on one.
 sed --quiet --regexp-extended 's/^(introduced|fixed)=//p' "$log/stdout" |
-	awk --assign transports="$transports" '
+	awk --assign transports="${NVMET_TRTYPES:-loop tcp rdma fc}" '
 		BEGIN { split(transports, list); for (i in list) mine[list[i]] }
 		{ parts = split($2, part, "_tr_") }
 		parts < 2 || part[parts] in mine { print "test=" $1 }' |

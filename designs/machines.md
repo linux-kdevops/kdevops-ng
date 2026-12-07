@@ -123,9 +123,8 @@ tasks take the manager from that file.
 its name: a family's template boots each guest with
 `systemd.hostname=` set to the machine's name. `tasks/common/host`
 reads it for the tasks of blktests, fstests and pynfs. A task in the
-guest thus takes the transport, the section or the version from the
-same name as on the host, and writes its results to the same
-directory, where `record` on the host finds them.
+guest thus writes its results to the same directory as one started on
+the host, where `record` on the host finds them.
 
 An engine does not reach the machine under test for a task:
 

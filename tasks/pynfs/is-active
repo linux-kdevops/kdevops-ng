@@ -1,23 +1,24 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/pynfs/is-active --host NAME
+## Usage: tasks/pynfs/is-active --host NAME --version VERSION
 ##
-## Say whether the guest of the machine NAME is running its tests now,
-## as active=yes or active=no: tasks/pynfs/start's unit of them is
-## activating, as a oneshot unit is while its tests run, or active. NAME
-## is .host in the guest itself, as root. A guest that does not answer
-## is active=unreachable, once ssh gave up on it:
+## Say whether the guest of the machine NAME is running the tests of
+## VERSION, nfs4.0 or nfs4.1, now, as active=yes or active=no:
+## tasks/pynfs/start's unit of them is activating, as a oneshot unit is
+## while its tests run, or active. NAME is .host in the guest itself, as
+## root. A guest that does not answer is active=unreachable, once ssh
+## gave up on it:
 ##
-##   tasks/pynfs/is-active --host pynfs-v41-series
+##   tasks/pynfs/is-active --host pynfs-v41-series --version nfs4.1
 . "$(dirname "$0")/../common/task"
 . "$(dirname "$0")/../common/host"
-. "$(dirname "$0")/../common/pynfs"
+: "${version:?}"
 . "$(dirname "$0")/../common/manager"
 
 transcript
 # systemctl fails where the guest answers nothing, and that is no
 # failure of this task: it is the fact asked for.
-if ! state=$(systemctl "${manager[@]}" show --property=ActiveState --value "pynfs-start-$version.service"); then
+if ! state=$(systemctl "${manager[@]}" show --property=ActiveState --value "pynfs-start-${version#nfs}.service"); then
 	echo active=unreachable
 	exit 0
 fi

@@ -68,9 +68,9 @@ fi
 # Made in the guest by tasks/libguestfs/blktests.
 NORMAL_USER=blktests
 
-# All four take four times as long as loop, blktests' default, so
-# tasks/blktests/start names one for a machine named for it.
-NVMET_TRTYPES=${BLKTESTS_TRANSPORTS-loop tcp rdma fc}
+# All four, where blktests' default is loop. They take four times as
+# long, so a machine may run one: NVMET_TRTYPES of tasks/blktests/start.
+: "${NVMET_TRTYPES:=loop tcp rdma fc}"
 
 # rdma_rxe in place of siw: the rnbd group runs on no other.
 USE_RXE=1

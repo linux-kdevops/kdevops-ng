@@ -1,23 +1,23 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/pynfs/turned --directory DIR --machine NAME
+## Usage: tasks/pynfs/turned --directory DIR --turned VERSION
 ##
-## Ask the records, with krecord pynfs, which tests of the version the
-## machine NAME is named for the series of the Linux tree in DIR turned
-## against its base: failed where the base passed, or passed where it
-## failed. Print test=CODE for each, and tests=N, their number:
+## Ask the records, with krecord pynfs, which tests of VERSION, nfs4.0
+## or nfs4.1, the series of the Linux tree in DIR turned against its
+## base: failed where the base passed, or passed where it failed. Print
+## test=CODE for each, and tests=N, their number:
 ##
-##   tasks/pynfs/turned --directory ~/linux --machine pynfs-v41-series
+##   tasks/pynfs/turned --directory ~/linux --turned nfs4.1
 ##
-## Its tool's output goes to build/logs/pynfs-turned/NAME/ of DIR.
+## Its tool's output goes to build/logs/pynfs-turned/VERSION/ of DIR.
 . "$(dirname "$0")/../common/task"
 . "$(dirname "$0")/../common/kbuild"
-. "$(dirname "$0")/../common/pynfs"
+: "${turned:?}"
 # shellcheck disable=SC2034 # common/unit names the log after it
-object=$machine
+object=$turned
 . "$(dirname "$0")/../common/unit"
 
 transcript
-"${unit[@]}" krecord pynfs --turned "nfs$version" --config build/.config
+"${unit[@]}" krecord pynfs --turned "$turned" --config build/.config
 sed --quiet --regexp-extended 's/^(introduced|fixed)=/test=/p' "$log/stdout" |
 	sort --unique | tee >(cat >&2) | wc --lines | sed 's/^/tests=/'

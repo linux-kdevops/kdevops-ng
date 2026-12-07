@@ -75,9 +75,11 @@ with ``guest`` and with the profile of the entry under test:
 Machine
 =======
 
-A machine of the pynfs family is named ``pynfs-v40-...`` or
-``pynfs-v41-...``, after the minor version whose tests it runs. A
-machine's name is also its guest's host name, and it contains no dot.
+A machine of the pynfs family runs the tests of one minor version,
+which ``--version`` names to a task as ``nfs4.0`` or ``nfs4.1``. The
+names ``pynfs-v40-...`` and ``pynfs-v41-...`` tell a reader the version,
+and no task reads it from them. A machine's name is also its guest's
+host name, and it contains no dot.
 Add the pattern of these names to the other patterns that you give
 :cmd:`ssh` (:ref:`guest-ssh`): ``Host ... pynfs-*``.
 
@@ -102,7 +104,7 @@ Run
    :class: cmd-host
 
    $ tasks/pynfs/start --directory ~/linux --host pynfs-v41-series \
-       --group all
+       --version nfs4.1 --group all
    $ tasks/pynfs/record --directory ~/linux --machine pynfs-v41-series \
        --shape HEX
 
@@ -127,9 +129,9 @@ out.
 
 ``testserver.py`` exits 0 when it ran, whatever its tests found.
 ``start`` therefore fails only when the run did not happen.
-:src:`is-active <tasks/pynfs/is-active>` says whether the unit is
-running. In the guest, as root, you run either task with ``--host
-.host``, and the task reads the version from the guest's hostname
+:src:`is-active <tasks/pynfs/is-active>` says whether the unit of a
+version is running, with the same ``--host`` and ``--version``. In the
+guest, as root, you run either task with ``--host .host``
 (:doc:`blktests`).
 
 ``--group`` also takes the code of one test, such as ``EID4``. That test
@@ -231,12 +233,18 @@ base:
    :caption: host
    :class: cmd-host
 
-   $ tasks/pynfs/baseline --directory ~/linux-base \
-       --machine pynfs-v41-base --shape HEX --copy-in ~/src/pynfs \
+   $ tasks/pynfs/version \
+       --add ~/.local/state/machines/pynfs-debian-14/work.qcow2
+   version=pynfs-0.5-4-ge315fb80532a
+   $ tasks/pynfs/baseline --directory ~/linux-base --find nfs4.1 \
+       --shape HEX --pynfs pynfs-0.5-4-ge315fb80532a \
        --qemu /usr/bin/qemu-system-x86_64
    found=no
-   $ tasks/pynfs/turned --directory ~/linux --machine pynfs-v41-series
+   $ tasks/pynfs/turned --directory ~/linux --turned nfs4.1
    tests=0
+
+``--find`` and ``--turned`` take the version. ``--pynfs`` is the build of
+pynfs in the disk, which :src:`version <tasks/pynfs/version>` prints.
 
 The ``pynfs`` workflow starts the machine, runs pynfs in it, and writes
 the records (:doc:`/engines/dagu`):
@@ -246,13 +254,17 @@ the records (:doc:`/engines/dagu`):
    :class: cmd-host
 
    $ dagu --config engines/dagu/config.yaml start pynfs -- \
-       machine=pynfs-v41-series directory=~/linux shape=HEX
+       machine=pynfs-v41-series directory=~/linux shape=HEX \
+       find=nfs4.1 'group=["all"]'
+
+``find`` is the version whose tests the machine runs.
 
 For a series posted on a mailing list, the ``series`` workflow takes
-``pynfs_machines``. It builds the series and its base, and runs pynfs in
-a machine for each kernel. The base's machine runs pynfs only when the
-records do not hold the base's run yet. The workflow then runs each test
-that changed verdict again on both machines:
+``pynfs_machines``, each machine with its version as ``find``. It builds
+the series and its base, and runs pynfs in a machine for each kernel.
+The base's machine runs pynfs only when the records do not hold the
+base's run yet. The workflow then runs each test that changed verdict
+again on both machines:
 
 .. code-block:: console
    :caption: host
@@ -262,6 +274,7 @@ that changed verdict again on both machines:
        msgid=20260101-topic-v1-0-0123456789ab@example.org \
        directory=~/linux \
        profile=guest+pynfs+kernel-nfsd-sunrpc-and-lockd-servers \
-       'pynfs_machines=["pynfs-v40","pynfs-v41"]' pynfs_copy_in=~/src/pynfs
+       pynfs_copy_in=~/src/pynfs \
+       'pynfs_machines=[{"machine":"pynfs-v40","find":"nfs4.0"},{"machine":"pynfs-v41","find":"nfs4.1"}]'
 
 .. _pynfs: https://github.com/linux-nfs/pynfs

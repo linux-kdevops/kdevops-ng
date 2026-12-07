@@ -8,7 +8,7 @@ type: chain
 params:
   schema:
     type: object
-    required: [machine, directory]
+    required: [machine, directory, section]
     additionalProperties: false
     properties:
       machine:
@@ -17,6 +17,9 @@ params:
       directory:
         type: string
         description: The Linux tree whose kernel the machine boots.
+      section:
+        type: string
+        description: The section of tasks/fstests/files/sections, as nfs_v42.
       group:
         type: string
         default: auto
@@ -37,4 +40,4 @@ steps:
   - id: fstests_requirements
     run: >-
       tasks/fstests/requirements --directory ${directory}
-      --host "${machine}" --group "${group}"
+      --host "${machine}" --section "${section}" --group "${group}"

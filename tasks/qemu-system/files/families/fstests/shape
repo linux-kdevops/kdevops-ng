@@ -2,7 +2,6 @@
 # The files that make a machine of the family, from the top of the
 # checkout: tasks/qemu-system/shape hashes them, and a workflow makes a
 # machine again where one changed.
-tasks/common/fstests
 tasks/fstests/files/sections/*
 tasks/libguestfs/files/fstests/exports
 tasks/libguestfs/files/fstests/nfs.conf

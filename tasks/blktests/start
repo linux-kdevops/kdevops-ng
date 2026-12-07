@@ -14,10 +14,9 @@
 . "$(dirname "$0")/../common/task"
 : "${host:?} ${group:?}"
 . "$(dirname "$0")/../common/kbuild"
+# blktests reads the transports of its nvme tests from it.
+variables+=(NVMET_TRTYPES)
 . "$(dirname "$0")/../common/host"
-asked=$group
-. "$(dirname "$0")/../common/group"
-group=$asked
 instance=${group//\//-}
 object=$machine
 # blktests loads modules and makes devices.
@@ -46,13 +45,12 @@ rm --recursive --force --verbose "${results:?}/$group" "$results/$instance.done"
 truncate --size=0 "${streams[@]}"
 # check exits 1 for a failed test, a group that ran, and 2 or 3 for its
 # own error or a wedged device. The fallback devices' run ends nothing.
-# config reads the group, the results and the transports from these.
+# config reads the group and the results from these.
 "${unit[@]}" --property=Type=oneshot --property=OOMPolicy=continue \
 	--property=SuccessExitStatus=1 \
 	--property=Wants="blktests-zoned.service blktests-fscrypt.service" \
 	--property=After="blktests-zoned.service blktests-fscrypt.service" \
 	--setenv=BLKTESTS_TESTS="$group" --setenv=BLKTESTS_RESULTS="$results" \
-	--setenv=BLKTESTS_TRANSPORTS="$transports" \
 	--property=ExecStartPre="$common/facts $results $prefix $files/tools" \
 	--property=ExecStartPre="-$prefix/check --config=$files/config --config=$files/fallback --output=$results/$group $group" \
 	--property=ExecStopPost="$common/done $results/$instance.done $name $scope" \

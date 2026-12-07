@@ -86,8 +86,10 @@ once on the kernel the Linux tree in DIR built, as one transient unit of
   `ExecStopPost=` that writes `.done` where the run ended having run.
 - A suite that measures a device keeps udev from reading it during a
   run, as fio's `before` does with `nowatch` (`designs/guests.md`, 9b).
-- Config is a file of the checkout. What differs by machine comes from
-  the machine's name, so a machine has no config of its own.
+- Config is a file of the checkout. What differs by machine is an
+  option of the start, as fstests' `--section`, or a variable the suite
+  reads itself, as blktests' `NVMET_TRTYPES` (I2), so a machine has no
+  config of its own.
 
 ## 4. Results and records
 
@@ -99,6 +101,12 @@ once on the kernel the Linux tree in DIR built, as one transient unit of
   format and the owner's to approve.
 - `is-active` asks for the start's unit by name. `requirements`,
   `baseline` and `turned` follow blktests' where the suite has the like.
+- `tasks/SUITE/version` prints the build of the suite that a disk
+  holds, read from the disk with `virt-cat`, and `baseline` takes it as
+  krecord's `--SUITE BUILD`. The tree a disk was made from may have
+  moved since: on one host the disk held `c4a4ba7c9f37` and the tree
+  described `fdd0d0c263a4`. A suite in a closure of the Nix store would
+  print its build from the closure, and none runs there yet.
 
 ## 5. What a new suite adds
 

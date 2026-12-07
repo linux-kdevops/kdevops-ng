@@ -1,29 +1,26 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/blktests/baseline --directory DIR --machine NAME --shape HEX --copy-in TREE --qemu FILE
+## Usage: tasks/blktests/baseline --directory DIR --find GROUP --shape HEX --blktests BUILD --qemu FILE
 ##
-## Ask the records whether the group of the machine NAME, on the Linux
-## tree in DIR with the shape HEX, the blktests of TREE and the QEMU
-## program FILE that the machine will run, ran to the end already:
-## krecord prints found=yes with the run, or found=no. The machine need
-## not exist:
+## Ask the records whether the blktests group GROUP ran to the end
+## already on the Linux tree in DIR, in a machine of the shape HEX that
+## runs the QEMU program FILE and the build BUILD of blktests, which
+## tasks/blktests/version prints: krecord prints found=yes with the run,
+## or found=no:
 ##
-##   tasks/blktests/baseline --directory ~/linux-base \
-##       --machine blktests-nvme-base --shape HEX --copy-in ~/blktests \
+##   tasks/blktests/baseline --directory ~/linux-base --find nvme \
+##       --shape HEX --blktests c4a4ba7c9f37 \
 ##       --qemu /usr/bin/qemu-system-x86_64
 ##
-## Its tool's output goes to build/logs/blktests-baseline/NAME/ of DIR.
+## Its tool's output goes to build/logs/blktests-baseline/GROUP/ of DIR.
 . "$(dirname "$0")/../common/task"
 . "$(dirname "$0")/../common/kbuild"
-: "${machine:?} ${shape:?} ${copy_in:?} ${qemu:?}"
+: "${find:?} ${shape:?} ${blktests:?} ${qemu:?}"
 # shellcheck disable=SC2034 # common/unit names the log after it
-object=$machine
+object=$find
 . "$(dirname "$0")/../common/unit"
-. "$(dirname "$0")/../common/group"
-checkout=$(realpath "$copy_in")
-. "$(dirname "$0")/../common/origin"
 qemu=$(realpath "$qemu")
 
 transcript
-"${unit[@]}" krecord blktests --find "$group" --shape "$shape" \
-	--config build/.config --blktests "$version" --qemu "$qemu"
+"${unit[@]}" krecord blktests --find "$find" --shape "$shape" \
+	--config build/.config --blktests "$blktests" --qemu "$qemu"

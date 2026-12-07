@@ -111,8 +111,9 @@ Dagu the `name=value` lines the step names and counts a list against
 the length its task prints (O1). A condition is on a fact or on an
 input, and a step that waits is a task that fails until its goal is
 reached, under the engine's retry. What a workflow would otherwise work
-out itself, as the time before it files or the group a machine's name
-gives, is a task that prints it.
+out itself, as the time before it files or the build of a suite in a
+disk, is a task that prints it. What a machine runs is an input: no
+task and no workflow reads it from the machine's name.
 
 A workflow's inputs are Dagu's params, declared with a JSON Schema in
 the workflow's file, each with its default (W3), and named for the
@@ -120,7 +121,14 @@ option it becomes with `_` for `-`: Dagu takes no `-` in a name. A path
 is given unquoted to a task, so that the shell opens a `~`. Dagu also
 exports each input to a step's environment, where a task must find
 none (I3): `tasks/common/task` clears the variables an engine exports
-under the names of options.
+under the names of options. An input in capitals is a tool's own
+variable (I2), as `LLVM` and `NVMET_TRTYPES`, and reaches the tool.
+Dagu hands it on to a workflow that the step runs, unless that
+workflow declares an input of the same name, whose default then
+replaces it. `series-machine` declares `NVMET_TRTYPES` and the suites'
+workflows do not, so one call serves every family. `env_passthrough`
+of `engines/dagu/config.yaml` hands the same variable from the
+developer's shell to a workflow run alone.
 
 Dagu is run from a terminal, `dagu start`, and holds a run's state under
 `~/.local/state/dagu`. No distribution but Nix ships it, and elsewhere

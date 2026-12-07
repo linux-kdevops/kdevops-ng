@@ -1,22 +1,21 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/fstests/requirements --directory DIR --host NAME --group GROUP
+## Usage: tasks/fstests/requirements --directory DIR --host NAME --section SECTION --group GROUP
 ##
-## Stop each test of the group GROUP of fstests, in the guest of the
-## machine NAME, which boots the kernel the Linux tree in DIR built,
-## after what it requires of the system, and print skip=TEST REASON for
-## each test that a requirement leaves out, with skips=N, their number,
-## and met=N, the tests that would run:
+## Stop each test of the group GROUP of fstests, in the section SECTION
+## and the guest of the machine NAME, which boots the kernel the Linux
+## tree in DIR built, after what it requires of the system. Print
+## skip=TEST REASON for each test that a requirement leaves out, with
+## skips=N, their number, and met=N, the tests that would run:
 ##
 ##   tasks/fstests/requirements --directory ~/linux \
-##       --host fstests-nfs-v42-series --group auto
+##       --host fstests-nfs-v42-series --section nfs_v42 --group auto
 ##
 ## It needs a fstests that has REQUIRE_ONLY (docs/tasks/fstests.rst).
 . "$(dirname "$0")/../common/task"
-: "${host:?} ${group:?}"
+: "${host:?} ${section:?} ${group:?}"
 . "$(dirname "$0")/../common/kbuild"
 . "$(dirname "$0")/../common/host"
-. "$(dirname "$0")/../common/fstests"
 object=$machine
 privileged=yes
 # check runs from its own directory.
@@ -24,12 +23,13 @@ working_directory=$HOME/.local/lib/xfstests
 . "$(dirname "$0")/../common/unit"
 prefix=$working_directory
 results=$directory/$log
-family=${section%%-*}
+sections=$(realpath "$(dirname "$0")")/files/sections
+family=${section%%_*}
 
 transcript
 rm --recursive --force --verbose "${results:?}/$group"
 {
-	echo "[$named]"
+	echo "[$section]"
 	sed '/^#/d' "$sections/$family" "$sections/$section"
 } >"$results/local.config"
 # check exits 1 where a test failed, which is a group that ran.
@@ -42,7 +42,7 @@ rm --recursive --force --verbose "${results:?}/$group"
 	--property=ExecStartPre="-exportfs -ra" \
 	"$prefix/check" -R xunit -g "$group"
 # check keeps each test's reason in TEST.notrun, one or more lines.
-cd "$results/$group/$named"
+cd "$results/$group/$section"
 find . -name '*.notrun' -printf '%P\n' | sort | while read -r file; do
 	printf 'skip=%s %s\n' "${file%.notrun}" "$(tr '\n' ' ' <"$file" | sed 's/ *$//')"
 done | tee "$results/skips"

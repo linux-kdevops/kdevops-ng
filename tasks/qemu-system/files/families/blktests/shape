@@ -4,7 +4,6 @@
 # machine again where one changed.
 tasks/blktests/files/config
 tasks/blktests/files/fallback
-tasks/common/group
 tasks/libguestfs/blktests
 tasks/libguestfs/files/blktests/units/*
 tasks/libguestfs/files/images/*

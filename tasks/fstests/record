@@ -14,8 +14,7 @@
 ## The tool's output goes to build/logs/fstests-record/NAME/.
 . "$(dirname "$0")/../common/task"
 . "$(dirname "$0")/../common/kbuild"
-: "${shape:?}"
-. "$(dirname "$0")/../common/fstests"
+: "${machine:?} ${shape:?}"
 # Two machines on one tree file at once.
 # shellcheck disable=SC2034 # common/unit names the log after it
 object=$machine

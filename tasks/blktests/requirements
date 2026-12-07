@@ -13,10 +13,9 @@
 . "$(dirname "$0")/../common/task"
 : "${host:?} ${group:?}"
 . "$(dirname "$0")/../common/kbuild"
+# blktests reads the transports of its nvme tests from it.
+variables+=(NVMET_TRTYPES)
 . "$(dirname "$0")/../common/host"
-asked=$group
-. "$(dirname "$0")/../common/group"
-group=$asked
 object=$machine
 privileged=yes
 # check runs from its own directory.
@@ -35,7 +34,6 @@ transcript
 	--property=PrivateTmp=yes \
 	--property=Wants=blktests-zoned.service --property=After=blktests-zoned.service \
 	--setenv=BLKTESTS_TESTS="$group" --setenv=BLKTESTS_RESULTS="$results" \
-	--setenv=BLKTESTS_TRANSPORTS="$transports" \
 	--property=ExecStartPre="-$prefix/check --require-only --config=$files/config --config=$files/fallback --output=/tmp/blktests $group" \
 	"$prefix/check" --require-only --config="$files/config" --output=/tmp/blktests "$group"
 # An indented line is a reason of the test above it.

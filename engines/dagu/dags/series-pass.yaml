@@ -8,12 +8,17 @@ type: graph
 params:
   schema:
     type: object
-    required: [machine, series, base, shape]
+    required: [machine, find, series, base, shape]
     additionalProperties: false
     properties:
       machine:
         type: string
-        description: "The machines' name without the kernel: blktests-GROUP-..."
+        description: "The machines' name without the kernel, as blktests-nvme-tcp."
+      find:
+        type: string
+        description: >-
+          What the records find the machines' runs by: a group of
+          blktests, a section of fstests, or nfs4.0 or nfs4.1 of pynfs.
       family:
         type: string
         enum: [blktests, fstests, pynfs]
@@ -57,7 +62,7 @@ steps:
   - id: blktests_turned
     run: >-
       engines/dagu/facts 'test[tests]' -- tasks/${family}/turned
-      --directory ${series} --machine "${machine}-series"
+      --directory ${series} --turned "${find}"
     outputs:
       - {name: tests, type: json}
 
@@ -77,6 +82,7 @@ steps:
               machine: ${machine}-base
               directory: ${base}
               shape: ${shape}
+              find: ${find}
               group: '["${foreach.test}"]'
           retry_policy:
             limit: ${retries}
@@ -96,6 +102,7 @@ steps:
               machine: ${machine}-series
               directory: ${series}
               shape: ${shape}
+              find: ${find}
               group: '["${foreach.test}"]'
           retry_policy:
             limit: ${retries}

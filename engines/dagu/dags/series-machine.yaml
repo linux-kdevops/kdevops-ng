@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: copyleft-next-0.3.1
 description: >-
   Make the two machines of one name for a series, one for the series'
-  kernel and one for its base's, run the name's group of its family's
+  kernel and one for its base's, run a group of its family's
   suite in both at once, the base's unless the records hold its run,
   run each test whose verdict the series turned again on both, and
   remove the two machines (docs/engines/dagu.rst).
@@ -10,17 +10,32 @@ type: graph
 params:
   schema:
     type: object
-    required: [machine, series, base, shape, copy_in]
+    required: [machine, find, group, series, base, shape]
     additionalProperties: false
     properties:
       machine:
         type: string
-        description: "The machines' name without the kernel: blktests-GROUP-..."
+        description: "The machines' name without the kernel, as blktests-nvme-tcp."
       family:
         type: string
         enum: [blktests, fstests, pynfs]
         default: blktests
         description: The family the machines are of, whose tasks run.
+      find:
+        type: string
+        description: >-
+          What the records find the machines' runs by: a group of
+          blktests, a section of fstests, or nfs4.0 or nfs4.1 of pynfs.
+      group:
+        type: array
+        items: {type: string}
+        description: "Each group to run, as nvme, auto or all."
+      NVMET_TRTYPES:
+        type: string
+        default: ""
+        description: >-
+          The transports of blktests' nvme tests, as blktests reads
+          them. Empty runs all four.
       series:
         type: string
         description: The Linux tree of the series, built.
@@ -31,9 +46,6 @@ params:
         type: string
         pattern: "^[0-9a-f]{64}$"
         description: The machines' shape, as tasks/qemu-system/shape prints it.
-      copy_in:
-        type: string
-        description: The suite's tree the machines' disk is made from.
       distribution: {type: string, default: debian-14}
       qemu: {type: string, default: ""}
       drop_in: {type: string, default: /dev/null}
@@ -55,11 +67,6 @@ params:
           records.
 
 steps:
-  - id: blktests_group
-    run: engines/dagu/facts group -- tasks/${family}/group --machine "${machine}"
-    outputs:
-      - name: group
-
   # A machine is made stopped, and one a run before left may still run.
   - id: stop_series
     run: tasks/qemu-system/stop --machine "${machine}-series"
@@ -108,14 +115,24 @@ steps:
       - name: binary
     depends: [machine_base]
 
+  # The disk says which build of the suite its machines run.
+  - id: suite_version
+    run: >-
+      engines/dagu/facts version -- tasks/${family}/version
+      --add ~/.local/state/machines/${family}-${distribution}/work.qcow2
+    outputs:
+      - name: version
+    depends: [qemu_system_binary]
+
   - id: blktests_baseline
     run: >-
       engines/dagu/facts found -- tasks/${family}/baseline --directory ${base}
-      --machine "${machine}-base" --shape "${shape}" --copy-in ${copy_in}
+      --find "${find}" --shape "${shape}"
+      --${family} "${steps.suite_version.outputs.version}"
       --qemu "${steps.qemu_system_binary.outputs.binary}"
     outputs:
       - name: found
-    depends: [qemu_system_binary]
+    depends: [suite_version]
 
   - id: blktests_series
     action: dag.run
@@ -125,7 +142,8 @@ steps:
         machine: ${machine}-series
         directory: ${series}
         shape: ${shape}
-        group: '["${steps.blktests_group.outputs.group}"]'
+        find: ${find}
+        group: ${group}
     retry_policy:
       limit: ${retries}
       interval_sec: 1
@@ -139,7 +157,8 @@ steps:
         machine: ${machine}-base
         directory: ${base}
         shape: ${shape}
-        group: '["${steps.blktests_group.outputs.group}"]'
+        find: ${find}
+        group: ${group}
     retry_policy:
       limit: ${retries}
       interval_sec: 1
@@ -155,7 +174,7 @@ steps:
   - id: blktests_turned
     run: >-
       engines/dagu/facts 'test[tests]' -- tasks/${family}/turned
-      --directory ${series} --machine "${machine}-series"
+      --directory ${series} --turned "${find}"
     outputs:
       - {name: tests, type: json}
     depends: [blktests_series, blktests_base]
@@ -171,6 +190,7 @@ steps:
         series: ${series}
         base: ${base}
         family: ${family}
+        find: ${find}
         shape: ${shape}
         retries: ${retries}
         records_commit: ${records_commit}

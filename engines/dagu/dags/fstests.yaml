@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: copyleft-next-0.3.1
 description: >-
-  Run groups or tests of fstests in a machine, in the section its name
-  says, and file their records (docs/engines/dagu.rst).
+  Run groups or tests of fstests in a machine, in one section, and file
+  their records (docs/engines/dagu.rst).
 working_dir: ../../..
 type: chain
 params:
   schema:
     type: object
-    required: [machine, directory, shape]
+    required: [machine, directory, shape, find]
     additionalProperties: false
     properties:
       machine:
@@ -20,6 +20,9 @@ params:
         type: string
         pattern: "^[0-9a-f]{64}$"
         description: The machine's shape, as tasks/qemu-system/shape prints it.
+      find:
+        type: string
+        description: The section of fstests the machine runs, as nfs_v42.
       group:
         type: array
         items: {type: string}
@@ -55,7 +58,8 @@ steps:
         - id: fstests_start
           run: >-
             tasks/fstests/start --directory ${directory}
-            --host "${machine}" --group "${foreach.word}"
+            --host "${machine}" --section "${find}"
+            --group "${foreach.word}"
         - id: fstests_record
           depends: [fstests_start]
           run: >-

@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/pynfs/version --add FILE
+##
+## Print version=BUILD, the build of pynfs that
+## tasks/libguestfs/pynfs installed in the disk FILE, as a record of
+## a run in a machine of the disk names it:
+##
+##   tasks/pynfs/version \
+##       --add ~/.local/state/machines/pynfs-debian-14/work.qcow2
+. "$(dirname "$0")/../common/task"
+: "${add:?}"
+
+transcript
+echo "version=$(virt-cat --add "$add" /root/.local/lib/pynfs/version)"

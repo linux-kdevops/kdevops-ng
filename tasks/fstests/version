@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/fstests/version --add FILE
+##
+## Print version=BUILD, the build of fstests that
+## tasks/libguestfs/fstests installed in the disk FILE, as a record of
+## a run in a machine of the disk names it:
+##
+##   tasks/fstests/version \
+##       --add ~/.local/state/machines/fstests-debian-14/work.qcow2
+. "$(dirname "$0")/../common/task"
+: "${add:?}"
+
+transcript
+echo "version=$(virt-cat --add "$add" /root/.local/lib/xfstests/version)"

@@ -8,7 +8,7 @@ type: chain
 params:
   schema:
     type: object
-    required: [machine, directory, shape]
+    required: [machine, directory, shape, find]
     additionalProperties: false
     properties:
       machine:
@@ -21,6 +21,9 @@ params:
         type: string
         pattern: "^[0-9a-f]{64}$"
         description: The machine's shape, as tasks/qemu-system/shape prints it.
+      find:
+        type: string
+        description: "The version of NFS whose tests the machine runs: nfs4.0 or nfs4.1."
       group:
         type: array
         items: {type: string}
@@ -57,7 +60,8 @@ steps:
         - id: pynfs_start
           run: >-
             tasks/pynfs/start --directory ${directory}
-            --host "${machine}" --group "${foreach.word}"
+            --host "${machine}" --version "${find}"
+            --group "${foreach.word}"
         - id: pynfs_record
           depends: [pynfs_start]
           run: >-

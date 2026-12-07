@@ -54,6 +54,19 @@ Machines
 
       Avoid: *VM*, *domain*.
 
+   Family
+      The machines that share one directory of QEMU settings, named by the
+      first word of their names, as ``blktests`` or ``disk``
+      (:doc:`/tasks/qemu-system`).
+
+   Method
+      Where a guest's system comes from: ``disk``, an image that
+      :doc:`/tasks/libguestfs` prepares, or ``knix``, a closure.
+
+   Closure
+      A system of the `Nix`_ store that a guest of the ``knix`` method
+      boots (:doc:`/tasks/knix`).
+
 Execution
 =========
 
@@ -146,9 +159,16 @@ Places
    Profile
       A file under :src:`tasks/kernel/files/profiles` that lists `kfragments`_
       fragments, named after the MAINTAINERS entry whose files it configures
-      (:ref:`kernel-configuration`).
+      (:ref:`kernel-configuration`). A file of the same name under
+      :src:`tasks/libguestfs/files/profiles` holds the commands that install
+      what its tests need in a disk (:doc:`/tasks/libguestfs`).
 
       Avoid: *config* and *defconfig* for one.
+
+   Check
+      A task of :src:`tasks/kernel` that runs one of the kernel's own
+      checkers and files what it reports, as ``sparse`` or ``checkpatch``
+      (:doc:`/tasks/kernel`).
 
    Configuration
       A :term:`build <Build>`'s ``.config``, named after what made it. That

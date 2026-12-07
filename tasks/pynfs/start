@@ -1,22 +1,23 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/pynfs/start --directory DIR --host NAME --group WORD
+## Usage: tasks/pynfs/start --directory DIR --host NAME --version VERSION --group WORD
 ##
 ## Run pynfs in the guest of the machine NAME, which boots the kernel the
-## Linux tree in DIR built, against the guest's own NFS server, for the
-## version its name says, and return when it is done. NAME is .host in
-## the guest itself, as root. WORD is all, every test the version's
-## flags ask for, or the code of one test (docs/tasks/pynfs.rst). Its
-## results go to build/logs/pynfs-start/NAME/:
+## Linux tree in DIR built, against the guest's own NFS server, from
+## pynfs' directory VERSION, nfs4.0 or nfs4.1, and return when it is
+## done. NAME is .host in the guest itself, as root. WORD is all, or the
+## code of one test (docs/tasks/pynfs.rst). Its results go to
+## build/logs/pynfs-start/NAME/:
 ##
-##   tasks/pynfs/start --directory ~/linux --host pynfs-v41-series --group all
+##   tasks/pynfs/start --directory ~/linux --host pynfs-v41-series \
+##       --version nfs4.1 --group all
 . "$(dirname "$0")/../common/task"
-: "${host:?} ${group:?}"
+: "${host:?} ${version:?} ${group:?}"
 . "$(dirname "$0")/../common/kbuild"
 . "$(dirname "$0")/../common/host"
-. "$(dirname "$0")/../common/pynfs"
-instance=$version
-[ "$group" = all ] || instance=$version-$group
+# krecord reads a run's files by the version's number.
+instance=${version#nfs}
+[ "$group" = all ] || instance=${version#nfs}-$group
 object=$machine
 # pynfs runs as root against the server, and the server's grace period
 # is read from nfsd's own files.
@@ -25,7 +26,7 @@ privileged=yes
 unit_name=pynfs-start-$instance.service
 stem=$instance
 # testserver.py runs from its version's directory.
-working_directory=$HOME/.local/lib/pynfs/nfs$version
+working_directory=$HOME/.local/lib/pynfs/$version
 . "$(dirname "$0")/../common/unit"
 common=$(realpath "$(dirname "$0")/../common")
 files=$(realpath "$(dirname "$0")")/files
@@ -33,7 +34,7 @@ results=$directory/$log
 # nfs4.1 leaves the tests of delegations and of extended attributes out
 # of all.
 tests=("$group")
-[ "$group:$version" != all:4.1 ] || tests=(all deleg xattr)
+[ "$group:$version" != all:nfs4.1 ] || tests=(all deleg xattr)
 
 transcript
 if state=$(systemctl "${manager[@]}" show --property=ActiveState --value "$name") &&

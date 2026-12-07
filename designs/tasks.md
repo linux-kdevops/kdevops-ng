@@ -150,10 +150,21 @@ arguments and prints as the command.
 ## 4. A task's inputs and results
 
 - I1. A task takes options, `--option VALUE`, each naming what it works
-  on. An option keeps the name its tool gives the argument it becomes, as
-  `--directory` is make's own, so nothing is translated between a task and
-  its tool. Its usage line shows the one form it accepts. `--help` prints
-  the usage, and arguments of any other form print it and fail.
+  on. Its usage line shows the one form it accepts. `--help` prints the
+  usage, and arguments of any other form print it and fail. An option is
+  named one of three ways, so that a developer who knows the tool learns
+  no second word for it:
+  - One that becomes an option of the tool keeps the tool's long name
+    and takes the tool's value, as `--ssh-inject` is virt-customize's
+    and `--find` krecord's. Where the tool has a short form alone, the
+    long form of the same option elsewhere serves: `--directory` is
+    make's name for the `-C` that git and `go build` take too.
+  - One that becomes an operand takes the word of the tool's own usage
+    line, as `--msgid` is b4's and `--start-point` git switch's.
+  - One that becomes no argument names a term of `docs/terms.rst`, as
+    `--profile` and `--family`, and the task picks a file by it.
+  No task reads in one option what another names: a machine's name says
+  nothing of the group it runs.
 - I2. A task takes from the environment only what exists without
   kdevops-ng. One kind is a variable its tool reads
   that says what to build or check, under the tool's name, as kbuild reads
@@ -456,32 +467,23 @@ A task's environment holds more than I2 names:
   backslash: systemd reads `ReadWritePaths=` as a list of words and
   refuses the unit before the tool starts.
 
-These options keep a name that is not the one their tool gives the
-argument (I1):
+These options name a value their tool has another word for, or none
+(I1):
 
-- `--directory` is make's name, and reaches `make --directory` in
-  `tasks/fio/install` alone. Elsewhere it becomes
-  `systemd-run --working-directory`, `git -C`, `go build -C`, or the
-  directory that holds `work.qcow2`. One name for a tree in every task
-  is why it stays.
-- `--copy-in` of the three `baseline` tasks never reaches
-  virt-customize: the tree's description becomes krecord's
-  `--blktests`, `--fstests` or `--pynfs`. `series-machine` calls
-  `tasks/FAMILY/baseline` with one option for every family, which a
-  name for each suite would end.
-- `--ssh-inject` of `tasks/libguestfs/customize` becomes
-  virt-customize's `--upload`. Its `--ssh-inject` adds a key to the
-  ones a disk holds, and the task replaces them, so that a second run
-  leaves the key of the first out.
-- `--backing-file` is `qemu-img create -b`, which has the long form
-  `--backing` since QEMU 10.1 alone. `backing_file` is the name QEMU
-  gives the value.
-- `--profile` names a list of fragments for `merge_config.sh`, a file
-  of commands for `virt-customize --commands-from-file`, and a query
-  for lorefetch. None of the three tools names it.
-- `--check`, `--family`, `--method`, `--distribution`, `--closure`,
-  `--base`, `--series` and `--tree` reach no tool as an argument: the
-  task picks a file or a command by them.
+- `--device` of `tasks/fio/start` and `tasks/fio/perf` becomes the
+  `filename` of the job, through the variable the job file reads, and
+  `--job` is the name of a file under `tasks/fio/files/jobs` where fio
+  takes the file.
+- `--address` of `tasks/qemu-system/passthrough` becomes QEMU's `host=`
+  of a `vfio-pci` device, a second meaning of host in one task.
+- `--package` of `tasks/knix/closure-tree` becomes part of the input
+  that `nix build --override-input` takes.
+- `--version` of `tasks/pynfs/start` is the directory of pynfs whose
+  `testserver.py` runs, which pynfs has no option for.
+- `--header-check` and `--sphinxdirs` are make's variables
+  `HEADER_CHECK` and `SPHINXDIRS` in lowercase.
+- `--directory` of the suite and fio tasks becomes the working
+  directory of the unit, where a developer would `cd`.
 
 ## 9. Review
 

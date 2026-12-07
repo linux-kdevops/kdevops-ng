@@ -22,6 +22,7 @@ env_passthrough:
   - RUST_LIB_SRC
   - CC
   - CXX
+  - NVMET_TRTYPES
 paths:
   dags_dir: engines/dagu/dags
   data_dir: ~/.local/state/dagu/data

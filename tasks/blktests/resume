@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/blktests/resume --directory DIR --machine NAME
+## Usage: tasks/blktests/resume --directory DIR --machine NAME --group GROUP
 ##
-## Say whether the group of the machine NAME, on the kernel the Linux
+## Say whether the group GROUP of the machine NAME, on the kernel the Linux
 ## tree in DIR built, stopped before it ended, and print resume=yes or
 ## resume=no, and reset=yes where a test wedged the guest, whose device
 ## then hangs every test and needs the machine reset, else reset=no. For
 ## resume=yes, GROUP.exclude names the tests that ran, which the guest's
 ## next run of the group skips:
 ##
-##   tasks/blktests/resume --directory ~/linux --machine blktests-nvme-tcp-series
+##   tasks/blktests/resume --directory ~/linux \
+##       --machine blktests-nvme-tcp-series --group nvme
 . "$(dirname "$0")/../common/task"
 . "$(dirname "$0")/../common/kbuild"
-: "${machine:?}"
+: "${machine:?} ${group:?}"
 . "$(dirname "$0")/../common/results"
-. "$(dirname "$0")/../common/group"
 console=${XDG_STATE_HOME:-$HOME/.local/state}/qemu-system/$machine/console.log
 printed=$results/$group.stdout
 exclude=$results/$group.exclude

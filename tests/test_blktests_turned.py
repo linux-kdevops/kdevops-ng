@@ -30,24 +30,28 @@ TURNED = (
     "introduced=nvme/045 nodev_tr_tcp\n"
     "introduced=nvme/046 nvme-QEMU_NVMe_Ctrl_nvme0_1\n"
 )
-# The machine, krecord's status and output, the task's status and facts.
-RUNS: tuple[tuple[str, int, str, int, list[str]], ...] = (
+# blktests' transports, the group, krecord's status and output, and the
+# task's status and facts.
+RUNS: tuple[tuple[str, str, int, str, int, list[str]], ...] = (
     (
-        "blktests-nvme-loop-series",
+        "loop",
+        "nvme",
         0,
         TURNED,
         0,
         ["test=nvme/033", "test=nvme/045", "test=nvme/046", "tests=3"],
     ),
     (
-        "blktests-nvme-tcp-series",
+        "tcp",
+        "nvme",
         0,
         TURNED,
         0,
         ["test=nvme/045", "test=nvme/046", "test=nvme/062", "tests=3"],
     ),
     (
-        "blktests-nvme-series",
+        "",
+        "nvme",
         0,
         TURNED,
         0,
@@ -59,9 +63,9 @@ RUNS: tuple[tuple[str, int, str, int, list[str]], ...] = (
             "tests=4",
         ],
     ),
-    ("blktests-block-series", 0, "", 0, ["tests=0"]),
+    ("", "block", 0, "", 0, ["tests=0"]),
     # The tree of a base: krecord has no series to ask about.
-    ("blktests-nvme-base", 1, "", 1, []),
+    ("", "nvme", 1, "", 1, []),
 )
 
 
@@ -91,12 +95,14 @@ class Turned(unittest.TestCase):
         ):
             subprocess.run([*git, *command], check=True, env=self.environ)
 
-    def test_a_test_is_listed_once_where_the_machine_runs_its_transport(self) -> None:
-        for machine, status, stdout, wanted, facts in RUNS:
-            with self.subTest(machine=machine):
+    def test_a_test_is_listed_once_where_its_transport_runs(self) -> None:
+        for transports, group, status, stdout, wanted, facts in RUNS:
+            with self.subTest(transports=transports, group=group):
                 fakes = {"FAKE_STATUS": str(status), "FAKE_STDOUT": stdout}
+                if transports:
+                    fakes["NVMET_TRTYPES"] = transports
                 done = subprocess.run(
-                    ["bash", TASK, "--directory", self.tree, "--machine", machine],
+                    ["bash", TASK, "--directory", self.tree, "--turned", group],
                     env=self.environ | fakes,
                     capture_output=True,
                     check=False,

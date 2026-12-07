@@ -41,11 +41,9 @@ be explained, which costs a reader more than the repeated lines do.
 - Each suite keeps its run workflow. `blktests` records and resumes a
   run that was cut short, and `fstests` and `pynfs` do not. One
   workflow for those two alone would break the parity.
-- Each suite keeps its `group` task, though the ones of fstests and
-  pynfs print a constant. `series-machine` asks
-  `tasks/FAMILY/group` which group a machine's name runs, and blktests
-  reads it from the name. A default in a workflow would serve two
-  suites and not the third.
+- No suite has a `group` task. What a machine runs is an input of
+  `series-machine` for every family, and no task reads it from the
+  machine's name.
 - `tasks/common/results` finds a machine's results for every suite's
   record task.
 
@@ -77,12 +75,6 @@ be explained, which costs a reader more than the repeated lines do.
   runs in the machine under test, which alone can ask its package
   manager, and krecord there would make Python and krecord a
   requirement of every guest and bare-metal machine.
-- A task reads its suite's parameters from the machine's name:
-  `tasks/common/group`, `tasks/common/fstests` and `tasks/common/pynfs`
-  parse it, and each workflow repeats the pattern in its schema. I1
-  asks for an option for each thing a task works on. A name that
-  carries them says what a machine tests wherever it is listed, and
-  costs 46 lines and a format that two layers must agree on.
 
 ## 5. Designs and pages
 

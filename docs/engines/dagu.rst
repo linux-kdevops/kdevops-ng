@@ -91,7 +91,8 @@ Workflows
 
 A workflow takes its inputs as ``name=value`` pairs after ``--``. Each
 input is named for the option of the task that receives it, with ``_``
-in place of ``-``. A list is given as a JSON array. The file of each
+in place of ``-``. A list is given as a JSON array, and a machine of
+``series`` as a JSON object in that array. The file of each
 workflow declares its inputs with their defaults, and Dagu refuses an
 input that the file does not declare:
 
@@ -102,7 +103,7 @@ input that the file does not declare:
    $ dagu --config engines/dagu/config.yaml start series -- \
        msgid=20260101-topic-v1-0-0123456789ab@example.org \
        directory=~/linux copy_in=~/blktests \
-       'machines=["blktests-block","blktests-nvme"]'
+       'machines=[{"machine":"blktests-block","find":"block","NVMET_TRTYPES":""}]'
 
 .. list-table::
    :header-rows: 1
@@ -315,9 +316,17 @@ directory named for the Message-ID:
 
 The workflow builds both worktrees with ``kernel`` and checks both with
 ``kernel-check``. The base is checked for what the series was checked
-for. The workflow then makes the disk. For each name in ``machines``, it
-makes ``NAME-series`` and ``NAME-base`` and runs the name's group of
-blktests in both machines at once.
+for. The workflow then makes the disk. Each entry of ``machines`` is an
+object with three keys, all required:
+
+- ``machine``, a name. The workflow makes the machines ``NAME-series``
+  and ``NAME-base``. No task reads a group or a transport from the name.
+- ``find``, the group of blktests that both machines run at once.
+- ``NVMET_TRTYPES``, the transports of the nvme tests as blktests reads
+  them (:doc:`/tasks/blktests`). An empty string runs all four.
+
+For the nvme group on tcp alone, the entry is
+``{"machine":"blktests-nvme-tcp","find":"nvme","NVMET_TRTYPES":"tcp"}``.
 
 Before it builds the series' last commit, the workflow builds each
 earlier commit in the same worktree. :cmd:`git` ``bisect`` may stop at
@@ -329,11 +338,14 @@ objects of one compiler only. ``clang-tidy`` and ``clang-analyzer`` run
 only in these two worktrees. The machines boot the kernels that GCC
 built, and a failure under LLVM does not stop any of the machines.
 
-``pynfs_machines`` names machines of the pynfs family in the same way,
-such as ``pynfs-v41``. The disk of these machines is made from
-``pynfs_copy_in`` (:doc:`/tasks/pynfs`). ``fstests_machines`` and
-``fstests_copy_in`` do the same for fstests, with names such as
-``fstests-nfs-v42`` (:doc:`/tasks/fstests`).
+``pynfs_machines`` lists machines of the pynfs family. Each entry has
+``machine`` and ``find``, where ``find`` is the version of NFS:
+``{"machine":"pynfs-v41","find":"nfs4.1"}``. Both machines run ``all``.
+The disk of these machines is made from ``pynfs_copy_in``
+(:doc:`/tasks/pynfs`). ``fstests_machines`` and ``fstests_copy_in`` do
+the same for fstests, where ``find`` is the section and both machines
+run the group ``auto``: ``{"machine":"fstests-nfs-v42","find":"nfs_v42"}``
+(:doc:`/tasks/fstests`).
 
 The base's group does not run where the records already hold its run
 on the same commit and ``.config``, with the same blktests, QEMU and
@@ -516,8 +528,11 @@ list, fails the step. Without the count, an empty list and a list that
 was not read whole look the same.
 
 Dagu also gives a step each input of its workflow as an environment
-variable. Each task clears every such variable as it starts, because a
-task's inputs are its options and nothing else.
+variable. Each task clears the ones named in lowercase as it starts,
+because a task's inputs are its options. An input in capitals is a
+variable that a tool reads itself, as ``LLVM`` for :cmd:`make` and
+``NVMET_TRTYPES`` for blktests, and it reaches the tool. A workflow
+that another one runs gets these variables too.
 
 .. _b4: https://b4.docs.kernel.org
 .. _Dagu: https://github.com/dagucloud/dagu

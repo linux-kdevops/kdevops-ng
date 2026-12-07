@@ -72,15 +72,16 @@ Three kernel profiles go with ``guest``:
 Machine and section
 ===================
 
-A machine is named after the section it runs: ``fstests-SECTION-...``.
-A section is a file of :src:`tasks/fstests/files/sections`: ``nfs-v3``,
-``nfs-v40``, ``nfs-v41`` or ``nfs-v42``. Each section is the lines of
+A section is a file of :src:`tasks/fstests/files/sections`: ``nfs_v3``,
+``nfs_v40``, ``nfs_v41`` or ``nfs_v42``. Each section is the lines of
 the file ``nfs``, which every NFS section shares, followed by the mount
-options of its NFS version.
+options of its NFS version. A machine runs one section, which
+``--section`` names to a task. No task reads the section from the
+machine's name.
 
-Before each run, the task writes ``local.config`` beside the run's
-results. The file holds the machine's one section under the name that
-fstests accepts for it, ``nfs_v42`` for ``nfs-v42``:
+Before each run, :src:`start <tasks/fstests/start>` writes
+``local.config`` beside the run's results. The file holds the one
+section of the run:
 
 .. code-block:: console
    :caption: host
@@ -121,7 +122,7 @@ met``. A test that the guest cannot run skips with its own reason.
    :class: cmd-host
 
    $ tasks/fstests/requirements --directory ~/linux \
-       --host fstests-nfs-v42-series --group auto
+       --host fstests-nfs-v42-series --section nfs_v42 --group auto
    skip=generic/001 requirements met
    skip=generic/003 atime related mount options have no effect on nfs
    ...
@@ -153,9 +154,10 @@ Run and records
    :class: cmd-host
 
    $ tasks/fstests/start --directory ~/linux \
-       --host fstests-nfs-v42-series --group auto
+       --host fstests-nfs-v42-series --section nfs_v42 --group auto
    $ tasks/fstests/start --directory ~/linux \
-       --host fstests-nfs-v42-series --group generic/001
+       --host fstests-nfs-v42-series --section nfs_v42 \
+       --group generic/001
    $ tasks/fstests/record --directory ~/linux \
        --machine fstests-nfs-v42-series --shape HEX
 
@@ -164,8 +166,7 @@ xunit -g auto``, or a single test, as ``check -R xunit generic/001``. It
 runs ``check`` in one unit of the guest's service manager, as root with
 root's capabilities. When a run of the same group or test is still going
 in the guest, ``start`` joins it. In the guest, as root, you run the same
-command line with ``--host .host``, and the task reads the section
-from the guest's hostname (:doc:`blktests`).
+command line with ``--host .host`` (:doc:`blktests`).
 
 ``check`` exits 1 when a test failed. The unit counts that exit status
 as a run that happened. The results go to
@@ -188,8 +189,11 @@ With the shape given by ``--shape``, ``record`` also writes a record of
 the group's whole run as ``fstests/nfs_v42.json``.
 :src:`baseline <tasks/fstests/baseline>` asks the records for that run
 before a base runs again. :src:`turned <tasks/fstests/turned>` names the
-tests that changed verdict between the base and the series. blktests'
-tasks do the same (:doc:`blktests`).
+tests that changed verdict between the base and the series. Both take
+the section, as ``--find`` and ``--turned``. ``baseline`` also takes
+the build of fstests in the disk, which :src:`version
+<tasks/fstests/version>` prints. blktests' tasks do the same
+(:doc:`blktests`).
 
 The ``fstests`` workflow starts a machine, runs fstests in it, and
 writes the records. The ``series`` workflow takes ``fstests_machines``
@@ -201,6 +205,8 @@ next to the machine lists of the other families (:doc:`/engines/dagu`):
 
    $ dagu --config engines/dagu/config.yaml start fstests -- \
        machine=fstests-nfs-v42-series directory=~/linux shape=HEX \
-       'group=["generic/001"]'
+       find=nfs_v42 'group=["generic/001"]'
+
+``find`` is the section that the machine runs.
 
 .. _fstests: https://git.kernel.org/pub/scm/fs/xfs/xfstests-dev.git/about/

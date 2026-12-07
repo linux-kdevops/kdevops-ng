@@ -1,29 +1,26 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/fstests/baseline --directory DIR --machine NAME --shape HEX --copy-in TREE --qemu FILE
+## Usage: tasks/fstests/baseline --directory DIR --find SECTION --shape HEX --fstests BUILD --qemu FILE
 ##
-## Ask the records whether the group auto of fstests, in the section the
-## machine NAME is named for, on the Linux tree in DIR with the shape
-## HEX, the fstests of TREE and the QEMU program FILE that the machine
-## will run, ran to the end already: krecord prints found=yes with the
-## run, or found=no. The machine need not run:
+## Ask the records whether the group auto of fstests ran to the end
+## already in the section SECTION, on the Linux tree in DIR, in a machine
+## of the shape HEX that runs the QEMU program FILE and the build BUILD
+## of fstests, which tasks/fstests/version prints: krecord prints
+## found=yes with the run, or found=no:
 ##
-##   tasks/fstests/baseline --directory ~/linux-base \
-##       --machine fstests-nfs-v42-base --shape HEX --copy-in ~/src/fstests \
+##   tasks/fstests/baseline --directory ~/linux-base --find nfs_v42 \
+##       --shape HEX --fstests v2026.11.09-3-g0123456789ab \
 ##       --qemu /usr/bin/qemu-system-x86_64
 ##
-## Its tool's output goes to build/logs/fstests-baseline/NAME/ of DIR.
+## Its tool's output goes to build/logs/fstests-baseline/SECTION/ of DIR.
 . "$(dirname "$0")/../common/task"
 . "$(dirname "$0")/../common/kbuild"
-: "${shape:?} ${copy_in:?} ${qemu:?}"
-. "$(dirname "$0")/../common/fstests"
+: "${find:?} ${shape:?} ${fstests:?} ${qemu:?}"
 # shellcheck disable=SC2034 # common/unit names the log after it
-object=$machine
+object=$find
 . "$(dirname "$0")/../common/unit"
-checkout=$(realpath "$copy_in")
-. "$(dirname "$0")/../common/origin"
 qemu=$(realpath "$qemu")
 
 transcript
-"${unit[@]}" krecord fstests --find "$named" --group auto --shape "$shape" \
-	--config build/.config --fstests "$version" --qemu "$qemu"
+"${unit[@]}" krecord fstests --find "$find" --group auto --shape "$shape" \
+	--config build/.config --fstests "$fstests" --qemu "$qemu"

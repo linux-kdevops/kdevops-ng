@@ -418,10 +418,11 @@ share and nothing of the machine is shared besides.
 - A suite's config is a file of the checkout, read where it lies:
   `tasks/blktests/files/config`, and for fstests the sections of
   `tasks/fstests/files/sections`, which `start` joins into the run's
-  `local.config`. What differs by machine, blktests' transports and
-  fstests' section, comes from the machine's name, so a machine has no
-  config of its own. The unit hands blktests' config the group, the
-  results' directory and the transports in its environment.
+  `local.config`. What differs by machine is given to the start:
+  fstests' section as `--section`, and blktests' transports in
+  `NVMET_TRTYPES`, the variable blktests reads. A machine has no config
+  of its own. The unit hands blktests' config the group and the
+  results' directory in its environment.
 
 ## 9d. A group resumes from the test it was at
 
@@ -576,7 +577,8 @@ The two machines of a name run at once, each in a run of
 logs.
 
 - A machine is named for the suite, the group and the kernel,
-  `blktests-nvme-tcp-series`, with a name of the series after it where
+  `blktests-nvme-tcp-series`, for whoever lists the machines: no task
+  reads the group from it. A name of the series comes after it where
   two are tested at once. The suite comes first, so the family's
   drop-in directory, `blktests-.qemu.d`, holds what every machine of
   the suite shares: `%i` in a value is the machine's name.
@@ -634,10 +636,10 @@ logs.
   `tasks/libguestfs/remove`, and `engines/dagu/dags/family-remove.yaml`
   runs all three for a family, the machines first.
 - A long group splits by what its config sets, the transports of nvme.
-  The config reads the transport from the machine's name, so every
-  machine has the same file and the same disk, any of them can run any
-  transport, and the split needs no option of a unit or a task. A
-  machine named for no transport runs them all.
+  The config takes them from `NVMET_TRTYPES`, so every machine has the
+  same file and the same disk, any of them can run any transport, and
+  the split needs no option of a unit or a task. A run without the
+  variable runs them all.
 - Each machine's disk is an overlay of one disk that has the packages
   and the suite, which no machine starts. A machine is made in
   seconds and downloads nothing.

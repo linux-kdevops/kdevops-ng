@@ -41,27 +41,54 @@ params:
         description: The kernel profiles, joined by +.
       machines:
         type: array
-        items: {type: string}
+        items:
+          type: object
+          required: [machine, find, NVMET_TRTYPES]
+          additionalProperties: false
+          properties:
+            machine: {type: string}
+            find: {type: string}
+            NVMET_TRTYPES: {type: string}
         default: []
-        description: "Each machine without the kernel it boots, as blktests-nvme."
+        description: >-
+          Each machine without the kernel it boots, with the group of
+          blktests its records are found by and the transports of its
+          nvme tests, empty for all four: as machine blktests-nvme-tcp,
+          find nvme and NVMET_TRTYPES tcp.
       copy_in:
         type: string
         default: ~/blktests
         description: Your blktests tree.
       fstests_machines:
         type: array
-        items: {type: string}
+        items:
+          type: object
+          required: [machine, find]
+          additionalProperties: false
+          properties:
+            machine: {type: string}
+            find: {type: string}
         default: []
-        description: "Each machine of the fstests family, without the kernel, as fstests-nfs-v42."
+        description: >-
+          Each machine of the fstests family without the kernel, with
+          its section: as machine fstests-nfs-v42 and find nfs_v42.
       fstests_copy_in:
         type: string
         default: ~/fstests
         description: Your fstests tree.
       pynfs_machines:
         type: array
-        items: {type: string}
+        items:
+          type: object
+          required: [machine, find]
+          additionalProperties: false
+          properties:
+            machine: {type: string}
+            find: {type: string}
         default: []
-        description: "Each machine of the pynfs family, without the kernel, as pynfs-v41."
+        description: >-
+          Each machine of the pynfs family without the kernel, with its
+          version: as machine pynfs-v41 and find nfs4.1.
       pynfs_copy_in:
         type: string
         default: ~/pynfs
@@ -167,18 +194,20 @@ steps:
   - id: each_machine
     foreach:
       items: ${machines}
-      as: machine
+      as: run
       steps:
         - id: series_machine
           action: dag.run
           with:
             dag: series-machine
             params:
-              machine: ${foreach.machine}
+              machine: ${foreach.run.machine}
+              find: ${foreach.run.find}
+              group: '["${foreach.run.find}"]'
+              NVMET_TRTYPES: ${foreach.run.NVMET_TRTYPES}
               series: ~/.local/state/b4/${id}/series
               base: ~/.local/state/b4/${id}/base
               shape: ${steps.qemu_system_shape.outputs.shape}
-              copy_in: ${copy_in}
               distribution: ${distribution}
               qemu: ${qemu}
               drop_in: ${drop_in}
@@ -209,19 +238,20 @@ steps:
   - id: each_pynfs_machine
     foreach:
       items: ${pynfs_machines}
-      as: machine
+      as: run
       steps:
         - id: series_machine
           action: dag.run
           with:
             dag: series-machine
             params:
-              machine: ${foreach.machine}
+              machine: ${foreach.run.machine}
               family: pynfs
+              find: ${foreach.run.find}
+              group: '["all"]'
               series: ~/.local/state/b4/${id}/series
               base: ~/.local/state/b4/${id}/base
               shape: ${steps.qemu_system_shape_pynfs.outputs.shape}
-              copy_in: ${pynfs_copy_in}
               distribution: ${distribution}
               qemu: ${qemu}
               drop_in: ${drop_in}
@@ -252,19 +282,20 @@ steps:
   - id: each_fstests_machine
     foreach:
       items: ${fstests_machines}
-      as: machine
+      as: run
       steps:
         - id: series_machine
           action: dag.run
           with:
             dag: series-machine
             params:
-              machine: ${foreach.machine}
+              machine: ${foreach.run.machine}
               family: fstests
+              find: ${foreach.run.find}
+              group: '["auto"]'
               series: ~/.local/state/b4/${id}/series
               base: ~/.local/state/b4/${id}/base
               shape: ${steps.qemu_system_shape_fstests.outputs.shape}
-              copy_in: ${fstests_copy_in}
               distribution: ${distribution}
               qemu: ${qemu}
               drop_in: ${drop_in}

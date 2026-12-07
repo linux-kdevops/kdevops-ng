@@ -1,22 +1,21 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/fstests/start --directory DIR --host NAME --group WORD
+## Usage: tasks/fstests/start --directory DIR --host NAME --section SECTION --group WORD
 ##
 ## Run fstests in the guest of the machine NAME, which boots the kernel
-## the Linux tree in DIR built, in the section its name says, and return
-## when it is done. NAME is .host in the guest itself, as root. WORD is
-## a group, as auto, or a test, as generic/001. Its results go to
+## the Linux tree in DIR built, in the section SECTION, and return when
+## it is done. NAME is .host in the guest itself, as root. WORD is a
+## group, as auto, or a test, as generic/001. Its results go to
 ## build/logs/fstests-start/NAME/ of DIR:
 ##
 ##   tasks/fstests/start --directory ~/linux --host fstests-nfs-v42 \
-##       --group auto
+##       --section nfs_v42 --group auto
 ##
 ## A run of WORD still going in the guest is joined, and waited for.
 . "$(dirname "$0")/../common/task"
-: "${host:?} ${group:?}"
+: "${host:?} ${section:?} ${group:?}"
 . "$(dirname "$0")/../common/kbuild"
 . "$(dirname "$0")/../common/host"
-. "$(dirname "$0")/../common/fstests"
 instance=${group//\//-}
 object=$machine
 # fstests makes file systems and mounts them.
@@ -29,13 +28,14 @@ working_directory=$HOME/.local/lib/xfstests
 . "$(dirname "$0")/../common/unit"
 common=$(realpath "$(dirname "$0")/../common")
 files=$(realpath "$(dirname "$0")")/files
+sections=$files/sections
 prefix=$working_directory
 results=$directory/$log
 # A group is check's -g, and a test its own word.
 words=("$group")
 [[ $group == */* ]] || words=(-g "$group")
-# nfs-v42 has the lines of nfs before its own.
-family=${section%%-*}
+# nfs_v42 has the lines of nfs before its own.
+family=${section%%_*}
 
 transcript
 if state=$(systemctl "${manager[@]}" show --property=ActiveState --value "$name") &&
@@ -50,7 +50,7 @@ truncate --size=0 "${streams[@]}"
 # its report says which section a test ran in. check takes no -s, so
 # its line is the whole of what ran.
 {
-	echo "[$named]"
+	echo "[$section]"
 	sed '/^#/d' "$sections/$family" "$sections/$section"
 } | tee "$results/local.config"
 # check exits 1 for a failed test, a run that happened. A test ends its
