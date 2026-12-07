@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/libguestfs/ebpf-syscall --add FILE --copy-in TREE [-- ARGUMENT...]
+##
+## Build the monitors of ebpf-syscall from your tree TREE in FILE, the
+## disk of a stopped guest, with the guest's own compiler and libraries,
+## once tasks/libguestfs/install has run its ebpf-syscall profile, and
+## install them as root's ~/.local/lib/ebpf-syscall there, which the
+## guest mounts over your home's, with links in /usr/local/bin:
+##
+##   tasks/libguestfs/ebpf-syscall \
+##       --add ~/.local/state/qemu-system/guest/work.qcow2 \
+##       --copy-in ~/ebpf-syscall
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --add ] || [ "${3-}" != --copy-in ] || [ $# -lt 4 ] ||
+	[ "${5---}" != -- ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+add=$2 copy_in=$4
+shift 4
+[ $# -eq 0 ] || shift
+disk=$(realpath --canonicalize-missing "$add")
+layers=$(dirname "$disk")/layers
+layer=ebpf-syscall
+later=$(sed --quiet "/^$layer\$/,\$p" "$(dirname "$0")/files/layers")
+mapfile -t stale <<<"$later"
+stale=("${stale[@]/#/$layers/}")
+copy_in=$(realpath "$copy_in")
+tree=/work/$(basename "$copy_in")
+jobs=$(nproc)
+checkout=$copy_in
+version=$(git -C "$checkout" describe --always --dirty --abbrev=12)
+url=
+remotes=$(git -C "$checkout" for-each-ref --contains HEAD \
+	--format='%(refname:lstrip=2)' refs/remotes)
+while read -r remote && [ -n "$remote" ]; do
+	site=$(git -C "$checkout" remote get-url "${remote%%/*}")
+	[[ $site == https://* ]] || continue
+	url=${site%.git}/commit/$(git -C "$checkout" rev-parse HEAD)
+	break
+done <<<"$remotes"
+prefix=/root/.local/lib/ebpf-syscall
+# kvio needs cargo, so only these are built.
+monitors=(syscall_monitor iouring_monitor nvme_tp_monitor nvme_uring_cmd_monitor mmap_readamp)
+
+PS4='$ ' && set -o xtrace
+rm --force --verbose "${stale[@]}"
+mkdir --parents --verbose "$layers"
+# A worktree's .git names a path that the disk lacks, so the commit comes from here.
+virt-customize --format qcow2 --add "$disk" \
+	--memsize 4096 --smp "$jobs" \
+	--mkdir /work --copy-in "$copy_in:/work" \
+	--run-command "make --directory=$tree clean" \
+	--run-command "make --directory=$tree --jobs=$jobs EBPF_SYSCALL_COMMIT=$version ${monitors[*]}" \
+	--run-command "rm --recursive --force $prefix" \
+	--run-command "make --directory=$tree install-tools prefix=$prefix INSTALL_PROGRAMS='${monitors[*]}'" \
+	--run-command "ln --symbolic --force --target-directory=/usr/local/bin $prefix/bin/*" \
+	--delete /work \
+	--write "$prefix/version:$version" \
+	--write "$prefix/url:$url" \
+	"$@"
+cp --verbose /dev/null "$layers/$layer"

@@ -643,6 +643,12 @@ logs.
   distribution, and the machines of every suite are overlays of it
   (section 9b). `engines/dagu/dags/blktests-disk.yaml` makes it over a
   layer of the packages alone, and makes both again each time it runs.
+  The image's 3 GiB held 2.4 GiB after blktests, and the monitors of
+  ebpf-syscall need 32 packages more, so the workflow resizes the
+  packages' layer to its `size` input, 10G, and the `grow` profile
+  grows the root, as the disk family does. The disk
+  is sparse, so a machine's overlay costs the host what the guest
+  writes, and not the size.
   The machine's own is a task of
   `qemu-system`, since a machine is what it works on, and it finds the
   family's files by the first word of the name, under

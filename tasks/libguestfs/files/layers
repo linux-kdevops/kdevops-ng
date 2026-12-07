@@ -6,5 +6,6 @@ install
 disk
 blktests
 fio
+ebpf-syscall
 pynfs
 fstests
