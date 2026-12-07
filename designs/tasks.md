@@ -479,7 +479,8 @@ format: its `validate` accepts every file a task leaves.
   does not show, so their logs do not name the file (section 5):
   `record` and `resume` of `tasks/blktests`, `install`, `perf` and
   `record` of `tasks/fio`, `compile_commands-from` and
-  `rust-analyzer-from` of `tasks/kernel`, and `config` of `tasks/vllm`.
+  `rust-analyzer-from` of `tasks/kernel`, `prepare`, `record` and
+  `start` of `tasks/kvcache`, and `config` of `tasks/vllm`.
 - No task removes a machine's drop-in. A developer removes the file and
   starts `qemu-system-generator.service`.
 
@@ -532,10 +533,10 @@ from (I1), and each says why it is named as it is:
   `vllm@.service`, which reads the copy `tasks/vllm/config` wrote.
 
 `--unit` of `tasks/krecords/run`, `tasks/kernel/record`,
-`tasks/fio/record` and `tasks/fio/passed` has the name of krecord's
-option and another value (I1). The task takes the directory that
-`tasks/systemd/run --directory` named, and krecord's `--unit` takes the
-`stderr` file in it.
+`tasks/fio/record`, `tasks/fio/passed` and `tasks/kvcache/record` has
+the name of krecord's option and another value (I1). The task takes the
+directory that `tasks/systemd/run --directory` named, and krecord's
+`--unit` takes the `stderr` file in it.
 
 A kernel task reads `ARCH` and `LLVM` from the environment (I2), and a
 QEMU task `CC` and `CXX`. A step names one on the unit's line, as

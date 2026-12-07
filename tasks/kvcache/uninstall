@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/kvcache/uninstall
+##
+## Remove what tasks/kvcache/install made: the link in ~/.local/bin:
+##
+##   tasks/kvcache/uninstall
+set -o errexit -o nounset -o pipefail
+if [ $# -ne 0 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+
+PS4='$ ' && set -o xtrace
+rm --force --verbose ~/.local/bin/kvcache-bench

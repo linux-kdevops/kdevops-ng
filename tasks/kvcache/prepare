@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/kvcache/prepare --output DIR --config FILE --unit NAME
+##
+## Keep in DIR what a sample of kvcache-bench against the running vLLM
+## that serves the configuration file FILE depends on, and write the
+## runtime environment that the monitors of the replay unit NAME read,
+## on the machine this runs on:
+##
+##   tasks/kvcache/prepare \
+##       --output ~/linux/build/logs/kvcache-start/swebench-realistic \
+##       --config tasks/vllm/files/configs/lmcache-fs.yaml \
+##       --unit kvcache-start-swebench-realistic.service
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --output ] || [ "${3-}" != --config ] ||
+	[ "${5-}" != --unit ] || [ $# -ne 6 ] || [ -z "${6%.service}" ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+output=$(realpath --canonicalize-missing "$2")
+server=vllm@$(basename "$4" .yaml).service
+run=${6%.service}
+files=$(realpath "$(dirname "$0")")/files
+krecords=$(realpath "$(dirname "$0")/../krecords/files")
+manager=(--user) runtime=${XDG_RUNTIME_DIR:-/run}
+[ "$EUID" -ne 0 ] || manager=() runtime=/run
+tier=$(systemctl "${manager[@]}" show --property=WorkingDirectory --value "$server")/l2
+# No PATH holds vllm: the server's unit names the one that answers.
+vllm=$(systemctl "${manager[@]}" show --property=ExecStart "$server" |
+	sed --quiet 's/.* path=\([^ ]*\) .*/\1/p')
+
+PS4='$ ' && set -o xtrace
+rm --recursive --force --verbose "$output/machine" "$output/server" \
+	"$output/summary.json" "$output/turns.json" "$output/failures.json" \
+	"$output/job.yaml" "$output/device" "$output/environment" "$output/dmon" \
+	"$output/compute-apps" "$output/disk" "$output/stat.before" \
+	"$output/stat.after" "${runtime:?}/${run:?}"
+mkdir --parents --verbose "$output/machine" "$runtime/$run"
+printf 'LOG=%s\n' "$output" >"$runtime/$run/environment"
+cp --verbose /proc/cpuinfo /proc/meminfo /proc/sys/kernel/arch "$output/machine"
+lscpu >"$output/machine/lscpu"
+cat /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor \
+	>"$output/machine/governor" 2>/dev/null || :
+# nvidia-smi comes with the driver, which no shell of Nix holds.
+PATH=$PATH:/usr/bin:/run/current-system/sw/bin nvidia-smi --query --xml-format \
+	>"$output/machine/nvidia-smi" 2>/dev/null || rm --force --verbose "$output/machine/nvidia-smi"
+if [ -d "$tier" ]; then
+	part=$(basename "$(findmnt --noheadings --output SOURCE --target "$tier")")
+	disk=$(basename "$(readlink --canonicalize "/sys/class/block/$part/..")")
+	[ -e "/sys/class/block/$part/partition" ] || disk=$part
+	[ -e "/sys/class/block/$disk/device/model" ] || {
+		echo "$0: $tier lies on $part, which is no partition of one device" >&2
+		exit 1
+	}
+	mkdir --verbose "$output/device"
+	PATH=/usr/local/bin:$PATH "$krecords/device" "$output/device" "$disk"
+	echo "$disk" >"$output/disk"
+	cp --verbose "/sys/class/block/$disk/stat" "$output/stat.before"
+fi
+PATH=/usr/local/bin:$(dirname "$vllm"):$PATH \
+	"$krecords/tools" "$output/machine/tools" "$files/tools"

@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/kvcache/record --directory DIR --unit DIR --machine NAME --config FILE --preset PRESET --shape HEX
+##
+## Write the record of the replay of PRESET that tasks/kvcache/start
+## left in the directory --unit names, a unit of tasks/systemd/run, as a
+## sample of the build in the Linux tree in DIR under the name of vLLM's
+## configuration file FILE. NAME is the running machine it ran in and HEX
+## its shape, or .host and an empty HEX on this host:
+##
+##   tasks/kvcache/record --directory ~/linux \
+##       --unit ~/linux/build/logs/kvcache-start/swebench-realistic \
+##       --machine .host --config tasks/vllm/files/configs/lmcache.yaml \
+##       --preset swebench-realistic --shape ''
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --directory ] || [ "${3-}" != --unit ] || [ "${5-}" != --machine ] ||
+	[ "${7-}" != --config ] || [ "${9-}" != --preset ] || [ "${11-}" != --shape ] ||
+	[ $# -ne 12 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+directory=$(realpath "$2") machine=$6 preset=${10} shape=${12}
+unit=$(realpath "$4")
+instance=$(basename "$8" .yaml)
+files=$(realpath "$(dirname "$0")")/files
+tasks=$(realpath "$(dirname "$0")/..")
+krecords=$tasks/krecords/files
+log=$directory/build/logs/kvcache-record
+release=$(<"$directory/build/include/config/kernel.release")
+virtual=()
+if [ "$machine" != .host ]; then
+	[ -n "$shape" ] || {
+		echo "$0: a run in a machine needs its --shape" >&2
+		exit 2
+	}
+	pid=$(systemctl --user show --property=MainPID --value "qemu-system@$machine.service")
+	virtual=(--qemu "$(readlink "/proc/$pid/exe")" --shape "$shape")
+elif [ -n "$shape" ]; then
+	echo "$0: a run on this host has no shape: give --shape ''" >&2
+	exit 2
+fi
+environment=()
+[ ! -f "$unit/environment" ] || mapfile -t environment <"$unit/environment"
+
+PS4='$ ' && set -o xtrace
+rm --recursive --force --verbose "$log"
+mkdir --parents --verbose "$log/cgroup"
+IFS=$'\t' read -r ran exit_status timestamp seconds \
+	< <(awk --file "$krecords/unit.awk" -v dir="$log" "$unit/stderr")
+if [ "$ran" != "$release" ]; then
+	echo "$0: the run in $unit was on the kernel ${ran:-of no unit}, not $release" >&2
+	exit 1
+fi
+if [ -z "$exit_status" ]; then
+	echo "$0: kvcache-bench did not run in $unit" >&2
+	exit 1
+fi
+started=$(date --utc --date="$timestamp" +%FT%TZ)
+output=kvcache-bench/$instance/$preset.json
+device=()
+if [ -d "$unit/device" ]; then
+	kept=$unit/device
+	jq --null-input --rawfile model "$kept/model" --rawfile size "$kept/size" \
+		--rawfile firmware "$kept/firmware" --rawfile transport "$kept/transport" \
+		--rawfile queue "$kept/queue" --slurpfile ctrl "$kept/id-ctrl.json" \
+		--slurpfile ns "$kept/id-ns.json" \
+		--from-file "$krecords/device.jq" >"$log/device.json"
+	model=$(jq --raw-output --from-file "$krecords/slug.jq" "$log/device.json")
+	output=kvcache-bench/$instance/$model/$preset.json
+	device=(--device "$log/device.json")
+fi
+: >"$log/metrics"
+if [ -f "$unit/summary.json" ]; then
+	jq --raw-output --from-file "$files/metrics.jq" "$unit/summary.json" >"$log/metrics"
+	[ ! -f "$unit/stat.after" ] ||
+		jq --null-input --raw-output --rawfile before "$unit/stat.before" \
+			--rawfile after "$unit/stat.after" --from-file "$files/stat.jq" >>"$log/metrics"
+	seconds=$(jq .wall_seconds "$unit/summary.json")
+fi
+cd "$directory"
+env "${environment[@]}" krecord sample --command "kvcache-bench --preset $preset" \
+	--output "$output" --exit "$exit_status" \
+	--started "$started" --seconds "$seconds" \
+	--machine "$unit/machine" "${virtual[@]}" "${device[@]}" \
+	--resources "$log/cgroup" --server "$unit/server" \
+	--metrics "$log/metrics" \
+	--job "$unit/job.yaml" --line "$log/unit" --output-file "$log/stderr" \
+	--config build/.config --configuration-file build/.config.name \
+	--producer kdevops-ng --producer-tree "$tasks"
+exit "$exit_status"

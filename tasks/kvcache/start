@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/kvcache/start --output DIR --config FILE --preset PRESET
+##
+## Replay kvcache-bench's preset PRESET once against the running vLLM
+## that serves the configuration file FILE, on the machine this runs on
+## and the kernel it runs, and keep the run's files in DIR:
+##
+##   tasks/kvcache/start \
+##       --output ~/linux/build/logs/kvcache-start/swebench-realistic \
+##       --config tasks/vllm/files/configs/lmcache.yaml \
+##       --preset swebench-realistic
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --output ] || [ "${3-}" != --config ] ||
+	[ "${5-}" != --preset ] || [ $# -ne 6 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+output=$(realpath --canonicalize-missing "$2") preset=$6
+server=vllm@$(basename "$4" .yaml).service
+manager=(--user)
+[ "$EUID" -ne 0 ] || manager=()
+
+PS4='$ ' && set -o xtrace
+mkdir --parents "$output"
+status=0
+kvcache-bench --preset "$preset" --output "$output" || status=$?
+echo "tool: EXIT_STATUS=$status" >&2
+if [ -d "$output/machine" ]; then
+	env | grep '^KVBENCH_' >"$output/environment" || :
+	cgroup=$(systemctl "${manager[@]}" show --property=ControlGroup --value "$server")
+	mkdir --parents "$output/server"
+	cp "/sys/fs/cgroup$cgroup"/{cgroup.procs,cpu.stat,cpu.pressure,io.stat,io.pressure,memory.events,memory.peak,memory.pressure,memory.stat,memory.swap.peak,pids.peak} \
+		"$output/server" 2>/dev/null || :
+	PATH=$PATH:/usr/bin:/run/current-system/sw/bin nvidia-smi \
+		--query-compute-apps=pid,used_memory --format=csv,noheader,nounits \
+		>"$output/compute-apps" 2>/dev/null || rm --force "$output/compute-apps"
+	[ ! -f "$output/disk" ] ||
+		cp "/sys/class/block/$(<"$output/disk")/stat" "$output/stat.after"
+	# The file the server read, which a host may have changed from the tree's.
+	job=$(systemctl "${manager[@]}" show --property=ExecStart "$server" |
+		sed --quiet 's/.* --config \([^ ]*\) .*/\1/p')
+	cp "$job" "$output/job.yaml"
+fi
+exit "$status"
