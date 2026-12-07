@@ -187,7 +187,6 @@
               # nixpkgs has neither Ubuntu's keyring nor distribution-gpg-keys:
               # the host provides those two.
               pkgs.curl
-              pkgs.guestfs-tools
               pkgs.dracut
               # What tasks/fio/record reads fio's JSON with.
               pkgs.jq
@@ -203,7 +202,9 @@
               pkgs.cargo
               # What tasks/kernel/clang-tidy runs.
               pkgs.clang-tools
-            ];
+            ]
+            # nixpkgs has libguestfs' appliance for x86 alone.
+            ++ pkgs.lib.optional (pkgs.lib.meta.availableOn pkgs.stdenv.hostPlatform pkgs.libguestfs-appliance) pkgs.guestfs-tools;
             # The kernel sets the flags it is built with itself.
             hardeningDisable = [ "all" ];
           };
