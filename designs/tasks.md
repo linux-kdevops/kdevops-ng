@@ -467,23 +467,45 @@ A task's environment holds more than I2 names:
   backslash: systemd reads `ReadWritePaths=` as a list of words and
   refuses the unit before the tool starts.
 
-These options name a value their tool has another word for, or none
-(I1):
+These options have no option or operand of their tool to take a name
+from (I1), and each says why it is named as it is:
 
-- `--device` of `tasks/fio/start` and `tasks/fio/perf` becomes the
-  `filename` of the job, through the variable the job file reads, and
-  `--job` is the name of a file under `tasks/fio/files/jobs` where fio
-  takes the file.
-- `--address` of `tasks/qemu-system/passthrough` becomes QEMU's `host=`
-  of a `vfio-pci` device, a second meaning of host in one task.
-- `--package` of `tasks/knix/closure-tree` becomes part of the input
-  that `nix build --override-input` takes.
+- `--address` of `tasks/qemu-system/passthrough` becomes `host=` of a
+  `vfio-pci` device. QEMU describes the property as the "Host PCI
+  address" of the device and writes `host=ADDR` in its own pages
+  (`hw/vfio/pci.c`, `docs/qdev-device-use.txt`), so the option takes
+  QEMU's word for the value. `--host` would be a third meaning of host.
+- `--package` of `tasks/knix/closure-tree` becomes the first half of
+  what `nix build --override-input` takes, `PACKAGE-src`, and
+  `--directory` the second, `git+file://DIR`. Nix's option takes two
+  values, and a task's option takes one.
 - `--version` of `tasks/pynfs/start` is the directory of pynfs whose
-  `testserver.py` runs, which pynfs has no option for.
+  `testserver.py` runs, `nfs4.0` or `nfs4.1`. pynfs has no option for
+  it, and the spelling is the one krecord's `--find` takes.
 - `--header-check` and `--sphinxdirs` are make's variables
-  `HEADER_CHECK` and `SPHINXDIRS` in lowercase.
+  `HEADER_CHECK` and `SPHINXDIRS`, in the form an option has. The task
+  hands each to make as an argument, `HEADER_CHECK=FILE`, so the log's
+  command line names the file.
 - `--directory` of the suite and fio tasks becomes the working
   directory of the unit, where a developer would `cd`.
+
+A kernel task reads `ARCH` and `LLVM` from the environment (I2), and a
+QEMU task `CC` and `CXX`. The log names each one that is set, as
+`--setenv=LLVM=1`. A variable left exported in a shell still changes
+the next task with nothing on its command line, which is what I3
+refuses for a task's own inputs. make takes both as arguments too,
+`LLVM=1 ARCH=arm64`, as it takes `HEADER_CHECK`, and a task hands them
+to it after `--` today. Three things keep that from replacing the
+environment:
+
+- A run with arguments after `--` files no record (I4), and a workflow
+  builds with LLVM for its records. The record would have to hold
+  make's arguments, or the two variables be options.
+- An option for each, `--llvm` and `--arch`, is one more word on every
+  one of some forty tasks: a usage line has one form, and no option of
+  it may be left out.
+- A task that takes them as arguments alone must drop them from its
+  environment, or both ways stay open.
 
 ## 9. Review
 
