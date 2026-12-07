@@ -364,7 +364,7 @@ def main() -> int:
     ap.add_argument("--preset", choices=sorted(PRESETS))
     ap.add_argument("--output", help="results directory, created")
     ap.add_argument(
-        "--endpoint", default=env("KVBENCH_ENDPOINT", "http://127.0.0.1:8000")
+        "--endpoint", default=env("KVBENCH_ENDPOINT", "http://127.0.0.1:8200")
     )
     ap.add_argument("--model", default=env("KVBENCH_MODEL", ""))
     ap.add_argument(
