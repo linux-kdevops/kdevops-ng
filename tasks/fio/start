@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/fio/start --directory DIR --machine NAME --job JOB --device PATH
+## Usage: tasks/fio/start --directory DIR --host NAME --job JOB --device PATH
 ##
 ## Run the fio job JOB once on the device PATH, in the machine NAME that
 ## boots the kernel the Linux tree in DIR built, or on this host, booted
@@ -8,13 +8,12 @@
 ## verdict. What fio printed and what the run depended on go to
 ## build/logs/fio-start/JOB/ of DIR, in place of the run before:
 ##
-##   tasks/fio/start --directory ~/linux --machine fio-mam-series \
+##   tasks/fio/start --directory ~/linux --host fio-mam-series \
 ##       --job atomic-write --device /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme0_1
 . "$(dirname "$0")/../common/task"
-: "${machine:?} ${job:?} ${device:?}"
+: "${host:?} ${job:?} ${device:?}"
 . "$(dirname "$0")/../common/kbuild"
 object=$job
-host=$machine
 # What the kernel counts of the unit, which after keeps for the record.
 # cgroup v2 always counts CPU time, so systemd 258 ignores CPUAccounting.
 settings+=(--property=IOAccounting=yes --property=MemoryAccounting=yes)

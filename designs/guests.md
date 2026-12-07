@@ -154,7 +154,7 @@ reset.
   transient unit of the guest's manager, reached with `systemd-run
   --host`, as a suite's start does (section 8). The disk holds no unit
   for it, so the line that installs in the guest is the line a real
-  machine runs. There root runs the same task by hand, with `--machine
+  machine runs. There root runs the same task by hand, with `--host
   .host`, and no workflow does: the developer's own service manager
   runs no unit as root.
 - The unit's `ExecStartPre=`, `tasks/kernel/files/efi-stub`, makes the
@@ -339,7 +339,7 @@ run the suite as a transient unit of the guest's system manager, reached with
 `systemd-run --host`, as `tasks/fio/start` runs fio (9b). Nothing is
 installed in the guest to run it, and the line the task logs is the
 whole of what ran (U4). In the guest, the same task runs as root with
-`--machine .host`, on root's own manager, so no second task runs the
+`--host .host`, on root's own manager, so no second task runs the
 suite inside the guest (`designs/machines.md`, 5).
 
 - blktests and fstests run as root with root's capabilities: they load

@@ -53,8 +53,8 @@ when the group is done:
    :caption: host
    :class: cmd-host
 
-   $ tasks/blktests/start --directory ~/linux --machine guest --group loop
-   $ tasks/blktests/start --directory ~/linux --machine guest --group block/001
+   $ tasks/blktests/start --directory ~/linux --host guest --group loop
+   $ tasks/blktests/start --directory ~/linux --host guest --group block/001
    $ tail --follow ~/linux/build/logs/blktests-start/guest/loop.stdout
 
 The task runs blktests' ``check`` as one unit of the guest's service
@@ -71,7 +71,7 @@ the guest, for example a run that a stopped workflow left there, the
 task joins it. The task then waits for that run and reports how it
 ended.
 
-In the guest, as root, you run the same command line with ``--machine
+In the guest, as root, you run the same command line with ``--host
 .host``. The group then runs on the guest's own service manager. The
 guest has your home at its host path, so the checkout and the tree are
 there under the same names as on the host. The guest's hostname is the
@@ -145,7 +145,7 @@ machine cannot run, each with its reasons:
    :caption: host
    :class: cmd-host
 
-   $ tasks/blktests/requirements --directory ~/linux --machine guest \
+   $ tasks/blktests/requirements --directory ~/linux --host guest \
        --group nvme
    nvme/047 (tr=loop) (test different queue types for fabric transports) [not run]
        nvme_trtype=loop is not supported in this test
@@ -563,7 +563,7 @@ and write their records with the base's tree:
    :caption: host
    :class: cmd-host
 
-   $ tasks/blktests/start --directory ~/linux-base --machine guest-base \
+   $ tasks/blktests/start --directory ~/linux-base --host guest-base \
        --group loop
    $ tasks/blktests/record --directory ~/linux-base --machine guest-base \
        --shape HEX

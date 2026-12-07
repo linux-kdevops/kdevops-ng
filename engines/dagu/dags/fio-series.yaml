@@ -80,7 +80,7 @@ steps:
       skipped: true
 
   - id: is_active_base
-    run: tasks/qemu-system/is-active --machine "${machine}-base"
+    run: tasks/qemu-system/is-active --host "${machine}-base"
     preconditions:
       - condition: "${alone}"
         expected: "true"
@@ -92,7 +92,7 @@ steps:
       interval_sec: 2
 
   - id: is_active_series
-    run: tasks/qemu-system/is-active --machine "${machine}-series"
+    run: tasks/qemu-system/is-active --host "${machine}-series"
     preconditions:
       - condition: "${alone}"
         expected: "true"

@@ -59,7 +59,7 @@ steps:
     run: tasks/qemu-system/start --machine blktests-requirements
 
   - id: qemu_system_is_active
-    run: tasks/qemu-system/is-active --machine blktests-requirements
+    run: tasks/qemu-system/is-active --host blktests-requirements
     retry_policy:
       limit: 60
       interval_sec: 2
@@ -73,6 +73,6 @@ steps:
         - id: blktests_requirements
           run: >-
             tasks/blktests/requirements --directory ${directory}
-            --machine blktests-requirements --group "${foreach.group}"
+            --host blktests-requirements --group "${foreach.group}"
           continue_on:
             failed: true

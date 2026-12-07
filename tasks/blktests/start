@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/blktests/start --directory DIR --machine NAME --group GROUP
+## Usage: tasks/blktests/start --directory DIR --host NAME --group GROUP
 ##
 ## Run the blktests group GROUP, or one test of it, in the machine NAME
 ## that boots the kernel the Linux tree in DIR built, or as root in the
 ## guest you are on where NAME is .host, and return when it is done. Its
 ## results go to build/logs/blktests-start/NAME/ of DIR:
 ##
-##   tasks/blktests/start --directory ~/linux --machine blktests-block \
+##   tasks/blktests/start --directory ~/linux --host blktests-block \
 ##       --group block
 ##
 ## A run of the group still going in the guest is joined, and waited for.
 . "$(dirname "$0")/../common/task"
-: "${machine:?} ${group:?}"
+: "${host:?} ${group:?}"
 . "$(dirname "$0")/../common/kbuild"
 . "$(dirname "$0")/../common/host"
 asked=$group

@@ -102,7 +102,7 @@ The firmware is SeaBIOS. The drop-in ``20-uefi.conf`` of
 :src:`tasks/qemu-system/files/drop-ins` changes the firmware to OVMF,
 using the paths of Debian's and Ubuntu's ``ovmf`` package. A kernel for
 OVMF is built with the ``uefi`` profile (:doc:`kernel`).
-Root runs the same task with ``--machine .host`` on a machine that a
+Root runs the same task with ``--host .host`` on a machine that a
 test owns (:doc:`kernel`).
 
 .. code-block:: console
@@ -110,7 +110,7 @@ test owns (:doc:`kernel`).
    :class: cmd-host
 
    $ tasks/qemu-system/machine-disk --machine disk-debian
-   $ tasks/kernel/install --directory ~/linux --machine disk-debian
+   $ tasks/kernel/install --directory ~/linux --host disk-debian
    $ tasks/qemu-system/restart --machine disk-debian
 
 .. code-block:: console

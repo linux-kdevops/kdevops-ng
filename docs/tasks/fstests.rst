@@ -121,7 +121,7 @@ met``. A test that the guest cannot run skips with its own reason.
    :class: cmd-host
 
    $ tasks/fstests/requirements --directory ~/linux \
-       --machine fstests-nfs-v42-series --group auto
+       --host fstests-nfs-v42-series --group auto
    skip=generic/001 requirements met
    skip=generic/003 atime related mount options have no effect on nfs
    ...
@@ -153,9 +153,9 @@ Run and records
    :class: cmd-host
 
    $ tasks/fstests/start --directory ~/linux \
-       --machine fstests-nfs-v42-series --group auto
+       --host fstests-nfs-v42-series --group auto
    $ tasks/fstests/start --directory ~/linux \
-       --machine fstests-nfs-v42-series --group generic/001
+       --host fstests-nfs-v42-series --group generic/001
    $ tasks/fstests/record --directory ~/linux \
        --machine fstests-nfs-v42-series --shape HEX
 
@@ -164,7 +164,7 @@ xunit -g auto``, or a single test, as ``check -R xunit generic/001``. It
 runs ``check`` in one unit of the guest's service manager, as root with
 root's capabilities. When a run of the same group or test is still going
 in the guest, ``start`` joins it. In the guest, as root, you run the same
-command line with ``--machine .host``, and the task reads the section
+command line with ``--host .host``, and the task reads the section
 from the guest's hostname (:doc:`blktests`).
 
 ``check`` exits 1 when a test failed. The unit counts that exit status

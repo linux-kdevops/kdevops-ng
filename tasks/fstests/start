@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/fstests/start --directory DIR --machine NAME --group WORD
+## Usage: tasks/fstests/start --directory DIR --host NAME --group WORD
 ##
 ## Run fstests in the guest of the machine NAME, which boots the kernel
 ## the Linux tree in DIR built, in the section its name says, and return
@@ -8,12 +8,12 @@
 ## a group, as auto, or a test, as generic/001. Its results go to
 ## build/logs/fstests-start/NAME/ of DIR:
 ##
-##   tasks/fstests/start --directory ~/linux --machine fstests-nfs-v42 \
+##   tasks/fstests/start --directory ~/linux --host fstests-nfs-v42 \
 ##       --group auto
 ##
 ## A run of WORD still going in the guest is joined, and waited for.
 . "$(dirname "$0")/../common/task"
-: "${machine:?} ${group:?}"
+: "${host:?} ${group:?}"
 . "$(dirname "$0")/../common/kbuild"
 . "$(dirname "$0")/../common/host"
 . "$(dirname "$0")/../common/fstests"

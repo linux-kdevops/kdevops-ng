@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/nvme/format --directory DIR --machine NAME --device PATH --lbaf N [-- ARGUMENT...]
+## Usage: tasks/nvme/format --directory DIR --host NAME --device PATH --lbaf N [-- ARGUMENT...]
 ##
 ## Format the NVMe namespace PATH with its LBA format N, erasing it, in
 ## the machine NAME that boots the kernel the Linux tree in DIR built: a
@@ -9,12 +9,11 @@
 ## --human-readable numbers the formats. What nvme printed goes to
 ## build/logs/nvme-format/ of DIR (docs/tasks/nvme.rst):
 ##
-##   tasks/nvme/format --directory ~/linux --machine fio-knix-series \
+##   tasks/nvme/format --directory ~/linux --host fio-knix-series \
 ##       --device /dev/disk/by-id/nvme-eui.0123456789abcdef --lbaf 2
 . "$(dirname "$0")/../common/task"
-: "${machine:?} ${device:?} ${lbaf:?}"
+: "${host:?} ${device:?} ${lbaf:?}"
 . "$(dirname "$0")/../common/kbuild"
-host=$machine
 privileged=yes
 . "$(dirname "$0")/../common/unit"
 

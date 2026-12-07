@@ -101,7 +101,7 @@ Run
    :caption: host
    :class: cmd-host
 
-   $ tasks/pynfs/start --directory ~/linux --machine pynfs-v41-series \
+   $ tasks/pynfs/start --directory ~/linux --host pynfs-v41-series \
        --group all
    $ tasks/pynfs/record --directory ~/linux --machine pynfs-v41-series \
        --shape HEX
@@ -128,7 +128,7 @@ out.
 ``testserver.py`` exits 0 when it ran, whatever its tests found.
 ``start`` therefore fails only when the run did not happen.
 :src:`is-active <tasks/pynfs/is-active>` says whether the unit is
-running. In the guest, as root, you run either task with ``--machine
+running. In the guest, as root, you run either task with ``--host
 .host``, and the task reads the version from the guest's hostname
 (:doc:`blktests`).
 

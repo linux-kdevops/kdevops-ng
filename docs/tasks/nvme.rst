@@ -25,13 +25,13 @@ protection information:
    :caption: host
    :class: cmd-host
 
-   $ tasks/nvme/format --directory ~/linux --machine fio-knix-series \
+   $ tasks/nvme/format --directory ~/linux --host fio-knix-series \
        --device /dev/disk/by-id/nvme-eui.0123456789abcdef --lbaf 2
 
 A format needs ``CAP_SYS_ADMIN``. In a guest the unit runs as root,
 which holds the controller through VFIO (:ref:`fio-passthrough`). On
 bare metal your own service manager runs no unit as root, and the task
-takes ``--machine .host`` from root alone. :cmd:`sudo` gives root a
+takes ``--host .host`` from root alone. :cmd:`sudo` gives root a
 ``PATH`` of its own, without the tools of the flake's shell, so root
 runs the host's :cmd:`nvme` there:
 

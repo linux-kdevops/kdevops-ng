@@ -37,7 +37,7 @@ steps:
   # A job that fails is filed too.
   - id: fio_start
     run: >-
-      tasks/fio/start --directory ${directory} --machine "${machine}"
+      tasks/fio/start --directory ${directory} --host "${machine}"
       --job "${job}" --device "${device}"
     continue_on:
       failed: true

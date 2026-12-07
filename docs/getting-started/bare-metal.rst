@@ -94,9 +94,9 @@ host, once for each build. Root also names the kernel of each boot:
    :class: cmd-host
 
    $ sudo tasks/kernel/install \
-       --directory ~/.local/state/b4/CHANGE-ID/base --machine .host
+       --directory ~/.local/state/b4/CHANGE-ID/base --host .host
    $ sudo tasks/kernel/install \
-       --directory ~/.local/state/b4/CHANGE-ID/series --machine .host
+       --directory ~/.local/state/b4/CHANGE-ID/series --host .host
    $ sudo grub-reboot 'Advanced options for Debian GNU/Linux>Debian GNU/Linux, with Linux VERSION'
    $ sudo reboot
 

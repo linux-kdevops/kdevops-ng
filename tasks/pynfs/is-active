@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/pynfs/is-active --machine NAME
+## Usage: tasks/pynfs/is-active --host NAME
 ##
 ## Say whether the guest of the machine NAME is running its tests now,
 ## as active=yes or active=no: tasks/pynfs/start's unit of them is
@@ -8,7 +8,7 @@
 ## is .host in the guest itself, as root. A guest that does not answer
 ## is active=unreachable, once ssh gave up on it:
 ##
-##   tasks/pynfs/is-active --machine pynfs-v41-series
+##   tasks/pynfs/is-active --host pynfs-v41-series
 . "$(dirname "$0")/../common/task"
 . "$(dirname "$0")/../common/host"
 . "$(dirname "$0")/../common/pynfs"

@@ -13,7 +13,7 @@ controller and host at once, which is how every run works today.
   holds the engine that receives the run, and the engine sends each
   workflow to a worker of its own on a host. A controller exists only
   where an engine does: a developer who runs a task by hand is on the
-  host, which has to be Linux, and names the machine with `--machine`.
+  host, which has to be Linux, and names the machine with `--host`.
   A controller needs no Linux tree, no KVM and no systemd, so a laptop
   of another operating system can be one. One machine may be both
   controller and host, with the engine and its tasks on it.
@@ -21,7 +21,10 @@ controller and host at once, which is how every run works today.
   and on the developer's service manager (principle 1). It holds the
   checkout, the tools, the trees and the records. It may run guests.
 - Machine under test. The machine that boots the kernel under test,
-  which a task names with `--machine`. It is one of two kinds:
+  which a task whose unit runs in it names with `--host`, systemd's
+  own option. systemd's `--machine` reaches a local container alone
+  (`src/libsystemd/sd-bus/bus-container.c`), so it names no guest. The
+  word host is the role above everywhere else. It is one of two kinds:
   - Guest. A virtual machine that a run makes on a host and removes
     again. Its method says where its system comes from: `disk`, an
     image that `tasks/libguestfs` prepares, or `knix`, a closure of
@@ -54,7 +57,7 @@ names here are controller, host, guest, bare-metal machine and runner.
   workflow prepares it as root, once. After that it works as a host:
   it runs guests and tests them in user mode. It may also be the
   machine under test itself: a workflow installs the tree's kernel on
-  it, restarts it, and runs a suite on it with `--machine .host`.
+  it, restarts it, and runs a suite on it with `--host .host`.
 
 ## 3. Root on each role
 
@@ -80,7 +83,7 @@ names here are controller, host, guest, bare-metal machine and runner.
 ## 4. Tasks, units and workflows by role
 
 A task does not know its role. It runs where it is started, and
-`--machine` names what it works on: a guest's name, or `.host` for the
+`--host` names what it works on: a guest's name, or `.host` for the
 machine it runs on (5). The same file therefore
 serves a host, a guest and a runner.
 
@@ -96,7 +99,7 @@ sends a workflow to another machine, as Dagu does with a worker.
 
 Two things say where work happens, and each has one owner.
 
-- The machine under test is an option of the task, `--machine NAME`. It
+- The machine under test is an option of the task, `--host NAME`. It
   is what the task works on, as `--device` is (I1), and the task holds
   nothing else of it: no address, no user, no key and no `ssh`.
   `systemctl --host` and `systemd-run --host` run the developer's `ssh`,
@@ -141,7 +144,7 @@ An engine does not reach the machine under test for a task:
   `ProxyCommand`, which is how ssh reaches a guest over vsock. Every
   engine would need its own way to a guest, which E3 does not ask for.
 - A developer or an engine can still run a task in the guest:
-  `ssh NAME tasks/blktests/start ... --machine .host` is the same task.
+  `ssh NAME tasks/blktests/start ... --host .host` is the same task.
 
 A guest is not a host that an engine sends steps to:
 
@@ -157,7 +160,7 @@ A guest is not a host that an engine sends steps to:
 A machine that no run made is a host: bare metal, or an instance of a
 cloud, booted into the kernel under test (`designs/guests.md`, 2a
 and 9b). The workflow runs
-there and its tasks take `--machine .host`, as `fio-host` does. Such a
+there and its tasks take `--host .host`, as `fio-host` does. Such a
 machine is not named with `--host` as it stands. A unit started with
 `--host` reads the checkout and writes its results at the host's
 paths, which only a guest that shares the developer's home has
@@ -171,7 +174,7 @@ what the machine shares with the host:
 - A guest of the host. A run makes it, its root takes the developer's
   key, and it mounts the developer's home at the host's paths
   (`designs/guests.md`, 5). A
-  task reaches it with `--machine NAME`.
+  task reaches it with `--host NAME`.
 - A remote machine: bare metal, an instance of a cloud, or a guest of
   another host. `~/.ssh/guests.conf` reaches it as it reaches a guest,
   and it shares no file with the host.
@@ -224,7 +227,7 @@ over ssh is closed.
 
 An unprivileged unit of a remote machine is a unit of the developer's
 manager there. Only a task started on that machine reaches it, with
-`--machine .host`, and the manager outlives the login where
+`--host .host`, and the manager outlives the login where
 `loginctl enable-linger` is set, which polkit allows a developer for
 their own account.
 
@@ -235,12 +238,12 @@ and no task changes for a remote one. The machine gets its files in
 one of two ways:
 
 - The host's paths are mounted on the machine, from a file system both
-  reach. `--machine NAME` then works as for a guest, the engine stays
+  reach. `--host NAME` then works as for a guest, the engine stays
   on the host, and the logs and records are written where `record`
   reads them. A kernel that crashes the machine takes no engine with
   it. Each build and each test's output crosses the network.
 - The machine is a host (5). It holds a checkout, the tools and the
-  tree, the workflow runs there, and its tasks take `--machine .host`,
+  tree, the workflow runs there, and its tasks take `--host .host`,
   as `fio-host` does. The engine sends the workflow: a Dagu worker on
   the machine takes the steps whose workflow asks for its labels, or
   the developer starts Dagu there over ssh. A crash of the kernel
@@ -287,7 +290,7 @@ needs, and leaves no line a developer can run again.
   it under `~/.local`, as root's files are never touched. A runner
   could keep that and automate only what needs root.
 - No workflow installs a kernel on a runner and restarts it. The task
-  exists (`tasks/kernel/install --machine .host`). What follows a
+  exists (`tasks/kernel/install --host .host`). What follows a
   restart is missing: the engine dies with the machine, so the run has
   to continue from another machine or from a unit that starts at boot.
 - No engine sends a workflow to a second machine, so controller and

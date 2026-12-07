@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/qemu-system/is-active --machine NAME
+## Usage: tasks/qemu-system/is-active --host NAME
 ##
 ## Say whether the guest of the machine NAME has booted, by whether its
 ## systemd has reached the target it boots to:
 ##
-##   tasks/qemu-system/is-active --machine guest
+##   tasks/qemu-system/is-active --host guest
 . "$(dirname "$0")/../common/task"
-: "${machine:?}"
+: "${host:?}"
 
 transcript
-systemctl --host "$machine" is-active default.target
+systemctl --host "$host" is-active default.target

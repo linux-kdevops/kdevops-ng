@@ -41,7 +41,7 @@ steps:
   # A guest takes no connection until its sshd listens: two minutes of
   # tries cover a boot.
   - id: qemu_system_is_active
-    run: tasks/qemu-system/is-active --machine "${machine}"
+    run: tasks/qemu-system/is-active --host "${machine}"
     retry_policy:
       limit: 60
       interval_sec: 2
@@ -57,7 +57,7 @@ steps:
         - id: pynfs_start
           run: >-
             tasks/pynfs/start --directory ${directory}
-            --machine "${machine}" --group "${foreach.word}"
+            --host "${machine}" --group "${foreach.word}"
         - id: pynfs_record
           depends: [pynfs_start]
           run: >-

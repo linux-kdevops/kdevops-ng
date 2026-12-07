@@ -65,7 +65,7 @@ steps:
       skipped: true
 
   - id: qemu_system_is_active
-    run: tasks/qemu-system/is-active --machine "${machine}"
+    run: tasks/qemu-system/is-active --host "${machine}"
     preconditions:
       - condition: "${machine}"
         expected: .host

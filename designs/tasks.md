@@ -459,11 +459,6 @@ A task's environment holds more than I2 names:
 These options keep a name that is not the one their tool gives the
 argument (I1):
 
-- `--machine` becomes `--host` of `systemctl` and `systemd-run` in the
-  13 tasks whose unit runs in the machine. systemd's own `--machine`
-  names a local container. The name stays: the same value is the
-  instance of `qemu-system@NAME.service` in the tasks beside them, and
-  a host is another role (`designs/machines.md`, 1).
 - `--directory` is make's name, and reaches `make --directory` in
   `tasks/fio/install` alone. Elsewhere it becomes
   `systemd-run --working-directory`, `git -C`, `go build -C`, or the

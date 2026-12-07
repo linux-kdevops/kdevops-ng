@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/blktests/requirements --directory DIR --machine NAME --group GROUP
+## Usage: tasks/blktests/requirements --directory DIR --host NAME --group GROUP
 ##
 ## Print the tests of the blktests group GROUP that the guest of the
 ## machine NAME cannot run, each with its reasons, without running one:
@@ -8,10 +8,10 @@
 ## the kernel the Linux tree in DIR built, and a blktests with
 ## --require-only. It leaves no record:
 ##
-##   tasks/blktests/requirements --directory ~/linux --machine guest \
+##   tasks/blktests/requirements --directory ~/linux --host guest \
 ##       --group nvme
 . "$(dirname "$0")/../common/task"
-: "${machine:?} ${group:?}"
+: "${host:?} ${group:?}"
 . "$(dirname "$0")/../common/kbuild"
 . "$(dirname "$0")/../common/host"
 asked=$group

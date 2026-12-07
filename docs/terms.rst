@@ -21,6 +21,10 @@ Actors
    Host
       The machine a :term:`developer <Developer>` runs tasks on.
 
+      In an option, ``--host`` keeps the meaning that :cmd:`systemctl` and
+      :cmd:`ssh` give it: the machine a command connects to, which here is
+      the :term:`machine <Machine>` under test.
+
       Avoid: *node*, *server*.
 
    Distribution
@@ -36,9 +40,11 @@ Machines
 .. glossary::
 
    Machine
-      What boots the kernel under test, which a task names with
-      ``--machine``. It is a :term:`guest <Guest>` or a bare-metal
-      machine, and ``.host`` names the one a task runs on.
+      What boots the kernel under test. It is a :term:`guest <Guest>` or
+      a bare-metal machine. A task whose unit runs in it names it with
+      ``--host``, as :cmd:`systemd-run` does, and ``.host`` names the one
+      the task runs on. A task of :src:`tasks/qemu-system` names a guest
+      with ``--machine``, the instance of its unit.
 
       Avoid: *node*, *target*, *box*.
 

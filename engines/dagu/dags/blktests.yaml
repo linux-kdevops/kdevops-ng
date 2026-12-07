@@ -42,7 +42,7 @@ steps:
   # A guest takes no connection until its sshd listens: two minutes of
   # tries cover a boot.
   - id: qemu_system_is_active
-    run: tasks/qemu-system/is-active --machine "${machine}"
+    run: tasks/qemu-system/is-active --host "${machine}"
     retry_policy:
       limit: 60
       interval_sec: 2
@@ -50,7 +50,7 @@ steps:
   # A group still running from a run cut off is joined: start waits for
   # it. Else what an earlier run left is filed and resumed.
   - id: blktests_is_active
-    run: engines/dagu/facts active -- tasks/blktests/is-active --machine "${machine}"
+    run: engines/dagu/facts active -- tasks/blktests/is-active --host "${machine}"
     outputs:
       - name: active
 
@@ -86,7 +86,7 @@ steps:
       skipped: true
 
   - id: qemu_system_is_active_again
-    run: tasks/qemu-system/is-active --machine "${machine}"
+    run: tasks/qemu-system/is-active --host "${machine}"
     retry_policy:
       limit: 60
       interval_sec: 2
@@ -103,7 +103,7 @@ steps:
         - id: blktests_start
           run: >-
             tasks/blktests/start --directory ${directory}
-            --machine "${machine}" --group "${foreach.word}"
+            --host "${machine}" --group "${foreach.word}"
         - id: blktests_record
           depends: [blktests_start]
           run: >-

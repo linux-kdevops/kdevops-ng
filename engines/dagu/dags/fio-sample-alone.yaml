@@ -35,7 +35,7 @@ steps:
     run: tasks/qemu-system/start --machine "${machine}"
 
   - id: qemu_system_is_active
-    run: tasks/qemu-system/is-active --machine "${machine}"
+    run: tasks/qemu-system/is-active --host "${machine}"
     retry_policy:
       limit: 60
       interval_sec: 2

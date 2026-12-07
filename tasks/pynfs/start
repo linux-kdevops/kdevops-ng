@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/pynfs/start --directory DIR --machine NAME --group WORD
+## Usage: tasks/pynfs/start --directory DIR --host NAME --group WORD
 ##
 ## Run pynfs in the guest of the machine NAME, which boots the kernel the
 ## Linux tree in DIR built, against the guest's own NFS server, for the
@@ -9,9 +9,9 @@
 ## flags ask for, or the code of one test (docs/tasks/pynfs.rst). Its
 ## results go to build/logs/pynfs-start/NAME/:
 ##
-##   tasks/pynfs/start --directory ~/linux --machine pynfs-v41-series --group all
+##   tasks/pynfs/start --directory ~/linux --host pynfs-v41-series --group all
 . "$(dirname "$0")/../common/task"
-: "${machine:?} ${group:?}"
+: "${host:?} ${group:?}"
 . "$(dirname "$0")/../common/kbuild"
 . "$(dirname "$0")/../common/host"
 . "$(dirname "$0")/../common/pynfs"

@@ -1,20 +1,19 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/kernel/install --directory DIR --machine NAME [-- ARGUMENT...]
+## Usage: tasks/kernel/install --directory DIR --host NAME [-- ARGUMENT...]
 ##
 ## Install the kernel built in build/ of the Linux tree in DIR in the
 ## machine NAME, as root, with make's modules_install and install, the
 ## way its distribution installs its own. NAME is a guest of the disk
 ## family, or .host for root on a machine that a test owns:
 ##
-##   tasks/kernel/install --directory ~/linux --machine disk-debian
+##   tasks/kernel/install --directory ~/linux --host disk-debian
 ##
 ## Its tool's output goes to stdout and stderr in
 ## build/logs/kernel-install/ of DIR.
 . "$(dirname "$0")/../common/task"
-: "${machine:?}"
+: "${host:?}"
 . "$(dirname "$0")/../common/kbuild"
-host=$machine
 # installkernel writes the image, the initramfs and the bootloader's entry.
 privileged=yes
 . "$(dirname "$0")/../common/unit"

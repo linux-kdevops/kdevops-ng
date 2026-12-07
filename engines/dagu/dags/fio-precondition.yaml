@@ -38,7 +38,7 @@ steps:
       skipped: true
 
   - id: qemu_system_is_active
-    run: tasks/qemu-system/is-active --machine "${machine}"
+    run: tasks/qemu-system/is-active --host "${machine}"
     preconditions:
       - condition: "${machine}"
         expected: .host
@@ -51,7 +51,7 @@ steps:
 
   - id: fio_start
     run: >-
-      tasks/fio/start --directory ${directory} --machine "${machine}"
+      tasks/fio/start --directory ${directory} --host "${machine}"
       --job precondition --device "${device}"
 
   - id: fio_passed

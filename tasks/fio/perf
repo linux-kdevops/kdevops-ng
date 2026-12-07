@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/fio/perf --directory DIR --machine NAME --job JOB --device PATH
+## Usage: tasks/fio/perf --directory DIR --host NAME --job JOB --device PATH
 ##
 ## Run the fio job JOB once on the device PATH under perf record, in the
 ## guest NAME that boots the kernel the Linux tree in DIR built, whose
@@ -8,13 +8,12 @@
 ## sampling takes time from the job. perf.data and report, what perf
 ## report prints of it, go to build/logs/fio-perf/JOB/ of DIR:
 ##
-##   tasks/fio/perf --directory ~/linux --machine fio-mam-series \
+##   tasks/fio/perf --directory ~/linux --host fio-mam-series \
 ##       --job atomic-write --device /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme0_1
 . "$(dirname "$0")/../common/task"
-: "${machine:?} ${job:?} ${device:?}"
+: "${host:?} ${job:?} ${device:?}"
 . "$(dirname "$0")/../common/kbuild"
 object=$job
-host=$machine
 privileged=yes
 . "$(dirname "$0")/../common/unit"
 . "$(dirname "$0")/../common/fio"

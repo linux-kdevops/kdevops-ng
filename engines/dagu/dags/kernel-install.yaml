@@ -25,7 +25,7 @@ steps:
   # A guest takes no connection until its sshd listens: two minutes of
   # tries cover a boot.
   - id: qemu_system_is_active
-    run: tasks/qemu-system/is-active --machine "${machine}"
+    run: tasks/qemu-system/is-active --host "${machine}"
     retry_policy:
       limit: 60
       interval_sec: 2
@@ -33,13 +33,13 @@ steps:
   - id: kernel_install
     run: >-
       tasks/kernel/install --directory ${directory}
-      --machine "${machine}"
+      --host "${machine}"
 
   - id: qemu_system_restart
     run: tasks/qemu-system/restart --machine "${machine}"
 
   - id: qemu_system_is_active_again
-    run: tasks/qemu-system/is-active --machine "${machine}"
+    run: tasks/qemu-system/is-active --host "${machine}"
     retry_policy:
       limit: 60
       interval_sec: 2

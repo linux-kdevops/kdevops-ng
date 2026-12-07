@@ -29,7 +29,7 @@ steps:
   # A guest takes no connection until its sshd listens: two minutes of
   # tries cover a boot.
   - id: qemu_system_is_active
-    run: tasks/qemu-system/is-active --machine "${machine}"
+    run: tasks/qemu-system/is-active --host "${machine}"
     retry_policy:
       limit: 60
       interval_sec: 2
@@ -37,4 +37,4 @@ steps:
   - id: fstests_requirements
     run: >-
       tasks/fstests/requirements --directory ${directory}
-      --machine "${machine}" --group "${group}"
+      --host "${machine}" --group "${group}"

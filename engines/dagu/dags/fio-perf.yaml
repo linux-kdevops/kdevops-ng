@@ -29,12 +29,12 @@ steps:
     run: tasks/qemu-system/start --machine "${machine}"
 
   - id: qemu_system_is_active
-    run: tasks/qemu-system/is-active --machine "${machine}"
+    run: tasks/qemu-system/is-active --host "${machine}"
     retry_policy:
       limit: 60
       interval_sec: 2
 
   - id: fio_perf
     run: >-
-      tasks/fio/perf --directory ${directory} --machine "${machine}"
+      tasks/fio/perf --directory ${directory} --host "${machine}"
       --job "${job}" --device "${device}"

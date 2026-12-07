@@ -60,7 +60,7 @@ that machine.
 
 ## 3. How a suite runs
 
-`tasks/SUITE/start --directory DIR --machine NAME ...` runs the suite
+`tasks/SUITE/start --directory DIR --host NAME ...` runs the suite
 once on the kernel the Linux tree in DIR built, as one transient unit of
 `tasks/common/unit`.
 

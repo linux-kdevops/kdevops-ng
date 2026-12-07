@@ -173,15 +173,15 @@ Run a job
 
 :src:`tasks/fio/start` runs a job once on the kernel that a Linux tree
 built. The job runs in the machine that boots that kernel or, with
-``--machine .host``, on this host booted into it:
+``--host .host``, on this host booted into it:
 
 .. code-block:: console
    :caption: host
    :class: cmd-host
 
-   $ tasks/fio/start --directory ~/linux --machine fio-atomic-series \
+   $ tasks/fio/start --directory ~/linux --host fio-atomic-series \
        --job atomic-merge --device /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme0_1
-   $ tasks/fio/start --directory ~/linux --machine .host \
+   $ tasks/fio/start --directory ~/linux --host .host \
        --job atomic-write --device /dev/disk/by-id/nvme-eui.0123456789abcdef
 
 The device is a link of ``/dev/disk/by-id``, which names the same
@@ -351,7 +351,7 @@ second for as long as fio runs:
    :caption: host
    :class: cmd-host
 
-   $ tasks/fio/perf --directory ~/linux --machine fio-mam-series \
+   $ tasks/fio/perf --directory ~/linux --host fio-mam-series \
        --job atomic-write --device /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme0_1
 
 The task writes ``perf.data`` to ``build/logs/fio-perf/JOB/`` of the

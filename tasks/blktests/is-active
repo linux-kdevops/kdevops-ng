@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/blktests/is-active --machine NAME
+## Usage: tasks/blktests/is-active --host NAME
 ##
 ## Say whether the guest of the machine NAME runs a group or a test of
 ## blktests now, as active=yes or active=no, by whether a unit of
@@ -8,7 +8,7 @@
 ## guest itself, as root. A guest that does not answer is
 ## active=unreachable, once ssh gave up on it:
 ##
-##   tasks/blktests/is-active --machine blktests-nvme-tcp-series
+##   tasks/blktests/is-active --host blktests-nvme-tcp-series
 . "$(dirname "$0")/../common/task"
 . "$(dirname "$0")/../common/host"
 . "$(dirname "$0")/../common/manager"
