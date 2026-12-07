@@ -118,7 +118,10 @@
           pkgsUnstable = import nixpkgs-unstable {
             inherit (final.stdenv.hostPlatform) system;
             inherit (final) config;
-            overlays = [ (import ./overlays/nccl.nix) ];
+            overlays = [
+              (import ./overlays/nccl.nix)
+              (import ./overlays/cuda-version.nix)
+            ];
           };
         };
         fio = import ./overlays/fio/overlay.nix;
@@ -169,11 +172,13 @@
       # packages, for a host that is not NixOS:
       #   nix build .#cuda.vllm
       # A host with one GPU generation narrows the build to it by
-      # overriding cudaCapabilities, as profiles.gpu does for a system.
+      # overriding cudaCapabilities, and names in cudaVersion the release
+      # its driver takes, as profiles.gpu does for a system.
       legacyPackages = nixpkgs.lib.genAttrs systems (system: {
         cuda = nixpkgs.lib.makeOverridable (
           {
             cudaCapabilities ? [ ],
+            cudaVersion ? null,
           }:
           let
             pkgs = import nixpkgs {
@@ -183,7 +188,8 @@
                 allowUnfree = true;
                 cudaSupport = true;
               }
-              // nixpkgs.lib.optionalAttrs (cudaCapabilities != [ ]) { inherit cudaCapabilities; };
+              // nixpkgs.lib.optionalAttrs (cudaCapabilities != [ ]) { inherit cudaCapabilities; }
+              // nixpkgs.lib.optionalAttrs (cudaVersion != null) { inherit cudaVersion; };
             };
           in
           {

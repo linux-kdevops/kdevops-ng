@@ -50,6 +50,17 @@ in
     '';
   };
 
+  options.knix.gpu.cudaVersion = lib.mkOption {
+    type = lib.types.nullOr lib.types.str;
+    default = null;
+    example = "13.0";
+    description = ''
+      CUDA release to build with, which is the newest that the NVIDIA
+      driver of the machine takes: nvidia-smi prints it as "CUDA
+      Version". Null keeps nixpkgs' default, the newest.
+    '';
+  };
+
   config = {
     assertions = [
       {
@@ -62,7 +73,8 @@ in
       allowUnfree = true;
       cudaSupport = true;
     }
-    // lib.optionalAttrs (cfg.cudaCapabilities != [ ]) { inherit (cfg) cudaCapabilities; };
+    // lib.optionalAttrs (cfg.cudaCapabilities != [ ]) { inherit (cfg) cudaCapabilities; }
+    // lib.optionalAttrs (cfg.cudaVersion != null) { inherit (cfg) cudaVersion; };
 
     # libcuda and the other driver libraries, at /run/opengl-driver/lib
     # where CUDA applications look for them.
