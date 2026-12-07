@@ -3,9 +3,9 @@
 
 [QEMU]
 device=vhost-vsock-pci-non-transitional,guest-cid=@cid@
-kernel=@directory@/build/arch/x86_64/boot/bzImage
+kernel=@directory@/build/@kernel@
 initrd=@system@/initrd
-append=console=ttyS0 root=tmpfs init=@system@/init TERM=dumb systemd.hostname=%i@crash@
+append=console=@console@ root=tmpfs init=@system@/init TERM=dumb systemd.hostname=%i@crash@
 
 [virtiofsd]
 shared-dir=/nix/store

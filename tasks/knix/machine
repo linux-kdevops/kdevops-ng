@@ -29,6 +29,12 @@ state=${XDG_STATE_HOME:-$HOME/.local/state}/knix/$closure
 config=${XDG_CONFIG_HOME:-$HOME/.config}/qemu/systemd
 # From the name, so two tasks at once take no number twice.
 cid=$((16#$(printf '%s' "$machine" | sha256sum | cut --characters=1-7) + 3))
+# KVM runs a guest of the host's architecture alone, so the kernel's
+# image and the console are the host's.
+case $(uname --machine) in
+aarch64) kernel=arch/arm64/boot/Image console=ttyAMA0 ;;
+*) kernel=arch/x86_64/boot/bzImage console=ttyS0 ;;
+esac
 
 PS4='$ ' && set -o xtrace
 # The store path, not the link: a later build moves the link.
@@ -38,6 +44,7 @@ mkdir --parents --verbose "$config" "$state/machines"
 nix build "$system" --out-link "$state/machines/$machine"
 sed --expression="s|@cid@|$cid|" --expression="s|@directory@|$tree|" \
 	--expression="s|@system@|$system|g" \
+	--expression="s|@kernel@|$kernel|" --expression="s|@console@|$console|" \
 	--expression="s|@crash@|${cmdline:+ $cmdline}|" \
 	"$files/template.qemu" | tee "$config/$machine.qemu.new"
 mv --force --verbose "$config/$machine.qemu.new" "$config/$machine.qemu"
