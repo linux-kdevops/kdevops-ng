@@ -1,0 +1,363 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Daniel Gomez <da.gomez@samsung.com>
+Date: Tue, 8 Dec 2026 00:46:38 +0100
+Subject: [PATCH] man: say how each monitor runs as a Type=notify unit
+
+The monitors report READY=1 and STOPPING=1 to the service manager, and
+no page says so, nor which capabilities a unit has to leave them.
+
+Add a SYSTEMD section to each page: when the tool reports ready and
+stopping, what systemctl stop does to it, and a unit that carries the
+smallest capability set the tool ran with.
+
+The sets were found by running each unit under systemd 262 in a QEMU
+guest on Debian's 6.18.15 kernel, where kernel.unprivileged_bpf_disabled
+is 2 and nvme_core is a module:
+
+ - A tp_btf program on a tracepoint of the kernel image loads and
+   attaches as a dynamic user with CAP_BPF and CAP_PERFMON.  With
+   either alone the load fails with EPERM.
+ - A tracepoint or function of a module needs CAP_SYS_ADMIN, which the
+   kernel requires to list BTF objects and open one by its ID; with
+   CAP_BPF and CAP_PERFMON libbpf does not find the type, ESRCH.
+ - A program attached through perf_event_open(2) needs tracefs, which
+   only root reads, and at kernel.perf_event_paranoid 3 the call fails
+   with EACCES unless the caller has CAP_SYS_ADMIN.  At 2, root with
+   CAP_BPF and CAP_PERFMON attaches.
+
+That CAP_BPF and CAP_PERFMON are enough for nvme_tp_monitor where the
+NVMe core driver is built in follows from the first result and was not
+run: the guest's driver is a module.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Signed-off-by: Daniel Gomez <da.gomez@samsung.com>
+---
+ man/iouring_monitor.1        | 55 +++++++++++++++++++++++++++++++++++-
+ man/mmap_readamp.1           | 53 +++++++++++++++++++++++++++++++++-
+ man/nvme_tp_monitor.1        | 52 +++++++++++++++++++++++++++++++++-
+ man/nvme_uring_cmd_monitor.1 | 49 +++++++++++++++++++++++++++++++-
+ man/syscall_monitor.1        | 54 ++++++++++++++++++++++++++++++++++-
+ 5 files changed, 258 insertions(+), 5 deletions(-)
+
+diff --git a/man/iouring_monitor.1 b/man/iouring_monitor.1
+index 19e27a1..91d75c0 100644
+--- a/man/iouring_monitor.1
++++ b/man/iouring_monitor.1
+@@ -182,8 +182,61 @@ or one of those counted as
+ .SH PRIVACY
+ The trace contains process and request metadata.  It does not copy IO payloads,
+ but identifiers, lengths, and timing can still reveal workload structure.
++.SH SYSTEMD
++The tool speaks the
++.BR sd_notify (3)
++protocol, so a unit can run it with
++.BR Type=notify .
++It sends
++.B READY=1
++once every program is loaded and attached and SIGINT and SIGTERM are
++handled, with a
++.B STATUS=
++line that names the mode and the PID filter.
++A unit with
++.B Requires=
++and
++.B After=
++on the monitor's unit is started only after that report.
++The tool sends
++.B STOPPING=1
++when a signal or
++.B \-\-dur
++ends the capture, before it writes what is left.
++.B systemctl stop
++sends SIGTERM: the tool writes its output and exits 0, and the unit ends
++with the result
++.BR success .
++Without
++.B NOTIFY_SOCKET
++in the environment nothing is sent.
++.PP
++Summary mode needs CAP_BPF and CAP_PERFMON and runs as any user:
++.PP
++.EX
++[Unit]
++Description=io_uring read and write summary
++
++[Service]
++Type=notify
++ExecStart=/usr/bin/iouring_monitor \-\-summary \-\-jsonl /var/lib/iouring_monitor/summary.jsonl
++DynamicUser=yes
++StateDirectory=iouring_monitor
++CapabilityBoundingSet=CAP_BPF CAP_PERFMON
++AmbientCapabilities=CAP_BPF CAP_PERFMON
++.EE
++.PP
++Stream mode needs the same two, and one of its programs
++attaches through
++.BR perf_event_open (2).
++It reads tracefs, which belongs to root, and where
++.B kernel.perf_event_paranoid
++is 3, a level Debian's kernels add, it needs CAP_SYS_ADMIN in place of
++the two.
+ .SH SEE ALSO
+ .BR kvio (1),
+ .BR syscall_monitor (1),
+ .BR nvme_uring_cmd_monitor (1),
+-.BR nvme_tp_monitor (1)
++.BR nvme_tp_monitor (1),
++.BR systemd.service (5),
++.BR sd_notify (3)
+diff --git a/man/mmap_readamp.1 b/man/mmap_readamp.1
+index 7d6bf03..bffbda8 100644
+--- a/man/mmap_readamp.1
++++ b/man/mmap_readamp.1
+@@ -42,6 +42,57 @@ witnesses together when making a read-amplification claim.
+ .SH REQUIREMENTS
+ Requires root privileges, BTF for the running kernel, and kernel functions
+ compatible with the generated eBPF skeleton.
++.SH SYSTEMD
++The tool speaks the
++.BR sd_notify (3)
++protocol, so a unit can run it with
++.BR Type=notify .
++It sends
++.B READY=1
++once every program is loaded and attached and SIGINT and SIGTERM are
++handled, with a
++.B STATUS=
++line that names the thread group traced, 0 for all.
++A unit with
++.B Requires=
++and
++.B After=
++on the monitor's unit is started only after that report.
++The tool sends
++.B STOPPING=1
++when a signal or
++.B \-\-dur
++ends the capture, before it writes what is left.
++.B systemctl stop
++sends SIGTERM: the tool writes its output and exits 0, and the unit ends
++with the result
++.BR success .
++Without
++.B NOTIFY_SOCKET
++in the environment nothing is sent.
++.PP
++The tool needs CAP_BPF and CAP_PERFMON, and runs as root:
++.PP
++.EX
++[Unit]
++Description=Page fault read amplification
++
++[Service]
++Type=notify
++ExecStart=/usr/bin/mmap_readamp \-\-jsonl /var/lib/mmap_readamp/tables.jsonl
++StateDirectory=mmap_readamp
++CapabilityBoundingSet=CAP_BPF CAP_PERFMON
++.EE
++.PP
++Most of its programs
++attach through
++.BR perf_event_open (2).
++The tool reads tracefs, which belongs to root, and where
++.B kernel.perf_event_paranoid
++is 3, a level Debian's kernels add, it needs CAP_SYS_ADMIN in place of
++the two.
+ .SH SEE ALSO
+ .BR kvio (1),
+-.BR nvme_tp_monitor (1)
++.BR nvme_tp_monitor (1),
++.BR systemd.service (5),
++.BR sd_notify (3)
+diff --git a/man/nvme_tp_monitor.1 b/man/nvme_tp_monitor.1
+index f84397e..a6e7b2b 100644
+--- a/man/nvme_tp_monitor.1
++++ b/man/nvme_tp_monitor.1
+@@ -258,8 +258,58 @@ identity.  It therefore cannot certify path behavior.  Capture each namespace
+ separately.  A single LBA size cannot decode an unfiltered capture spanning
+ namespaces with different formats, and kvio rejects that capture as replay
+ input.
++.SH SYSTEMD
++The tool speaks the
++.BR sd_notify (3)
++protocol, so a unit can run it with
++.BR Type=notify .
++It sends
++.B READY=1
++once every program is loaded and attached and SIGINT and SIGTERM are
++handled, with a
++.B STATUS=
++line that names the mode and the disk.
++A unit with
++.B Requires=
++and
++.B After=
++on the monitor's unit is started only after that report.
++The tool sends
++.B STOPPING=1
++when a signal or
++.B \-\-dur
++ends the capture, before it writes what is left.
++.B systemctl stop
++sends SIGTERM: the tool writes its output and exits 0, and the unit ends
++with the result
++.BR success .
++Without
++.B NOTIFY_SOCKET
++in the environment nothing is sent.
++.PP
++With the NVMe core driver built as a module the tool needs CAP_SYS_ADMIN,
++which the kernel asks for to look a module's types up, and runs as any
++user:
++.PP
++.EX
++[Unit]
++Description=NVMe command summary of nvme0n1
++
++[Service]
++Type=notify
++ExecStart=/usr/bin/nvme_tp_monitor \-\-summary \-\-disk nvme0n1 \-\-jsonl /var/lib/nvme_tp_monitor/summary.jsonl
++DynamicUser=yes
++StateDirectory=nvme_tp_monitor
++CapabilityBoundingSet=CAP_SYS_ADMIN
++AmbientCapabilities=CAP_SYS_ADMIN
++.EE
++.PP
++With the driver built into the kernel, CAP_BPF and CAP_PERFMON take its
++place.
+ .SH SEE ALSO
+ .BR kvio (1),
+ .BR syscall_monitor (1),
+ .BR nvme_uring_cmd_monitor (1),
+-.BR iouring_monitor (1)
++.BR iouring_monitor (1),
++.BR systemd.service (5),
++.BR sd_notify (3)
+diff --git a/man/nvme_uring_cmd_monitor.1 b/man/nvme_uring_cmd_monitor.1
+index f2f3a2d..5df43ec 100644
+--- a/man/nvme_uring_cmd_monitor.1
++++ b/man/nvme_uring_cmd_monitor.1
+@@ -90,8 +90,55 @@ Check the final loss and completeness fields before treating a capture as
+ complete.  This monitor covers the io_uring NVMe passthrough path; use
+ .BR nvme_tp_monitor (1)
+ for namespace-wide driver tracepoints independent of the submitting API.
++.SH SYSTEMD
++The tool speaks the
++.BR sd_notify (3)
++protocol, so a unit can run it with
++.BR Type=notify .
++It sends
++.B READY=1
++once every program is loaded and attached and SIGINT and SIGTERM are
++handled, with a
++.B STATUS=
++line that names the PID filter and whether completions are traced.
++A unit with
++.B Requires=
++and
++.B After=
++on the monitor's unit is started only after that report.
++The tool sends
++.B STOPPING=1
++when a signal or
++.B \-\-dur
++ends the capture, before it writes what is left.
++.B systemctl stop
++sends SIGTERM: the tool writes its output and exits 0, and the unit ends
++with the result
++.BR success .
++Without
++.B NOTIFY_SOCKET
++in the environment nothing is sent.
++.PP
++The tool attaches to functions of the NVMe core driver.  With the driver
++built as a module it needs CAP_SYS_ADMIN, which the kernel asks for to
++look a module's types up, and runs as any user:
++.PP
++.EX
++[Unit]
++Description=NVMe passthrough command capture
++
++[Service]
++Type=notify
++ExecStart=/usr/bin/nvme_uring_cmd_monitor \-\-jsonl /var/lib/nvme_uring_cmd_monitor/capture.jsonl
++DynamicUser=yes
++StateDirectory=nvme_uring_cmd_monitor
++CapabilityBoundingSet=CAP_SYS_ADMIN
++AmbientCapabilities=CAP_SYS_ADMIN
++.EE
+ .SH SEE ALSO
+ .BR kvio (1),
+ .BR syscall_monitor (1),
+ .BR iouring_monitor (1),
+-.BR nvme_tp_monitor (1)
++.BR nvme_tp_monitor (1),
++.BR systemd.service (5),
++.BR sd_notify (3)
+diff --git a/man/syscall_monitor.1 b/man/syscall_monitor.1
+index 79bd4d2..1b4a145 100644
+--- a/man/syscall_monitor.1
++++ b/man/syscall_monitor.1
+@@ -184,9 +184,61 @@ at once; the record then carries the argument and the working directory.
+ The capture contains process names, paths, descriptors, offsets, sizes
+ and timing.  It does not copy file payloads, but the metadata can
+ identify users, files and access patterns.  Review it before sharing.
++.SH SYSTEMD
++The tool speaks the
++.BR sd_notify (3)
++protocol, so a unit can run it with
++.BR Type=notify .
++It sends
++.B READY=1
++once every program is loaded and attached and SIGINT and SIGTERM are
++handled, with a
++.B STATUS=
++line that names the thread group recorded, 0 for all.
++A unit with
++.B Requires=
++and
++.B After=
++on the monitor's unit is started only after that report.
++The tool sends
++.B STOPPING=1
++when a signal,
++.B \-\-duration
++or the exit of the command
++ends the capture, before it writes what is left.
++.B systemctl stop
++sends SIGTERM: the tool writes its output and exits 0, and the unit ends
++with the result
++.BR success .
++Without
++.B NOTIFY_SOCKET
++in the environment nothing is sent.
++.PP
++The tool needs CAP_BPF and CAP_PERFMON, and runs as root:
++.PP
++.EX
++[Unit]
++Description=File system call capture
++
++[Service]
++Type=notify
++ExecStart=/usr/bin/syscall_monitor \-\-quiet \-\-jsonl\-out /var/lib/syscall_monitor/capture.jsonl
++StateDirectory=syscall_monitor
++CapabilityBoundingSet=CAP_BPF CAP_PERFMON
++.EE
++.PP
++It
++attaches through
++.BR perf_event_open (2).
++It reads tracefs, which belongs to root, and where
++.B kernel.perf_event_paranoid
++is 3, a level Debian's kernels add, it needs CAP_SYS_ADMIN in place of
++the two.
+ .SH SEE ALSO
+ .BR syscall_replayer (1),
+ .BR mmap_readamp (1),
+ .BR iouring_monitor (1),
+ .BR nvme_tp_monitor (1),
+-.BR kvio (1)
++.BR kvio (1),
++.BR systemd.service (5),
++.BR sd_notify (3)
