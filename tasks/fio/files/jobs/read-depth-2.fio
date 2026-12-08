@@ -4,7 +4,7 @@
 ; whatever the jobs before it wrote. A block never written costs the
 ; device no read of its media.
 
-[read-depth-2]
+[global]
 rw=read
 bs=16k
 ioengine=io_uring
@@ -19,5 +19,10 @@ size=${REGION}
 offset_increment=${REGION}
 group_reporting
 time_based
-ramp_time=10
+
+[warm-up]
+runtime=10
+
+[read-depth-2]
+stonewall
 runtime=120

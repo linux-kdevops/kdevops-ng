@@ -5,7 +5,7 @@
 ; it. The writes a second of the randwrite-depth jobs stop rising where
 ; the device is saturated.
 
-[randwrite-depth-1]
+[global]
 rw=randwrite
 bs=${IU}
 ioengine=io_uring
@@ -18,5 +18,10 @@ norandommap
 numjobs=${QUEUES}
 group_reporting
 time_based
-ramp_time=10
+
+[warm-up]
+runtime=10
+
+[randwrite-depth-1]
+stonewall
 runtime=120

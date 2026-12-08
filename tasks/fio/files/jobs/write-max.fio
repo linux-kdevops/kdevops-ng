@@ -4,7 +4,7 @@
 ; commands as large as the series merges atomic ones: beside it, it tells
 ; what merging atomic units costs from what a large command costs.
 
-[write-max]
+[global]
 rw=write
 bs=16k
 ioengine=io_uring
@@ -15,5 +15,10 @@ direct=1
 ; Direct I/O passes the page cache, whose flush needs CAP_SYS_ADMIN.
 invalidate=0
 time_based
-ramp_time=10
+
+[warm-up]
+runtime=10
+
+[write-max]
+stonewall
 runtime=120

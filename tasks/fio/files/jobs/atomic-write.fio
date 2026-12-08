@@ -7,7 +7,7 @@
 ; time, and a write alone merges with none. The writes wrap at the end
 ; of the device.
 
-[atomic-write]
+[global]
 rw=write
 bs=16k
 ioengine=io_uring
@@ -19,5 +19,10 @@ direct=1
 ; Direct I/O passes the page cache, whose flush needs CAP_SYS_ADMIN.
 invalidate=0
 time_based
-ramp_time=10
+
+[warm-up]
+runtime=10
+
+[atomic-write]
+stonewall
 runtime=120

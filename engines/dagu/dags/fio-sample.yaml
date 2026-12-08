@@ -35,6 +35,29 @@ params:
           one set of inputs, so each run of fio's loop names its own.
 
 steps:
+  - id: fio_warm_up
+    run: >-
+      tasks/fio/warm-up --aux-path ${directory}/build/logs/fio-start/${job}
+      --job tasks/fio/files/jobs/${job}.fio --filename "${device}"
+    nodes:
+      labels: machine=${machine}
+    preconditions:
+      - condition: "${machine}"
+        expected: .host
+        negate: true
+    continue_on:
+      skipped: true
+
+  - id: fio_warm_up_host
+    run: >-
+      tasks/fio/warm-up --aux-path ${directory}/build/logs/fio-start/${job}
+      --job tasks/fio/files/jobs/${job}.fio --filename "${device}"
+    preconditions:
+      - condition: "${machine}"
+        expected: .host
+    continue_on:
+      skipped: true
+
   # A job that fails is filed too: the start fails only where fio did
   # not run.
   - id: fio_start

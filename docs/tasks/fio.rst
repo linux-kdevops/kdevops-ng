@@ -234,7 +234,8 @@ A start is one sample. Its files replace the files of the start before:
 .. code-block:: text
 
    ~/linux/build/logs/fio-start/atomic-write/
-   ├── stdout       what fio printed, its JSON document
+   ├── warm-up      what fio printed of the job's warm-up, where it has one
+   ├── stdout       what fio printed of the run, its JSON document
    ├── stderr       its warnings and errors, and the unit's last lines
    ├── environment  DEVICE for the command, and IU as the job reads it
    ├── before.log   what before did, and after.log what after did

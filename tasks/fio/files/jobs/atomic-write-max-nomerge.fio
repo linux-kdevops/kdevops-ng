@@ -5,7 +5,7 @@
 ; device of the single atomicity mode, where atomic writes never merge.
 ; queue/nomerges=2
 
-[atomic-write-max-nomerge]
+[global]
 rw=write
 bs=16k
 ioengine=io_uring
@@ -17,5 +17,10 @@ direct=1
 ; Direct I/O passes the page cache, whose flush needs CAP_SYS_ADMIN.
 invalidate=0
 time_based
-ramp_time=10
+
+[warm-up]
+runtime=10
+
+[atomic-write-max-nomerge]
+stonewall
 runtime=120

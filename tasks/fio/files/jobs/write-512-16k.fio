@@ -6,7 +6,7 @@
 ; builds them.
 ; queue/max_sectors_kb=16
 
-[write-512-16k]
+[global]
 rw=write
 bs=512
 ioengine=io_uring
@@ -21,5 +21,10 @@ size=${REGION}
 offset_increment=${REGION}
 group_reporting
 time_based
-ramp_time=10
+
+[warm-up]
+runtime=10
+
+[write-512-16k]
+stonewall
 runtime=120

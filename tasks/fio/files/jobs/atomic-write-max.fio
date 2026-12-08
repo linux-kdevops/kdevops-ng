@@ -4,7 +4,7 @@
 ; block layer builds for the device takes, BATCH, which before reads from
 ; its max_sectors_kb: one command a batch where the writes merge.
 
-[atomic-write-max]
+[global]
 rw=write
 bs=16k
 ioengine=io_uring
@@ -16,5 +16,10 @@ direct=1
 ; Direct I/O passes the page cache, whose flush needs CAP_SYS_ADMIN.
 invalidate=0
 time_based
-ramp_time=10
+
+[warm-up]
+runtime=10
+
+[atomic-write-max]
+stonewall
 runtime=120

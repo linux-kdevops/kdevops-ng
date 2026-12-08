@@ -4,7 +4,7 @@
 ; indirection unit: a full command takes more of them, and so does the
 ; device before a link is full, where its commands a second are short.
 
-[atomic-write-512]
+[global]
 rw=write
 bs=512
 ioengine=io_uring
@@ -20,5 +20,10 @@ size=${REGION}
 offset_increment=${REGION}
 group_reporting
 time_based
-ramp_time=10
+
+[warm-up]
+runtime=10
+
+[atomic-write-512]
+stonewall
 runtime=120

@@ -19,19 +19,24 @@ if [ "${1-}" != --aux-path ] || [ "${3-}" != --job ] || [ "${5-}" != --filename 
 fi
 aux_path=$(realpath --canonicalize-missing "$2") filename=$6
 job=$(realpath "$4")
+section=$(basename "$job" .fio)
 files=$(realpath "$(dirname "$0")")/files
 printed=$(mktemp)
 exec {document}<>"$printed"
 rm "$printed"
 
 PS4='$ ' && set -o xtrace
-mkdir --parents --verbose "$aux_path" >&2
-"$files/before" "$aux_path" "$filename" "$job"
-# What the job file expands, DEVICE first: the kernel's name for PATH.
+mkdir --parents "$aux_path"
+if [ -f "$aux_path/prepared" ]; then
+	rm --force "$aux_path/prepared"
+else
+	"$files/before" "$aux_path" "$filename" "$job"
+fi
 mapfile -t environment <"$aux_path/environment"
 status=0
-env "${environment[@]}" fio --output-format=json --aux-path="$aux_path" \
-	--filename="${environment[0]#DEVICE=}" "$job" | tee "/dev/fd/$document" || status=$?
+env "${environment[@]}" fio --output-format=json --section="$section" \
+	--aux-path="$aux_path" --filename="${environment[0]#DEVICE=}" "$job" |
+	tee "/dev/fd/$document" || status=$?
 # A record holds fio's status, and this task's says whether fio ran.
 echo "tool: EXIT_STATUS=$status" >&2
 "$files/after" "$aux_path"
