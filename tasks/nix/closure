@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/nix/closure --closure NAME [-- ARGUMENT...]
+##
+## Build the NixOS system NAME of this checkout's flake into the Nix
+## store. ~/.local/state/nix/NAME/closure keeps it from the store's
+## garbage collection. Only a host with Nix runs it:
+##
+##   tasks/nix/closure --closure minimal
+. "$(dirname "$0")/../common/task"
+: "${closure:?}"
+checkout=$(realpath "$(dirname "$0")/../..")
+state=${XDG_STATE_HOME:-$HOME/.local/state}/nix
+
+transcript
+nix build "$checkout#nixosConfigurations.$closure.config.system.build.toplevel" \
+	--out-link "$state/$closure/closure" "${arguments[@]}"

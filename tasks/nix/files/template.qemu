@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# tasks/nix/machine writes a machine's file from this.
+
+[QEMU]
+device=vhost-vsock-pci-non-transitional,guest-cid=@cid@
+kernel=@system@/kernel
+initrd=@system@/initrd
+append=console=ttyS0 init=@system@/init TERM=dumb systemd.hostname=%i
+# systemd gives root's ssh this credential's keys (systemd.system-credentials(7)).
+smbios=type=11,value=io.systemd.credential.binary:ssh.authorized_keys.root=@keys@
+
+[virtiofsd]
+shared-dir=/nix/store
+tag=store
+# Root in the guest is the developer on the host, who may own the store.
+readonly=
+cache=always
+sandbox=namespace
+uid-map=:0:%U:1:
+gid-map=:0:%G:1:

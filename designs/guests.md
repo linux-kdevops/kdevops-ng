@@ -93,6 +93,31 @@ Nix alone can do, so `tasks/knix/closure` is a task of its own and
   the disk's guest. This guest boots the system's own initrd, which
   mounts the modules on `/lib/modules`.
 
+## 1b. Guest of nixpkgs alone
+
+`tasks/nix` is the third method. Its guest boots a NixOS system that
+`nixpkgs.lib.nixosSystem` builds from `nix/guest/minimal.nix`, with the
+system's own kernel, initrd and modules. No tree's kernel runs in it.
+
+- The store is the one share. The modules are in the store, and the
+  guest has no home of the developer's, so no task of a suite runs in
+  it.
+- knix's imageless backend is not under it. That backend builds no
+  kernel and fails the boot without a `modules` share.
+- Root's key is the credential `ssh.authorized_keys.root`, which NixOS
+  takes from SMBIOS. The system then holds nothing of a developer, and
+  the flake needs no `host` input for it. The key is a line of the
+  machine's file, which `tasks/nix/machine` writes.
+- The machines are named `guest-nix-FLAVOUR`. The generator reads one
+  file of a name, the one of the longest prefix, so
+  `guest-nix-.qemu.d/10-machine.conf` replaces the file every family
+  shares. A drop-in cannot take the home share away.
+  `tasks/qemu-system/family` copies the shared file first, so the
+  family's file replaces it.
+- The system is built from the `nixpkgs` input, which pins the shell's
+  tools too. An input of its own is added when a record names this
+  guest. No shape names the method for the same reason.
+
 ## 2. The kernel comes from the build
 
 QEMU loads `build/arch/<arch>/boot/bzImage` itself, so a rebuild

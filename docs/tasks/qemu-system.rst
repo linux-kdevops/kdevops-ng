@@ -67,6 +67,10 @@ the lines:
 - for each family, a directory with the lines that only its machines
   have: the share of its suite
 
+A ``10-machine.conf`` in a family's own directory replaces the shared
+file for the machines of that family, as ``guest-nix`` has one
+(:doc:`nix`).
+
 :src:`machine <tasks/qemu-system/machine>` describes a machine of a
 family. Many machines can share the lines of one family, and the first
 word of a machine's name is its family. A machine named ``guest-...``

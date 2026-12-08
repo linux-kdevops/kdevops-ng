@@ -51,6 +51,7 @@ files no :term:`record <Record>`:
    krecords
    libguestfs
    lorefetch
+   nix
    nvme
    pynfs
    qemu

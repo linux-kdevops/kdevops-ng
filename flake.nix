@@ -115,6 +115,10 @@
         ];
       };
 
+      nixosConfigurations.minimal = nixpkgs.lib.nixosSystem {
+        modules = [ ./nix/guest/minimal.nix ];
+      };
+
       packages = forAllSystems (pkgs: {
         dagu = pkgs.callPackage ./nix/dagu/package.nix { };
       });

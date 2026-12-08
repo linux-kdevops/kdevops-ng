@@ -61,11 +61,12 @@ Machines
 
    Method
       Where a guest's system comes from: ``disk``, an image that
-      :doc:`/tasks/libguestfs` prepares, or ``knix``, a closure.
+      :doc:`/tasks/libguestfs` prepares, or ``knix`` or ``nix``, a
+      closure.
 
    Closure
-      A system of the `Nix`_ store that a guest of the ``knix`` method
-      boots (:doc:`/tasks/knix`).
+      A system of the `Nix`_ store that a guest of the ``knix`` or the
+      ``nix`` method boots (:doc:`/tasks/knix`, :doc:`/tasks/nix`).
 
 Execution
 =========

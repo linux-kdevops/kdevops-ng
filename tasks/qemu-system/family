@@ -15,9 +15,10 @@ transcript
 mkdir --parents --verbose "$config"
 rm --recursive --force --verbose "$config/$family-.qemu.d"
 mkdir --verbose "$config/$family-.qemu.d"
+cp --verbose "$files/10-machine.conf" "$config/$family-.qemu.d"
 # A family may have no lines of its own, and git keeps no empty directory.
+# Its own 10-machine.conf replaces the one every family shares.
 if [ -d "$files/$family/$family-.qemu.d" ]; then
 	cp --recursive --verbose "$files/$family/$family-.qemu.d/." "$config/$family-.qemu.d"
 fi
-cp --verbose "$files/10-machine.conf" "$config/$family-.qemu.d"
 systemctl --user start qemu-system-generator.service

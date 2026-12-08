@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/nix/machine --machine NAME --closure NAME --authorized-keys FILE
+##
+## Describe the machine NAME, which boots the kernel and the initrd of
+## the system tasks/nix/closure built as the closure NAME, with the
+## host's store as its one share and the public keys of FILE for root,
+## in its file in ~/.config/qemu/systemd, once tasks/qemu-system/family
+## has copied the lines of its family:
+##
+##   tasks/nix/machine --machine guest-nix-minimal --closure minimal \
+##       --authorized-keys ~/.ssh/guests.pub
+. "$(dirname "$0")/../common/task"
+: "${machine:?} ${closure:?} ${authorized_keys:?}"
+files=$(realpath "$(dirname "$0")")/files
+state=${XDG_STATE_HOME:-$HOME/.local/state}/nix/$closure
+. "$(dirname "$0")/../common/machine"
+
+transcript
+# The store path, not the link: a later build moves the link.
+system=$(readlink --verbose "$state/closure")
+keys=$(base64 --wrap=0 "$authorized_keys")
+mkdir --parents --verbose "$config" "$state/machines"
+# The machine's own link keeps its system once the closure's has moved.
+nix build "$system" --out-link "$state/machines/$machine"
+sed --expression="s|@cid@|$cid|" --expression="s|@system@|$system|g" \
+	--expression="s|@keys@|$keys|" \
+	"$files/template.qemu" | tee "$config/$machine.qemu.new"
+mv --force --verbose "$config/$machine.qemu.new" "$config/$machine.qemu"
+systemctl --user start qemu-system-generator.service
