@@ -1,50 +1,48 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/fstests/requirements --directory DIR --host NAME --section SECTION --group GROUP
+## Usage: tasks/fstests/requirements --group GROUP
 ##
-## Stop each test of the group GROUP of fstests, in the section SECTION
-## and the guest of the machine NAME, which boots the kernel the Linux
-## tree in DIR built, after what it requires of the system. Print
-## skip=TEST REASON for each test that a requirement leaves out, with
-## skips=N, their number, and met=N, the tests that would run:
+## Stop each test of the group GROUP of fstests after what it requires
+## of the system, as root in the machine under test and in the section
+## of its /etc/fstests/environment. Print skip=TEST REASON for each test
+## that a requirement leaves out, with skips=N, their number, and met=N,
+## the tests that would run. It needs a fstests that has REQUIRE_ONLY
+## (docs/tasks/fstests.rst):
 ##
-##   tasks/fstests/requirements --directory ~/linux \
-##       --host fstests-nfs-v42-series --section nfs_v42 --group auto
-##
-## It needs a fstests that has REQUIRE_ONLY (docs/tasks/fstests.rst).
-. "$(dirname "$0")/../common/task"
-: "${host:?} ${section:?} ${group:?}"
-. "$(dirname "$0")/../common/kbuild"
-. "$(dirname "$0")/../common/host"
-object=$machine
-privileged=yes
-# check runs from its own directory.
-working_directory=$HOME/.local/lib/xfstests
-. "$(dirname "$0")/../common/unit"
-prefix=$working_directory
-results=$directory/$log
-sections=$(realpath "$(dirname "$0")")/files/sections
-family=${section%%_*}
+##   tasks/fstests/requirements --group auto
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --group ] || [ $# -ne 2 ] || [ -z "$2" ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+group=$2
+# A record reads every result under the machine's, so these go apart.
+output=$(mktemp --directory)
+trap 'rm --recursive --force --verbose "$output" >&2' EXIT
+# The section is the machine's, which its unit reads from the same file.
+HOST_OPTIONS=$(sed --quiet 's/^HOST_OPTIONS=//p' /etc/fstests/environment)
+export HOST_OPTIONS RESULT_BASE=$output REQUIRE_ONLY=yes
 
-transcript
-rm --recursive --force --verbose "${results:?}/$group"
-{
-	echo "[$section]"
-	sed '/^#/d' "$sections/$family" "$sections/$section"
-} >"$results/local.config"
-# check exits 1 where a test failed, which is a group that ran.
-"${unit[@]}" --property=Type=oneshot --property=SuccessExitStatus=1 \
-	--property=IgnoreSIGPIPE=no \
-	--property=Wants="export-test.mount export-scratch.mount nfs-server.service" \
-	--property=After="export-test.mount export-scratch.mount nfs-server.service" \
-	--setenv=HOST_OPTIONS="$results/local.config" \
-	--setenv=RESULT_BASE="$results/$group" --setenv=REQUIRE_ONLY=yes \
-	--property=ExecStartPre="-exportfs -ra" \
-	"$prefix/check" -R xunit -g "$group"
-# check keeps each test's reason in TEST.notrun, one or more lines.
-cd "$results/$group/$section"
-find . -name '*.notrun' -printf '%P\n' | sort | while read -r file; do
-	printf 'skip=%s %s\n' "${file%.notrun}" "$(tr '\n' ' ' <"$file" | sed 's/ *$//')"
-done | tee "$results/skips"
-echo "met=$(grep --count ' requirements met$' "$results/skips" || true)"
-echo "skips=$(grep --count --invert-match ' requirements met$' "$results/skips" || true)"
+PS4='$ ' && set -o xtrace
+systemctl start export-test.mount export-scratch.mount nfs-server.service
+# The NFS server starts before the file systems it exports are mounted.
+exportfs -ra || true
+# check runs from its own directory.
+cd "$HOME/.local/lib/xfstests"
+# check exits 1 where a test failed, and for a config it cannot use,
+# which counts no tests. What it prints is no fact.
+counted='^(Passed all [0-9]+|Failed [0-9]+ of [0-9]+) tests$'
+status=0
+./check -R xunit -g "$group" >&2 || status=$?
+[ "$status" -eq 0 ] ||
+	{ [ "$status" -eq 1 ] && grep --quiet --extended-regexp "$counted" "$RESULT_BASE/check.log"; } ||
+	exit "$status"
+# check keeps each test's reason in SECTION/TEST.notrun, one or more
+# lines.
+find "$output" -name '*.notrun' -printf '%P\n' | sort | while read -r file; do
+	test=${file#*/}
+	printf 'skip=%s %s\n' "${test%.notrun}" \
+		"$(tr '\n' ' ' <"$output/$file" | sed 's/ *$//')"
+done | tee "$output/skips"
+echo "met=$(grep --count ' requirements met$' "$output/skips" || true)"
+echo "skips=$(grep --count --invert-match ' requirements met$' "$output/skips" || true)"

@@ -8,18 +8,12 @@ type: chain
 params:
   schema:
     type: object
-    required: [machine, directory, section]
+    required: [machine]
     additionalProperties: false
     properties:
       machine:
         type: string
         description: The machine, which suite-machine made.
-      directory:
-        type: string
-        description: The Linux tree whose kernel the machine boots.
-      section:
-        type: string
-        description: The section of tasks/fstests/files/sections, as nfs_v42.
       group:
         type: string
         default: auto
@@ -37,7 +31,8 @@ steps:
       limit: 60
       interval_sec: 2
 
+  # The section is the one suite-machine gave the machine.
   - id: fstests_requirements
-    run: >-
-      tasks/fstests/requirements --directory ${directory}
-      --host "${machine}" --section "${section}" --group "${group}"
+    run: tasks/fstests/requirements --group "${group}"
+    nodes:
+      labels: machine=${machine}

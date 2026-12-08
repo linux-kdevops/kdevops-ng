@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# One test of fstests: the instance, its slash escaped.
+# fstests-group@.service runs a group, and fstests-@.service.d holds the
+# rest of both.
+
+[Unit]
+Description=fstests check (test %I)
+
+[Service]
+ExecStart=%h/.local/lib/xfstests/check -R xunit %I

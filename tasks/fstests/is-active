@@ -1,27 +1,33 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/fstests/is-active --host NAME --group WORD
+## Usage: tasks/fstests/is-active --host NAME
 ##
-## Say whether the guest of the machine NAME is running WORD now, a
-## group or a test of fstests, as active=yes or active=no. NAME is
-## .host in the guest itself, as root. A guest that does not answer is
-## active=unreachable, once ssh gave up on it:
+## Say whether the machine NAME runs a group or a test of fstests now,
+## as active=yes or active=no, by whether a unit
+## fstests-group@WORD.service or fstests-test@WORD.service is activating
+## or active there. NAME is .host on the machine itself. A guest that
+## does not answer is active=unreachable, once ssh gave up on it:
 ##
-##   tasks/fstests/is-active --host fstests-nfs-v42-series --group auto
-. "$(dirname "$0")/../common/task"
-: "${group:?}"
-. "$(dirname "$0")/../common/host"
-. "$(dirname "$0")/../common/manager"
-unit=fstests-start-${group//\//-}.service
+##   tasks/fstests/is-active --host fstests-nfs-v42-series
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --host ] || [ $# -ne 2 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+manager=(--host="$2")
+[ "$2" != .host ] || manager=()
 
-transcript
+PS4='$ ' && set -o xtrace
 # systemctl fails where the guest answers nothing, and that is no
 # failure of this task: it is the fact asked for.
-if ! state=$(systemctl "${manager[@]}" show --property=ActiveState --value "$unit"); then
+if ! units=$(systemctl "${manager[@]}" list-units --state=activating,active \
+	--plain --no-legend --no-pager 'fstests-group@*.service' \
+	'fstests-test@*.service'); then
 	echo active=unreachable
 	exit 0
 fi
-case $state in
-activating | active) echo active=yes ;;
-*) echo active=no ;;
-esac
+if [ -n "$units" ]; then
+	echo active=yes
+else
+	echo active=no
+fi

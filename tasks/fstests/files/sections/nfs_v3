@@ -1,4 +1,10 @@
 # SPDX-License-Identifier: copyleft-next-0.3.1
-# NFSv3. The lines of sections/nfs come before these.
+# NFSv3: the guest mounts its own server's two exports, over loopback.
+[nfs_v3]
+FSTYP=nfs
+TEST_DEV=localhost:/export/test
+TEST_DIR=/media/test
+SCRATCH_DEV=localhost:/export/scratch
+SCRATCH_MNT=/media/scratch
 TEST_FS_MOUNT_OPTS="-o vers=3"
 MOUNT_OPTIONS="-o vers=3"

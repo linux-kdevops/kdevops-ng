@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/fstests/check --group WORD
+##
+## Run fstests as root in the machine under test, on the kernel it
+## runs and in the section of its /etc/fstests/environment, as a
+## developer would by hand. WORD is a group, as auto, or a test, as
+## generic/001. The results go to /var/lib/fstests/KERNELRELEASE/results.
+## A test that failed is a result, and no failure of the task:
+##
+##   tasks/fstests/check --group generic/001
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --group ] || [ $# -ne 2 ] || [ -z "$2" ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+group=$2
+# check takes a group after -g and a test without it.
+words=(-g "$group")
+[[ $group != */* ]] || words=("$group")
+instance=$(systemd-escape -- "$group")
+prefix=$HOME/.local/lib/xfstests
+results=/var/lib/fstests/$(uname --kernel-release)/results
+# The section is the machine's, which its unit reads from the same file.
+HOST_OPTIONS=$(sed --quiet 's/^HOST_OPTIONS=//p' /etc/fstests/environment)
+export HOST_OPTIONS RESULT_BASE=$results/$instance
+
+PS4='$ ' && set -o xtrace
+# What the unit printed of an earlier run goes, or a record would take
+# it for this run's.
+rm --recursive --force --verbose "${results:?}/${instance:?}" \
+	"${results:?}/${instance:?}".{stdout,stderr,done}
+systemctl start export-test.mount export-scratch.mount nfs-server.service
+/usr/lib/fstests/facts "$results" "$prefix" /etc/fstests/tools
+# The NFS server starts before the file systems it exports are mounted.
+exportfs -ra || true
+# check runs from its own directory.
+cd "$prefix"
+# check exits 1 where a test failed, and for a config it cannot use,
+# which counts no tests.
+counted='^(Passed all [0-9]+|Failed [0-9]+ of [0-9]+) tests$'
+status=0
+./check -R xunit "${words[@]}" || status=$?
+[ "$status" -eq 0 ] ||
+	{ [ "$status" -eq 1 ] && grep --quiet --extended-regexp "$counted" "$RESULT_BASE/check.log"; } ||
+	exit "$status"

@@ -11,16 +11,16 @@
 ##   tasks/fstests/baseline --directory ~/linux-base --find nfs_v42 \
 ##       --shape HEX --fstests v2026.11.09-3-g0123456789ab \
 ##       --qemu /usr/bin/qemu-system-x86_64
-##
-## Its tool's output goes to build/logs/fstests-baseline/SECTION/ of DIR.
-. "$(dirname "$0")/../common/task"
-. "$(dirname "$0")/../common/kbuild"
-: "${find:?} ${shape:?} ${fstests:?} ${qemu:?}"
-# shellcheck disable=SC2034 # common/unit names the log after it
-object=$find
-. "$(dirname "$0")/../common/unit"
-qemu=$(realpath "$qemu")
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --directory ] || [ "${3-}" != --find ] || [ "${5-}" != --shape ] ||
+	[ "${7-}" != --fstests ] || [ "${9-}" != --qemu ] || [ $# -ne 10 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+qemu=$(realpath "${10}")
 
-transcript
-"${unit[@]}" krecord fstests --find "$find" --group auto --shape "$shape" \
-	--config build/.config --fstests "$fstests" --qemu "$qemu"
+PS4='$ ' && set -o xtrace
+# krecord reads the tree's commit and its .config from the tree.
+cd "$2"
+krecord fstests --find "$4" --group auto --shape "$6" --config build/.config \
+	--fstests "$8" --qemu "$qemu"

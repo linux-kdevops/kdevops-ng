@@ -58,3 +58,8 @@ steps:
       tasks/libguestfs/fstests
       --add ~/.local/state/machines/fstests-${distribution}/work.qcow2
       --copy-in ${copy_in}
+
+  - id: libguestfs_fstests_setup
+    run: >-
+      tasks/libguestfs/fstests-setup
+      --add ~/.local/state/machines/fstests-${distribution}/work.qcow2

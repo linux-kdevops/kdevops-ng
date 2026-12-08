@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+description: >-
+  Run one group or test of fstests in the machine the run is bound to,
+  a node of the inventory, as the machine's unit
+  (docs/engines/dagu.rst).
+working_dir: ../../..
+node: required
+params:
+  schema:
+    type: object
+    required: [group]
+    additionalProperties: false
+    properties:
+      group:
+        type: string
+        description: "The group or test to run, as auto or generic/001."
+
+steps:
+  - id: fstests_start
+    run: tasks/fstests/start --host .host --group "${group}"

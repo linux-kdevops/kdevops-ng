@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# check takes a group after -g and a test without it, and a unit's line
+# cannot choose, so fstests-test@.service runs a test.
+
+[Unit]
+Description=fstests check (group %I)
+
+[Service]
+ExecStart=%h/.local/lib/xfstests/check -R xunit -g %I

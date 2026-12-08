@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/libguestfs/fstests-setup --add FILE [-- ARGUMENT...]
+##
+## Install in FILE, the disk of a stopped guest, what a run of fstests
+## there needs besides the suite: the units that run a group or a test,
+## the NFS server's exports and the units that make their file systems,
+## the config of each section in /etc/fstests, and in /usr/lib/fstests
+## what keeps the machine's facts and how a run ended:
+##
+##   tasks/libguestfs/fstests-setup \
+##       --add ~/.local/state/machines/fstests-debian-14/work.qcow2
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --add ] || [ $# -lt 2 ] || [ "${3---}" != -- ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+add=$2
+shift 2
+[ $# -eq 0 ] || shift
+tasks=$(realpath "$(dirname "$0")/..")
+files=$tasks/libguestfs/files/fstests
+system=/usr/lib/systemd/system
+# The host reads the results in the machine's state directory, which
+# the guest has in the home it shares. No specifier of tmpfiles names
+# that home, so the lines do.
+state=${XDG_STATE_HOME:-$HOME/.local/state}/qemu-system/%H/fstests
+tmpfiles=/usr/lib/tmpfiles.d/fstests.conf
+uploads=()
+# A unit, or the directory of the drop-in the two units of a run share.
+for unit in "$files"/units/*; do
+	uploads+=(--copy-in "$unit:$system")
+done
+for section in "$tasks"/fstests/files/sections/*; do
+	uploads+=(--upload "$section:/etc/fstests/$(basename "$section").config")
+done
+uploads+=(--upload "$tasks/fstests/files/tools:/etc/fstests/tools"
+	--upload "$files/exports:/etc/exports.d/fstests.exports"
+	--upload "$files/nfs.conf:/etc/nfs.conf.d/fstests.conf")
+for file in facts tools "done"; do
+	uploads+=(--upload "$tasks/krecords/files/$file:/usr/lib/fstests/$file")
+done
+# The checkout keeps no owner or mode for these.
+owned="/etc/fstests /usr/lib/fstests /etc/exports.d/fstests.exports"
+owned+=" /etc/nfs.conf.d/fstests.conf $system/fstests-* $system/export-*.mount"
+
+PS4='$ ' && set -o xtrace
+virt-customize --format qcow2 --add "$add" \
+	--mkdir /etc/fstests --mkdir /usr/lib/fstests \
+	--mkdir /etc/exports.d --mkdir /etc/nfs.conf.d \
+	--mkdir /export/test --mkdir /export/scratch \
+	--mkdir /media/test --mkdir /media/scratch "${uploads[@]}" \
+	--delete "$tmpfiles" \
+	--append-line "$tmpfiles:d $state" \
+	--append-line "$tmpfiles:L+ /var/lib/fstests - - - - $state" \
+	--append-line "$tmpfiles:d /var/lib/fstests/%v/results" \
+	--run-command "chown --recursive 0:0 $owned" \
+	--run-command "chmod --recursive u=rwX,go=rX $owned" \
+	--run-command "chmod 0755 /usr/lib/fstests/*" "$@"

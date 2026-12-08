@@ -22,7 +22,9 @@ params:
         description: The machine's shape, as tasks/qemu-system/shape prints it.
       find:
         type: string
-        description: The section of fstests the machine runs, as nfs_v42.
+        description: >-
+          The section of fstests the machine runs, as nfs_v42, which
+          suite-machine gave it and the records find its runs by.
       group:
         type: array
         items: {type: string}
@@ -41,7 +43,8 @@ steps:
     run: tasks/qemu-system/start --machine "${machine}"
 
   # A guest takes no connection until its sshd listens: two minutes of
-  # tries cover a boot.
+  # tries cover a boot. This machine made the guest, so systemd reaches
+  # it by its name.
   - id: qemu_system_is_active
     run: tasks/qemu-system/is-active --host "${machine}"
     retry_policy:
@@ -56,10 +59,13 @@ steps:
       max_concurrent: 1
       steps:
         - id: fstests_start
-          run: >-
-            tasks/fstests/start --directory ${directory}
-            --host "${machine}" --section "${find}"
-            --group "${foreach.word}"
+          action: dag.run
+          with:
+            dag: fstests-start
+            params:
+              group: ${foreach.word}
+          nodes:
+            labels: machine=${machine}
         - id: fstests_record
           depends: [fstests_start]
           run: >-

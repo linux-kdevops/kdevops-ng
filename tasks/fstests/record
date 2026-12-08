@@ -10,27 +10,39 @@
 ##
 ##   tasks/fstests/record --directory ~/linux \
 ##       --machine fstests-nfs-v42-series --shape HEX
-##
-## The tool's output goes to build/logs/fstests-record/NAME/.
-. "$(dirname "$0")/../common/task"
-. "$(dirname "$0")/../common/kbuild"
-: "${machine:?} ${shape:?}"
-# Two machines on one tree file at once.
-# shellcheck disable=SC2034 # common/unit names the log after it
-object=$machine
-settings+=(--property=StateDirectory=krecords)
-. "$(dirname "$0")/../common/unit"
-. "$(dirname "$0")/../common/results"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --directory ] || [ "${3-}" != --machine ] || [ "${5-}" != --shape ] ||
+	[ $# -ne 6 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+directory=$(realpath "$2") machine=$4 shape=$6
+tasks=$(realpath "$(dirname "$0")/..")
+state=${XDG_STATE_HOME:-$HOME/.local/state}/qemu-system/$machine
+release=$(<"$directory/build/include/config/kernel.release")
+# The guest has the machine's state directory as /var/lib/fstests,
+# where its unit keeps the results of each kernel.
+results=$state/fstests/$release/results
+# The guest names the kernel it ran by its release and its .config.
+sum=$(sha256sum <"$directory/build/.config")
+built=$release-${sum::12}
 
-transcript
+PS4='$ ' && set -o xtrace
 # Results of another build of the tree are not this one's to file.
-if [ -z "$current" ] ||
+if [ "$(cat "$results/machine/kernel" 2>/dev/null)" != "$built" ] ||
 	[ -z "$(find "$results" -maxdepth 1 -name '*.done' -print -quit)" ]; then
 	echo filed=no
 	exit 0
 fi
 pid=$(systemctl --user show --property=MainPID --value "qemu-system@$machine.service")
+if [ "$pid" -eq 0 ]; then
+	echo "$0: the machine $machine does not run" >&2
+	exit 1
+fi
 qemu=$(readlink "/proc/$pid/exe")
-"${unit[@]}" krecord fstests --results "$results" "${config[@]}" \
-	--qemu "$qemu" --shape "$shape" "${producer[@]}"
+# krecord reads the tree's commit from the tree.
+cd "$directory"
+krecord fstests --results "$results" --config build/.config \
+	--configuration-file build/.config.name --qemu "$qemu" --shape "$shape" \
+	--producer kdevops-ng --producer-tree "$tasks"
 echo filed=yes

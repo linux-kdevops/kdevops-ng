@@ -5,35 +5,47 @@
 ## Build your fstests tree TREE in the disk FILE, a layer over
 ## the packages tasks/libguestfs/install put there, and install it as
 ## root's ~/.local/lib/xfstests there, which the guest mounts over your
-## home's. Set the disk up for it: the NFS server and the file systems
-## it exports, and the users fstests' tests run as:
+## home's. Make the users fstests' tests run as too.
+## tasks/libguestfs/fstests-setup installs the units and the config:
 ##
 ##   tasks/libguestfs/fstests \
 ##       --add ~/.local/state/machines/fstests-debian-14/work.qcow2 \
 ##       --copy-in ~/src/fstests
-##
-## virt-customize prints what it does.
-. "$(dirname "$0")/../common/task"
-: "${add:?} ${copy_in:?}"
-. "$(dirname "$0")/../common/layer"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --add ] || [ "${3-}" != --copy-in ] || [ $# -lt 4 ] ||
+	[ "${5---}" != -- ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+add=$2 copy_in=$4
+shift 4
+[ $# -eq 0 ] || shift
+disk=$(realpath --canonicalize-missing "$add")
+layers=$(dirname "$disk")/layers
+layer=fstests
+# This layer's file and each later one's: the disk changes under them.
+later=$(sed --quiet "/^$layer\$/,\$p" "$(dirname "$0")/files/layers")
+mapfile -t stale <<<"$later"
+stale=("${stale[@]/#/$layers/}")
 copy_in=$(realpath "$copy_in")
 tree=/work/$(basename "$copy_in")
 jobs=$(nproc)
 checkout=$copy_in
-. "$(dirname "$0")/../common/origin"
+version=$(git -C "$checkout" describe --always --dirty --abbrev=12)
+url=
+remotes=$(git -C "$checkout" for-each-ref --contains HEAD \
+	--format='%(refname:lstrip=2)' refs/remotes)
+while read -r remote && [ -n "$remote" ]; do
+	site=$(git -C "$checkout" remote get-url "${remote%%/*}")
+	[[ $site == https://* ]] || continue
+	url=${site%.git}/commit/$(git -C "$checkout" rev-parse HEAD)
+	break
+done <<<"$remotes"
 lib=/root/.local/lib
 files=$(realpath "$(dirname "$0")")/files
 users=/usr/lib/sysusers.d/fstests.conf
-exports=/etc/exports.d/fstests.exports
-conf=/etc/nfs.conf.d/fstests.conf
-system=/usr/lib/systemd/system
-units=()
-for unit in "$files"/fstests/units/*; do
-	file=$system/$(basename "$unit")
-	units+=(--upload "$unit:$file" --chown "0:0:$file" --chmod "0644:$file")
-done
 
-transcript
+PS4='$ ' && set -o xtrace
 rm --force --verbose "${stale[@]}"
 mkdir --parents --verbose "$layers"
 # A host build of the tree left objects of other libraries there, and
@@ -50,15 +62,9 @@ virt-customize --format qcow2 --add "$disk" \
 	--delete /work \
 	--write "$lib/xfstests/version:$version" \
 	--write "$lib/xfstests/url:$url" \
-	--mkdir /etc/exports.d --mkdir /etc/nfs.conf.d \
-	--mkdir /export/test --mkdir /export/scratch \
-	--mkdir /media/test --mkdir /media/scratch \
-	--upload "$files/fstests/exports:$exports" --chown "0:0:$exports" --chmod "0644:$exports" \
-	--upload "$files/fstests/nfs.conf:$conf" --chown "0:0:$conf" --chmod "0644:$conf" \
-	"${units[@]}" \
 	--upload "$files/sysusers/fstests.conf:$users" \
 	--chown "0:0:$users" --chmod "0644:$users" \
 	--run-command "systemd-sysusers $users" \
 	--mkdir /home/fsgqa --run-command "chown fsgqa:fsgqa /home/fsgqa" \
-	"${arguments[@]}"
+	"$@"
 cp --verbose /dev/null "$layers/$layer"

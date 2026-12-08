@@ -5,19 +5,19 @@
 ## Ask the records, with krecord fstests, which tests of the section
 ## SECTION the series of the Linux tree in DIR turned against its base:
 ## failed where the base passed, or passed where it failed. Print
-## test=TEST for each, and tests=N, their number:
+## test=TEST for each, once, and tests=N, their number:
 ##
 ##   tasks/fstests/turned --directory ~/linux --turned nfs_v42
-##
-## Its tool's output goes to build/logs/fstests-turned/SECTION/ of DIR.
-. "$(dirname "$0")/../common/task"
-. "$(dirname "$0")/../common/kbuild"
-: "${turned:?}"
-# shellcheck disable=SC2034 # common/unit names the log after it
-object=$turned
-. "$(dirname "$0")/../common/unit"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --directory ] || [ "${3-}" != --turned ] || [ $# -ne 4 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
 
-transcript
-"${unit[@]}" krecord fstests --turned "$turned" --config build/.config
-sed --quiet --regexp-extended 's/^(introduced|fixed)=/test=/p' "$log/stdout" |
+PS4='$ ' && set -o xtrace
+# krecord reads the tree's commit and its .config from the tree.
+cd "$2"
+turns=$(krecord fstests --turned "$4" --config build/.config)
+echo "$turns"
+sed --quiet --regexp-extended 's/^(introduced|fixed)=/test=/p' <<<"$turns" |
 	sort --unique | awk '{ print } END { print "tests=" NR }'
