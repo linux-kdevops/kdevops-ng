@@ -81,6 +81,17 @@ let
       };
     });
   };
+  # kbuild reads the Rust library's sources under the compiler's sysroot,
+  # where rustup keeps them. nixpkgs' rustc has none there, and a systemd
+  # unit started from a shell gets no RUST_LIB_SRC to name them.
+  rustc = pkgs.wrapRustcWith {
+    rustc-unwrapped = pkgs.rustc.unwrapped;
+    sysroot = pkgs.runCommand "rustc-sysroot-${pkgs.rustc.version}" { } ''
+      mkdir --parents $out/lib/rustlib/src/rust
+      ${pkgs.lndir}/bin/lndir -silent ${pkgs.rustc.unwrapped}/lib $out/lib
+      ln --symbolic ${pkgs.rustPlatform.rustLibSrc} $out/lib/rustlib/src/rust/library
+    '';
+  };
 in
 {
   # What QEMU's configure and make run, with a gcc and a pkg-config that
