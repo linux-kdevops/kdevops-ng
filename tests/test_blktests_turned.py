@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: copyleft-next-0.3.1
 """Test which of the tests krecord says turned tasks/blktests/turned lists.
 
-A stand-in for systemd-run writes what krecord blktests --turned would
-print to the unit's standard output.
+A stand-in for krecord prints what krecord blktests --turned would.
 """
 
 import os
@@ -14,11 +13,7 @@ from pathlib import Path
 
 TASK = Path(__file__).resolve().parents[1] / "tasks" / "blktests" / "turned"
 STAND_IN = """#!/bin/sh
-for word; do
-	case $word in
-	--property=StandardOutput=append:*) printf %s "$FAKE_STDOUT" >"${word#*append:}" ;;
-	esac
-done
+printf %s "$FAKE_STDOUT"
 exit "$FAKE_STATUS"
 """
 # A test may turn on more than one device, and both ways.
@@ -78,7 +73,7 @@ class Turned(unittest.TestCase):
         self.tree.mkdir()
         programs = self.root / "bin"
         programs.mkdir()
-        stand_in = programs / "systemd-run"
+        stand_in = programs / "krecord"
         stand_in.write_text(STAND_IN)
         stand_in.chmod(stand_in.stat().st_mode | stat.S_IXUSR)
         self.environ = {

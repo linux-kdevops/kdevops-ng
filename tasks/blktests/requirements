@@ -1,42 +1,41 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/blktests/requirements --directory DIR --host NAME --group GROUP
+## Usage: tasks/blktests/requirements --group GROUP
 ##
-## Print the tests of the blktests group GROUP that the guest of the
-## machine NAME cannot run, each with its reasons, without running one:
-## blktests' check stops at what each test requires. The machine runs
-## the kernel the Linux tree in DIR built, and a blktests with
-## --require-only. It leaves no record:
+## Print the tests of the blktests group GROUP that the machine under
+## test cannot run, each with its reasons, without running one:
+## blktests' check stops at what each test requires. It runs as root in
+## the machine:
 ##
-##   tasks/blktests/requirements --directory ~/linux --host guest \
-##       --group nvme
-. "$(dirname "$0")/../common/task"
-: "${host:?} ${group:?}"
-. "$(dirname "$0")/../common/kbuild"
-# blktests reads the transports of its nvme tests from it.
-variables+=(NVMET_TRTYPES)
-. "$(dirname "$0")/../common/host"
-object=$machine
-privileged=yes
-# check runs from its own directory.
-working_directory=$HOME/.local/lib/blktests
-. "$(dirname "$0")/../common/unit"
-files=$(realpath "$(dirname "$0")")/files
-prefix=$working_directory
-# The tests a run of the group resumes without are left out here too.
-results=$directory/build/logs/blktests-start/$machine
+##   tasks/blktests/requirements --group nvme
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --group ] || [ $# -ne 2 ] || [ -z "$2" ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+group=$2
+# config reads the group from it, and the tests a run of the group
+# resumes without from the results.
+BLKTESTS_TESTS=$group
+BLKTESTS_RESULTS=/var/lib/blktests/$(uname --kernel-release)/results
+export BLKTESTS_TESTS BLKTESTS_RESULTS
+# A record reads every result under the machine's, so these go apart.
+output=$(mktemp --directory)
+trap 'rm --recursive --force --verbose "$output" >&2' EXIT
 
-transcript
+PS4='$ ' && set -o xtrace
+systemctl start blktests-zoned.service blktests-fscrypt.service || true
+# check runs from its own directory.
+cd "$HOME/.local/lib/blktests"
 # check exits 1 for a test whose requirements are not met, and 2 for an
-# error of its own. Its results go to a private /tmp: a record reads
-# every result under the machine's.
-"${unit[@]}" --property=Type=oneshot --property=SuccessExitStatus=1 \
-	--property=PrivateTmp=yes \
-	--property=Wants=blktests-zoned.service --property=After=blktests-zoned.service \
-	--setenv=BLKTESTS_TESTS="$group" --setenv=BLKTESTS_RESULTS="$results" \
-	--property=ExecStartPre="-$prefix/check --require-only --config=$files/config --config=$files/fallback --output=/tmp/blktests $group" \
-	"$prefix/check" --require-only --config="$files/config" --output=/tmp/blktests "$group"
+# error of its own. The fallback devices' run ends nothing.
+./check --require-only --config=/etc/blktests/config \
+	--config=/etc/blktests/fallback --output="$output" "$group" || true
+status=0
+printed=$(./check --require-only --config=/etc/blktests/config \
+	--output="$output" "$group") || status=$?
+[ "$status" -le 1 ] || exit "$status"
 # An indented line is a reason of the test above it.
 awk '/^    requirements met$/ { test = ""; next }
 	/^    / { if (test != "") print test; test = ""; print; next }
-	{ test = $0 }' "$log/stdout"
+	{ test = $0 }' <<<"$printed"

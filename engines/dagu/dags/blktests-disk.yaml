@@ -79,6 +79,11 @@ steps:
       --add ~/.local/state/machines/blktests-${distribution}/work.qcow2
       --copy-in ${copy_in}
 
+  - id: libguestfs_blktests_setup
+    run: >-
+      tasks/libguestfs/blktests-setup
+      --add ~/.local/state/machines/blktests-${distribution}/work.qcow2
+
   - id: libguestfs_fio
     run: >-
       tasks/libguestfs/fio

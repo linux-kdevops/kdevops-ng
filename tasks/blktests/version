@@ -8,8 +8,13 @@
 ##
 ##   tasks/blktests/version \
 ##       --add ~/.local/state/machines/blktests-debian-14/work.qcow2
-. "$(dirname "$0")/../common/task"
-: "${add:?}"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --add ] || [ $# -ne 2 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
 
-transcript
-echo "version=$(virt-cat --add "$add" /root/.local/lib/blktests/version)"
+PS4='$ ' && set -o xtrace
+# errexit sees no failure inside the words of echo.
+version=$(virt-cat --format=qcow2 --add "$2" /root/.local/lib/blktests/version)
+echo "version=$version"

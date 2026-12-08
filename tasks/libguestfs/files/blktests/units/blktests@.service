@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# One group or test of blktests: the instance, a test's slash escaped.
+# knix's module (vendor/knix/modules/testSuites/blktests.nix) has a unit
+# of this name, and a change here goes there too.
+
+[Unit]
+Description=blktests check (group %I)
+Documentation=https://github.com/linux-blktests/blktests
+Wants=blktests-zoned.service blktests-fscrypt.service
+After=blktests-zoned.service blktests-fscrypt.service
+StartLimitIntervalSec=0
+
+[Service]
+# A start of a group that still runs waits for it.
+Type=oneshot
+TimeoutStartSec=infinity
+OOMPolicy=continue
+# The home of a system unit is /root, where the disk holds the suite.
+WorkingDirectory=%h/.local/lib/blktests
+# config reads the group and the results from these.
+Environment=BLKTESTS_TESTS=%I
+Environment=BLKTESTS_RESULTS=/var/lib/blktests/%v/results
+# What the machine sets of blktests' own variables, as NVMET_TRTYPES.
+EnvironmentFile=-/etc/blktests/environment
+# What an earlier run of the group left. Each later command opens the
+# two output files anew. GROUP.exclude and GROUP.crashed stay.
+ExecStartPre=rm --recursive --force /var/lib/blktests/%v/results/%I /var/lib/blktests/%v/results/%i.done /var/lib/blktests/%v/results/%i.stdout /var/lib/blktests/%v/results/%i.stderr
+ExecStartPre=/usr/lib/blktests/facts /var/lib/blktests/%v/results %h/.local/lib/blktests /etc/blktests/tools
+# The fallback devices' run ends nothing.
+ExecStartPre=-%h/.local/lib/blktests/check --config=/etc/blktests/config --config=/etc/blktests/fallback --output=/var/lib/blktests/%v/results/%I %I
+ExecStart=%h/.local/lib/blktests/check --config=/etc/blktests/config --output=/var/lib/blktests/%v/results/%I %I
+ExecStopPost=/usr/lib/blktests/done /var/lib/blktests/%v/results/%i.done %n
+# check exits 1 where a test failed, which is a group that ran.
+SuccessExitStatus=1
+StandardOutput=append:/var/lib/blktests/%v/results/%i.stdout
+StandardError=append:/var/lib/blktests/%v/results/%i.stderr

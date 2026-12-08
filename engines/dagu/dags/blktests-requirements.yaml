@@ -71,8 +71,10 @@ steps:
       max_concurrent: 1
       steps:
         - id: blktests_requirements
-          run: >-
-            tasks/blktests/requirements --directory ${directory}
-            --host blktests-requirements --group "${foreach.group}"
-          continue_on:
-            failed: true
+          action: dag.run
+          with:
+            dag: blktests-requirements-group
+            params:
+              group: ${foreach.group}
+          nodes:
+            labels: machine=blktests-requirements

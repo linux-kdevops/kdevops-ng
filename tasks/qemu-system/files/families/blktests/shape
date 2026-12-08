@@ -4,7 +4,12 @@
 # machine again where one changed.
 tasks/blktests/files/config
 tasks/blktests/files/fallback
+tasks/blktests/files/tools
+tasks/krecords/files/done
+tasks/krecords/files/facts
+tasks/krecords/files/tools
 tasks/libguestfs/blktests
+tasks/libguestfs/blktests-setup
 tasks/libguestfs/files/blktests/units/*
 tasks/libguestfs/files/images/*/*
 tasks/libguestfs/files/profiles/*/blktests

@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/blktests/check --group GROUP
+##
+## Run the blktests group GROUP, or one test of it, as root in the
+## machine under test, on the kernel it runs, as a developer would by
+## hand. The results go to /var/lib/blktests/KERNELRELEASE/results. A
+## test that failed is a result, and no failure of the task:
+##
+##   tasks/blktests/check --group block
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --group ] || [ $# -ne 2 ] || [ -z "$2" ] ||
+	[[ $2 == /* || $2 == */ || $2 =~ (^|/)\.\.?(/|$) ]]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+group=$2
+instance=$(systemd-escape -- "$group")
+prefix=$HOME/.local/lib/blktests
+results=/var/lib/blktests/$(uname --kernel-release)/results
+# config reads the group and the results from these.
+export BLKTESTS_TESTS=$group BLKTESTS_RESULTS=$results
+
+PS4='$ ' && set -o xtrace
+# GROUP.exclude and GROUP.crashed stay: tasks/blktests/resume wrote them
+# for this run. What the unit printed of an earlier run goes, or a record
+# would take it for this run's.
+rm --recursive --force --verbose "${results:?}/$group" \
+	"$results/$instance".{stdout,stderr,done}
+# The devices of the zbd and the fscrypt tests, where the disk has them.
+systemctl start blktests-zoned.service blktests-fscrypt.service || true
+/usr/lib/blktests/facts "$results" "$prefix" /etc/blktests/tools
+# check runs from its own directory.
+cd "$prefix"
+# The fallback devices' run ends nothing.
+./check --config=/etc/blktests/config --config=/etc/blktests/fallback \
+	--output="$results/$group" "$group" || true
+# check exits 1 where a test failed, and 2 or 3 for its own error or a
+# wedged device.
+status=0
+./check --config=/etc/blktests/config --output="$results/$group" "$group" ||
+	status=$?
+[ "$status" -le 1 ] || exit "$status"

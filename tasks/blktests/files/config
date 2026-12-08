@@ -36,7 +36,7 @@ esac
 
 resumed_tests=()
 resume_group=${BLKTESTS_TESTS-}
-resume_file=${BLKTESTS_RESULTS-}/${resume_group//\//-}.exclude
+resume_file=${BLKTESTS_RESULTS-}/$(systemd-escape -- "$resume_group").exclude
 [[ ! -r $resume_file ]] || mapfile -t resumed_tests <"$resume_file"
 EXCLUDE+=("${resumed_tests[@]}")
 unset resume_group resume_file
@@ -69,7 +69,7 @@ fi
 NORMAL_USER=blktests
 
 # All four, where blktests' default is loop. They take four times as
-# long, so a machine may run one: NVMET_TRTYPES of tasks/blktests/start.
+# long, so a machine may run one, in /etc/blktests/environment.
 : "${NVMET_TRTYPES:=loop tcp rdma fc}"
 
 # rdma_rxe in place of siw: the rnbd group runs on no other.

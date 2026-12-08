@@ -11,16 +11,16 @@
 ##   tasks/blktests/baseline --directory ~/linux-base --find nvme \
 ##       --shape HEX --blktests c4a4ba7c9f37 \
 ##       --qemu /usr/bin/qemu-system-x86_64
-##
-## Its tool's output goes to build/logs/blktests-baseline/GROUP/ of DIR.
-. "$(dirname "$0")/../common/task"
-. "$(dirname "$0")/../common/kbuild"
-: "${find:?} ${shape:?} ${blktests:?} ${qemu:?}"
-# shellcheck disable=SC2034 # common/unit names the log after it
-object=$find
-. "$(dirname "$0")/../common/unit"
-qemu=$(realpath "$qemu")
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --directory ] || [ "${3-}" != --find ] || [ "${5-}" != --shape ] ||
+	[ "${7-}" != --blktests ] || [ "${9-}" != --qemu ] || [ $# -ne 10 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+qemu=$(realpath "${10}")
 
-transcript
-"${unit[@]}" krecord blktests --find "$find" --shape "$shape" \
-	--config build/.config --blktests "$blktests" --qemu "$qemu"
+PS4='$ ' && set -o xtrace
+# krecord reads the tree's commit and its .config from the tree.
+cd "$2"
+krecord blktests --find "$4" --shape "$6" --config build/.config \
+	--blktests "$8" --qemu "$qemu"

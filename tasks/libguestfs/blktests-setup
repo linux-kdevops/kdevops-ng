@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/libguestfs/blktests-setup --add FILE [-- ARGUMENT...]
+##
+## Install in FILE, the disk of a stopped guest, what a run of blktests
+## there needs besides the suite: blktests@.service and the units that
+## make test devices, the config in /etc/blktests, and in
+## /usr/lib/blktests what keeps the machine's facts and how a run ended:
+##
+##   tasks/libguestfs/blktests-setup \
+##       --add ~/.local/state/qemu-system/guest/work.qcow2
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --add ] || [ $# -lt 2 ] || [ "${3---}" != -- ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+add=$2
+shift 2
+[ $# -eq 0 ] || shift
+tasks=$(realpath "$(dirname "$0")/..")
+system=/usr/lib/systemd/system
+# The host reads the results in the machine's state directory, which
+# the guest has in the home it shares. No specifier of tmpfiles names
+# that home, so the lines do.
+state=${XDG_STATE_HOME:-$HOME/.local/state}/qemu-system/%H/blktests
+tmpfiles=/usr/lib/tmpfiles.d/blktests.conf
+# The checkout keeps no owner or mode for these.
+uploads=()
+for unit in "$tasks"/libguestfs/files/blktests/units/*; do
+	uploads+=(--upload "$unit:$system/$(basename "$unit")")
+done
+for file in config fallback tools; do
+	uploads+=(--upload "$tasks/blktests/files/$file:/etc/blktests/$file")
+done
+for file in facts tools "done"; do
+	uploads+=(--upload "$tasks/krecords/files/$file:/usr/lib/blktests/$file")
+done
+
+PS4='$ ' && set -o xtrace
+virt-customize --format qcow2 --add "$add" \
+	--mkdir /etc/blktests --mkdir /usr/lib/blktests "${uploads[@]}" \
+	--delete "$tmpfiles" \
+	--append-line "$tmpfiles:d $state" \
+	--append-line "$tmpfiles:L+ /var/lib/blktests - - - - $state" \
+	--append-line "$tmpfiles:d /var/lib/blktests/%v/results" \
+	--run-command "chown --recursive 0:0 /etc/blktests /usr/lib/blktests $system/blktests*" \
+	--run-command "chmod 0644 /etc/blktests/* $system/blktests*" \
+	--run-command "chmod 0755 /usr/lib/blktests/*" "$@"

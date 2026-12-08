@@ -2,23 +2,27 @@
 # SPDX-License-Identifier: copyleft-next-0.3.1
 ## Usage: tasks/blktests/is-active --host NAME
 ##
-## Say whether the guest of the machine NAME runs a group or a test of
-## blktests now, as active=yes or active=no, by whether a unit of
-## tasks/blktests/start is activating or active. NAME is .host in the
-## guest itself, as root. A guest that does not answer is
-## active=unreachable, once ssh gave up on it:
+## Say whether the machine NAME runs a group or a test of blktests now,
+## as active=yes or active=no, by whether a unit blktests@GROUP.service
+## is activating or active there. NAME is .host on the machine itself. A
+## guest that does not answer is active=unreachable, once ssh gave up on
+## it:
 ##
 ##   tasks/blktests/is-active --host blktests-nvme-tcp-series
-. "$(dirname "$0")/../common/task"
-. "$(dirname "$0")/../common/host"
-. "$(dirname "$0")/../common/manager"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --host ] || [ $# -ne 2 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+manager=(--host="$2")
+[ "$2" != .host ] || manager=()
 
-transcript
-# The guest that hung without a panic answers nothing, and ssh gives up on
-# it after its keepalives. systemctl then fails, and that is no failure of
-# this task: it is the fact asked for.
+PS4='$ ' && set -o xtrace
+# The guest that hung without a panic answers nothing, and ssh gives up
+# on it after its keepalives. systemctl then fails, and that is no
+# failure of this task: it is the fact asked for.
 if ! units=$(systemctl "${manager[@]}" list-units --state=activating,active \
-	--plain --no-legend --no-pager 'blktests-start-*.service'); then
+	--plain --no-legend --no-pager 'blktests@*.service'); then
 	echo active=unreachable
 	exit 0
 fi

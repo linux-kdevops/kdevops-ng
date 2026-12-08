@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+description: >-
+  Print the tests of one group of blktests that the machine the run is
+  bound to cannot run, a node of the inventory (docs/engines/dagu.rst).
+working_dir: ../../..
+node: required
+params:
+  schema:
+    type: object
+    required: [group]
+    additionalProperties: false
+    properties:
+      group:
+        type: string
+        description: "The group, as nvme."
+
+steps:
+  - id: blktests_requirements
+    run: tasks/blktests/requirements --group "${group}"

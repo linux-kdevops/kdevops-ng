@@ -11,30 +11,41 @@
 ##
 ##   tasks/blktests/resume --directory ~/linux \
 ##       --machine blktests-nvme-tcp-series --group nvme
-. "$(dirname "$0")/../common/task"
-. "$(dirname "$0")/../common/kbuild"
-: "${machine:?} ${group:?}"
-. "$(dirname "$0")/../common/results"
-console=${XDG_STATE_HOME:-$HOME/.local/state}/qemu-system/$machine/console.log
-printed=$results/$group.stdout
-exclude=$results/$group.exclude
-crashed=$results/$group.crashed
-finished=$results/$group.done
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --directory ] || [ "${3-}" != --machine ] || [ "${5-}" != --group ] ||
+	[ $# -ne 6 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+directory=$(realpath "$2") machine=$4 group=$6
+files=$(realpath "$(dirname "$0")")/files
+state=${XDG_STATE_HOME:-$HOME/.local/state}/qemu-system/$machine
+release=$(<"$directory/build/include/config/kernel.release")
+# The guest has the machine's state directory as /var/lib/blktests,
+# where its unit keeps the results of each kernel.
+results=$state/blktests/$release/results
+instance=$(systemd-escape -- "$group")
+printed=$results/$instance.stdout
+exclude=$results/$instance.exclude
+crashed=$results/$instance.crashed
+finished=$results/$instance.done
 mark=$(find "$results/$group" -name '*.wedged' -print -quit 2>/dev/null || true)
 wedged=
 [ -z "$mark" ] || wedged=$(sed --quiet '1s/:.*//p' "$mark")
+# The guest names the kernel it ran by its release and its .config.
+sum=$(sha256sum <"$directory/build/.config")
 # A run that stopped before the machine's disk was last made ran another
 # blktests, perhaps, and one of another build of the tree another
 # kernel: its tests run again.
-disk=${XDG_STATE_HOME:-$HOME/.local/state}/qemu-system/$machine/layers/overlay
+disk=$state/layers/overlay
 stale=
-if [ -z "$current" ] || { [ -e "$printed" ] && [ -e "$disk" ] && [ ! "$printed" -nt "$disk" ]; }; then
+if [ "$(cat "$results/machine/kernel" 2>/dev/null)" != "$release-${sum::12}" ] ||
+	{ [ -e "$printed" ] && [ -e "$disk" ] && [ ! "$printed" -nt "$disk" ]; }; then
 	stale=yes
 	wedged=
 fi
-files=$(realpath "$(dirname "$0")")/files
 
-transcript
+PS4='$ ' && set -o xtrace
 mkdir --parents --verbose "$results"
 if [ -z "$stale" ] && { [ -n "$wedged" ] || { [ -e "$printed" ] && [ ! -e "$finished" ]; }; }; then
 	{
@@ -52,7 +63,7 @@ if [ -s "$exclude.new" ]; then
 	echo resume=yes
 else
 	rm --force --verbose "$exclude.new" "$exclude" "$crashed"
-	truncate --size=0 "$console"
+	truncate --size=0 "$state/console.log"
 	echo resume=no
 fi
 echo "reset=$([ -n "$wedged" ] && echo yes || echo no)"

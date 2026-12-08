@@ -1,57 +1,24 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/blktests/start --directory DIR --host NAME --group GROUP
+## Usage: tasks/blktests/start --host NAME --group GROUP
 ##
-## Run the blktests group GROUP, or one test of it, in the machine NAME
-## that boots the kernel the Linux tree in DIR built, or as root in the
-## guest you are on where NAME is .host, and return when it is done. Its
-## results go to build/logs/blktests-start/NAME/ of DIR:
+## Run the blktests group GROUP, or one test of it, in the machine NAME,
+## as its unit blktests@GROUP.service, and return when it is done. NAME
+## is .host on the machine itself, as root. The results go to
+## /var/lib/blktests/KERNELRELEASE/results there. A run of the group
+## still going is waited for:
 ##
-##   tasks/blktests/start --directory ~/linux --host blktests-block \
-##       --group block
-##
-## A run of the group still going in the guest is joined, and waited for.
-. "$(dirname "$0")/../common/task"
-: "${host:?} ${group:?}"
-. "$(dirname "$0")/../common/kbuild"
-# blktests reads the transports of its nvme tests from it.
-variables+=(NVMET_TRTYPES)
-. "$(dirname "$0")/../common/host"
-instance=${group//\//-}
-object=$machine
-# blktests loads modules and makes devices.
-privileged=yes
-# A later run joins this one by its name.
-unit_name=blktests-start-$instance.service
-stem=$instance
-# check runs from its own directory.
-working_directory=$HOME/.local/lib/blktests
-. "$(dirname "$0")/../common/unit"
-files=$(realpath "$(dirname "$0")")/files
-common=$(realpath "$(dirname "$0")/../common")
-prefix=$working_directory
-results=$directory/$log
-
-transcript
-if state=$(systemctl "${manager[@]}" show --property=ActiveState --value "$name") &&
-	[[ $state == activating || $state == active ]]; then
-	systemctl "${manager[@]}" start "$name"
-	exit
+##   tasks/blktests/start --host blktests-block --group block
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --host ] || [ "${3-}" != --group ] || [ $# -ne 4 ] ||
+	[ -z "$4" ] || [[ $4 == /* || $4 == */ || $4 =~ (^|/)\.\.?(/|$) ]]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
 fi
-# The host filed what the run before left. GROUP.exclude and
-# GROUP.crashed stay: tasks/blktests/resume wrote them for this run
-# (designs/guests.md, 9d).
-rm --recursive --force --verbose "${results:?}/$group" "$results/$instance.done"
-truncate --size=0 "${streams[@]}"
-# check exits 1 for a failed test, a group that ran, and 2 or 3 for its
-# own error or a wedged device. The fallback devices' run ends nothing.
-# config reads the group and the results from these.
-"${unit[@]}" --property=Type=oneshot --property=OOMPolicy=continue \
-	--property=SuccessExitStatus=1 \
-	--property=Wants="blktests-zoned.service blktests-fscrypt.service" \
-	--property=After="blktests-zoned.service blktests-fscrypt.service" \
-	--setenv=BLKTESTS_TESTS="$group" --setenv=BLKTESTS_RESULTS="$results" \
-	--property=ExecStartPre="$common/facts $results $prefix $files/tools" \
-	--property=ExecStartPre="-$prefix/check --config=$files/config --config=$files/fallback --output=$results/$group $group" \
-	--property=ExecStopPost="$common/done $results/$instance.done $name $scope" \
-	"$prefix/check" --config="$files/config" --output="$results/$group" "$group"
+manager=(--host="$2")
+[ "$2" != .host ] || manager=()
+# A test's name has a slash, which a unit's name has not.
+instance=$(systemd-escape -- "$4")
+
+PS4='$ ' && set -o xtrace
+systemctl "${manager[@]}" start "blktests@$instance.service"

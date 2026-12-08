@@ -6,23 +6,44 @@
 ## guest, once
 ## tasks/libguestfs/install has run its blktests profile, and install it
 ## as root's ~/.local/lib/blktests there, which the guest mounts over
-## your home's. Set the disk up for it too: the user a test runs
-## commands as, and the units that make the devices a few tests ask for:
+## your home's. Make the user a test runs commands as too.
+## tasks/libguestfs/blktests-setup installs the units and the config:
 ##
 ##   tasks/libguestfs/blktests \
 ##       --add ~/.local/state/machines/blktests-debian-14/work.qcow2 \
 ##       --copy-in ~/blktests
-. "$(dirname "$0")/../common/task"
-: "${add:?} ${copy_in:?}"
-. "$(dirname "$0")/../common/layer"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --add ] || [ "${3-}" != --copy-in ] || [ $# -lt 4 ] ||
+	[ "${5---}" != -- ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+add=$2 copy_in=$4
+shift 4
+[ $# -eq 0 ] || shift
+disk=$(realpath --canonicalize-missing "$add")
+layers=$(dirname "$disk")/layers
+layer=blktests
+# This layer's file and each later one's: the disk changes under them.
+later=$(sed --quiet "/^$layer\$/,\$p" "$(dirname "$0")/files/layers")
+mapfile -t stale <<<"$later"
+stale=("${stale[@]/#/$layers/}")
 copy_in=$(realpath "$copy_in")
 tree=/work/$(basename "$copy_in")
 jobs=$(nproc)
 checkout=$copy_in
-. "$(dirname "$0")/../common/origin"
+version=$(git -C "$checkout" describe --always --dirty --abbrev=12)
+url=
+remotes=$(git -C "$checkout" for-each-ref --contains HEAD \
+	--format='%(refname:lstrip=2)' refs/remotes)
+while read -r remote && [ -n "$remote" ]; do
+	site=$(git -C "$checkout" remote get-url "${remote%%/*}")
+	[[ $site == https://* ]] || continue
+	url=${site%.git}/commit/$(git -C "$checkout" rev-parse HEAD)
+	break
+done <<<"$remotes"
 files=$(realpath "$(dirname "$0")")/files
 lib=/root/.local/lib
-system=/usr/lib/systemd/system
 users=/usr/lib/sysusers.d/blktests.conf
 # The tree keeps no owner or mode for /usr/lib.
 setup=(
@@ -30,12 +51,8 @@ setup=(
 	--chown "0:0:$users" --chmod "0644:$users"
 	--run-command "systemd-sysusers $users"
 )
-for unit in "$files"/blktests/units/*; do
-	file=$system/$(basename "$unit")
-	setup+=(--upload "$unit:$file" --chown "0:0:$file" --chmod "0644:$file")
-done
 
-transcript
+PS4='$ ' && set -o xtrace
 rm --force --verbose "${stale[@]}"
 mkdir --parents --verbose "$layers"
 # A build of the tree on the host left objects of its libraries there.
@@ -51,5 +68,5 @@ virt-customize --format qcow2 --add "$disk" \
 	--write "$lib/blktests/version:$version" \
 	--write "$lib/blktests/url:$url" \
 	"${setup[@]}" \
-	"${arguments[@]}"
+	"$@"
 cp --verbose /dev/null "$layers/$layer"

@@ -10,34 +10,49 @@
 ##
 ##   tasks/blktests/record --directory ~/linux --machine guest \
 ##       --shape HEX --group nvme
-##
-## The tool's output goes to build/logs/blktests-record/NAME/.
-. "$(dirname "$0")/../common/task"
-. "$(dirname "$0")/../common/kbuild"
-: "${machine:?} ${shape:?} ${group:?}"
-# Two machines on one tree file at once.
-# shellcheck disable=SC2034 # common/unit names the log after it
-object=$machine
-settings+=(--property=StateDirectory=krecords)
-. "$(dirname "$0")/../common/unit"
-. "$(dirname "$0")/../common/results"
-console=${XDG_STATE_HOME:-$HOME/.local/state}/qemu-system/$machine/console.log
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --directory ] || [ "${3-}" != --machine ] || [ "${5-}" != --shape ] ||
+	[ "${7-}" != --group ] || [ $# -ne 8 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+directory=$(realpath "$2") machine=$4 shape=$6 group=$8
+tasks=$(realpath "$(dirname "$0")/..")
+state=${XDG_STATE_HOME:-$HOME/.local/state}/qemu-system/$machine
+release=$(<"$directory/build/include/config/kernel.release")
+# The guest has the machine's state directory as /var/lib/blktests,
+# where its unit keeps the results of each kernel.
+results=$state/blktests/$release/results
+crashed=$results/$(systemd-escape -- "$group").crashed
+# The guest names the kernel it ran by its release and its .config.
+sum=$(sha256sum <"$directory/build/.config")
+built=$release-${sum::12}
 
-transcript
+PS4='$ ' && set -o xtrace
 # Results of another build of the tree are not this one's to file.
-if [ -z "$current" ] || [ -z "$(find "$results" -maxdepth 1 -name '*.stdout' -print -quit)" ]; then
+if [ "$(cat "$results/machine/kernel" 2>/dev/null)" != "$built" ] ||
+	[ -z "$(find "$results" -maxdepth 1 -name '*.stdout' -print -quit)" ]; then
 	echo filed=no
 	exit 0
 fi
 pid=$(systemctl --user show --property=MainPID --value "qemu-system@$machine.service")
+if [ "$pid" -eq 0 ]; then
+	echo "$0: the machine $machine does not run" >&2
+	exit 1
+fi
 qemu=$(readlink "/proc/$pid/exe")
-"${unit[@]}" krecord blktests --results "$results" "${config[@]}" \
-	--qemu "$qemu" --console "$console" --shape "$shape" "${producer[@]}"
-if grep --quiet '^crashed=' "$log/stdout"; then
+# krecord reads the tree's commit from the tree.
+cd "$directory"
+facts=$(krecord blktests --results "$results" --config build/.config \
+	--configuration-file build/.config.name --qemu "$qemu" \
+	--console "$state/console.log" --shape "$shape" \
+	--producer kdevops-ng --producer-tree "$tasks")
+echo "$facts"
+if grep --quiet '^crashed=' <<<"$facts"; then
 	{
-		sed --quiet 's/^crashed=//p' "$log/stdout"
-		cat "$results/$group.crashed" 2>/dev/null || true
-	} | sort --unique >"$results/$group.crashed.new"
-	mv --force --verbose "$results/$group.crashed.new" "$results/$group.crashed"
+		sed --quiet 's/^crashed=//p' <<<"$facts"
+		cat "$crashed" 2>/dev/null || true
+	} | sort --unique >"$crashed.new"
+	mv --force --verbose "$crashed.new" "$crashed"
 fi
 echo filed=yes

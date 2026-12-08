@@ -43,7 +43,8 @@ steps:
     run: tasks/qemu-system/start --machine "${machine}"
 
   # A guest takes no connection until its sshd listens: two minutes of
-  # tries cover a boot.
+  # tries cover a boot. This machine made the guest, so systemd reaches
+  # it by its name.
   - id: qemu_system_is_active
     run: tasks/qemu-system/is-active --host "${machine}"
     retry_policy:
@@ -95,8 +96,7 @@ steps:
       interval_sec: 2
 
   # Each word is filed before the next starts: the guest's unit removes
-  # what the one before left. start fails where the group did not run
-  # to its end, and succeeds whatever its tests found.
+  # what the one before left.
   - id: each_word
     foreach:
       items: ${group}
@@ -104,9 +104,13 @@ steps:
       max_concurrent: 1
       steps:
         - id: blktests_start
-          run: >-
-            tasks/blktests/start --directory ${directory}
-            --host "${machine}" --group "${foreach.word}"
+          action: dag.run
+          with:
+            dag: blktests-start
+            params:
+              group: ${foreach.word}
+          nodes:
+            labels: machine=${machine}
         - id: blktests_record
           depends: [blktests_start]
           run: >-
