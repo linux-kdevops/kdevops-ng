@@ -54,3 +54,8 @@ steps:
       tasks/libguestfs/pynfs
       --add ~/.local/state/machines/pynfs-${distribution}/work.qcow2
       --copy-in ${copy_in}
+
+  - id: libguestfs_pynfs_setup
+    run: >-
+      tasks/libguestfs/pynfs-setup
+      --add ~/.local/state/machines/pynfs-${distribution}/work.qcow2

@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+description: >-
+  Run every test of a version of pynfs, or one test, in the machine the
+  run is bound to, a node of the inventory, as the machine's unit
+  (docs/engines/dagu.rst).
+working_dir: ../../..
+node: required
+params:
+  schema:
+    type: object
+    required: [version, group]
+    additionalProperties: false
+    properties:
+      version:
+        type: string
+        description: "The version of NFS whose tests run: nfs4.0 or nfs4.1."
+      group:
+        type: string
+        description: "The word to run: all, or the code of a test, as EID4."
+
+steps:
+  - id: pynfs_start
+    run: >-
+      tasks/pynfs/start --host .host --version "${version}"
+      --group "${group}"

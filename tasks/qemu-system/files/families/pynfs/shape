@@ -2,13 +2,17 @@
 # The files that make a machine of the family, from the top of the
 # checkout: tasks/qemu-system/shape hashes them, and a workflow makes a
 # machine again where one changed.
+tasks/krecords/files/done
+tasks/krecords/files/facts
+tasks/krecords/files/tools
 tasks/libguestfs/files/images/*/*
 tasks/libguestfs/files/profiles/*/pynfs
 tasks/libguestfs/files/pynfs/exports
 tasks/libguestfs/files/pynfs/nfs.conf
-tasks/libguestfs/files/pynfs/units/*.mount
-tasks/libguestfs/files/pynfs/units/*.service
+tasks/libguestfs/files/pynfs/units/*
 tasks/libguestfs/pynfs
+tasks/libguestfs/pynfs-setup
+tasks/pynfs/files/tools
 tasks/qemu-system/files/families/10-machine.conf
 tasks/qemu-system/files/families/pynfs/cmdline
 tasks/qemu-system/files/families/pynfs/shape

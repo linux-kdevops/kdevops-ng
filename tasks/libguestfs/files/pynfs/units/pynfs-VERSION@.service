@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# One test of a minor version of NFSv4, or the tests of one flag of
+# pynfs. The disk holds the file once for each version, as
+# pynfs-4.1@.service: %j is the version and the instance the test's code.
+
+[Unit]
+Description=pynfs testserver.py (NFSv%j, %I)
+Documentation=https://github.com/linux-nfs/pynfs
+Requires=export-pynfs.mount nfs-server.service
+After=export-pynfs.mount nfs-server.service
+# A workflow starts one test many times in a row.
+StartLimitIntervalSec=0
+
+[Service]
+# A start of a test that still runs waits for it.
+Type=oneshot
+# The home of a system unit is /root, where the disk holds the suite.
+WorkingDirectory=%h/.local/lib/pynfs/nfs%j
+# Python writes what a test printed in the locale's encoding.
+Environment=LC_ALL=C.UTF-8
+# The guest shares the developer's home, and pynfs runs as root.
+ProtectHome=read-only
+ReadWritePaths=/var/lib/pynfs/%v/results
+# What an earlier run of the test left. Each later command opens the two
+# output files anew.
+ExecStartPre=rm --force /var/lib/pynfs/%v/results/%j-%i.json /var/lib/pynfs/%v/results/%j-%i.done /var/lib/pynfs/%v/results/%j-%i.stdout /var/lib/pynfs/%v/results/%j-%i.stderr
+ExecStartPre=/usr/lib/pynfs/facts /var/lib/pynfs/%v/results %h/.local/lib/pynfs /etc/pynfs/tools
+# The server started before the file system was mounted.
+ExecStartPre=exportfs -ra
+# In its grace period the server refuses what the tests open.
+ExecStartPre=sh -c 'until grep --quiet Y /proc/fs/nfsd/v4_end_grace; do sleep 1; done'
+ExecStart=%h/.local/lib/pynfs/nfs%j/testserver.py --json=/var/lib/pynfs/%v/results/%j-%i.json --maketree --showomit --uid=0 --gid=0 localhost:/export/pynfs %I
+ExecStopPost=/usr/lib/pynfs/done /var/lib/pynfs/%v/results/%j-%i.done %n
+StandardOutput=append:/var/lib/pynfs/%v/results/%j-%i.stdout
+StandardError=append:/var/lib/pynfs/%v/results/%j-%i.stderr

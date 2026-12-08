@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/libguestfs/pynfs-setup --add FILE [-- ARGUMENT...]
+##
+## Install in FILE, the disk of a stopped guest, what a run of pynfs
+## there needs besides the suite: the units that run a version's tests
+## or one test, the export pynfs tests the guest's own NFS server on
+## with the units that make its file system, the list of tools in
+## /etc/pynfs, and in /usr/lib/pynfs what keeps the machine's facts and
+## how a run ended:
+##
+##   tasks/libguestfs/pynfs-setup \
+##       --add ~/.local/state/machines/pynfs-debian-14/work.qcow2
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --add ] || [ $# -lt 2 ] || [ "${3---}" != -- ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+add=$2
+shift 2
+[ $# -eq 0 ] || shift
+tasks=$(realpath "$(dirname "$0")/..")
+files=$tasks/libguestfs/files/pynfs
+system=/usr/lib/systemd/system
+exports=/etc/exports.d/pynfs.exports
+conf=/etc/nfs.conf.d/pynfs.conf
+# The host reads the results in the machine's state directory, which
+# the guest has in the home it shares. No specifier of tmpfiles names
+# that home, so the lines do.
+state=${XDG_STATE_HOME:-$HOME/.local/state}/qemu-system/%H/pynfs
+tmpfiles=/usr/lib/tmpfiles.d/pynfs.conf
+# The checkout keeps no owner or mode for these.
+uploads=(
+	--upload "$files/exports:$exports" --upload "$files/nfs.conf:$conf"
+	--upload "$tasks/pynfs/files/tools:/etc/pynfs/tools"
+)
+for unit in export-pynfs.mount pynfs-mkfs.service pynfs@.service; do
+	uploads+=(--upload "$files/units/$unit:$system/$unit")
+done
+# The unit of one test reads its version from its own name.
+for version in 4.0 4.1; do
+	uploads+=(--upload "$files/units/pynfs-VERSION@.service:$system/pynfs-$version@.service")
+done
+for file in facts tools "done"; do
+	uploads+=(--upload "$tasks/krecords/files/$file:/usr/lib/pynfs/$file")
+done
+
+PS4='$ ' && set -o xtrace
+virt-customize --format qcow2 --add "$add" \
+	--mkdir /etc/pynfs --mkdir /usr/lib/pynfs \
+	--mkdir /etc/exports.d --mkdir /etc/nfs.conf.d --mkdir /export/pynfs \
+	"${uploads[@]}" \
+	--delete "$tmpfiles" \
+	--append-line "$tmpfiles:d $state" \
+	--append-line "$tmpfiles:L+ /var/lib/pynfs - - - - $state" \
+	--append-line "$tmpfiles:d /var/lib/pynfs/%v/results" \
+	--run-command "chown --recursive 0:0 /etc/pynfs /usr/lib/pynfs $exports $conf $system/pynfs* $system/export-pynfs.mount" \
+	--run-command "chmod 0644 /etc/pynfs/* $exports $conf $system/pynfs* $system/export-pynfs.mount" \
+	--run-command "chmod 0755 /usr/lib/pynfs/*" "$@"

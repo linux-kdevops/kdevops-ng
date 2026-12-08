@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/pynfs/testserver --version VERSION --group WORD [-- ARGUMENT...]
+##
+## Run pynfs as root in the machine under test, against the machine's
+## own NFS server, from pynfs' directory VERSION, nfs4.0 or nfs4.1, as a
+## developer would by hand. WORD is all, or the code of one test. No
+## record is written of the run. The task fails in the server's grace
+## period:
+##
+##   tasks/pynfs/testserver --version nfs4.1 --group EID4
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --version ] || [ "${3-}" != --group ] || [ $# -lt 4 ] ||
+	[ -z "${4-}" ] || [ "${5---}" != -- ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+version=$2 group=$4
+shift 4
+[ $# -eq 0 ] || shift
+# The units name a run's files so.
+stem=${version#nfs}
+[ "$group" = all ] || stem+=-$(systemd-escape -- "$group")
+prefix=$HOME/.local/lib/pynfs
+results=/var/lib/pynfs/$(uname --kernel-release)/results
+
+PS4='$ ' && set -o xtrace
+# What the unit left of an earlier run, or a record would take it for
+# this run's.
+rm --force --verbose "${results:?}/$stem".{json,stdout,stderr,done}
+systemctl start export-pynfs.mount nfs-server.service
+/usr/lib/pynfs/facts "$results" "$prefix" /etc/pynfs/tools
+# The server started before the file system was mounted.
+exportfs -ra
+# In its grace period the server refuses what the tests open.
+if ! grep --quiet Y /proc/fs/nfsd/v4_end_grace; then
+	echo "$0: the NFS server is still in its grace period" >&2
+	exit 1
+fi
+# testserver.py runs from its version's directory.
+cd "$prefix/$version"
+./testserver.py --json="$results/$stem.json" --maketree --showomit \
+	--uid=0 --gid=0 localhost:/export/pynfs "$group" "$@"

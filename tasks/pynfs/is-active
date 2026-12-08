@@ -1,28 +1,32 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/pynfs/is-active --host NAME --version VERSION
+## Usage: tasks/pynfs/is-active --host NAME
 ##
-## Say whether the guest of the machine NAME is running the tests of
-## VERSION, nfs4.0 or nfs4.1, now, as active=yes or active=no:
-## tasks/pynfs/start's unit of them is activating, as a oneshot unit is
-## while its tests run, or active. NAME is .host in the guest itself, as
-## root. A guest that does not answer is active=unreachable, once ssh
-## gave up on it:
+## Say whether the machine NAME runs tests of pynfs now, as active=yes
+## or active=no, by whether a unit pynfs@VERSION.service or
+## pynfs-VERSION@CODE.service is activating or active there. NAME is
+## .host on the machine itself. A guest that does not answer is
+## active=unreachable, once ssh gave up on it:
 ##
-##   tasks/pynfs/is-active --host pynfs-v41-series --version nfs4.1
-. "$(dirname "$0")/../common/task"
-. "$(dirname "$0")/../common/host"
-: "${version:?}"
-. "$(dirname "$0")/../common/manager"
+##   tasks/pynfs/is-active --host pynfs-v41-series
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --host ] || [ $# -ne 2 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+manager=(--host="$2")
+[ "$2" != .host ] || manager=()
 
-transcript
+PS4='$ ' && set -o xtrace
 # systemctl fails where the guest answers nothing, and that is no
 # failure of this task: it is the fact asked for.
-if ! state=$(systemctl "${manager[@]}" show --property=ActiveState --value "pynfs-start-${version#nfs}.service"); then
+if ! units=$(systemctl "${manager[@]}" list-units --state=activating,active \
+	--plain --no-legend --no-pager 'pynfs@*.service' 'pynfs-*@*.service'); then
 	echo active=unreachable
 	exit 0
 fi
-case $state in
-activating | active) echo active=yes ;;
-*) echo active=no ;;
-esac
+if [ -n "$units" ]; then
+	echo active=yes
+else
+	echo active=no
+fi
