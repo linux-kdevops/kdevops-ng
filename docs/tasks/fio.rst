@@ -244,7 +244,8 @@ A start is one sample. Its files replace the files of the start before:
    ├── stat.before  the device's counters before the job
    ├── stat.after   and after it
    ├── system.before/  /proc/stat and /proc/interrupts before the job
-   └── system.after/   and after it
+   ├── system.after/   and after it
+   └── monitors/    what each monitor of the run wrote
 
 ``tasks/systemd/run`` writes ``stdout`` and ``stderr``, and the task
 writes the other files. The last lines of ``stderr`` hold fio's exit
@@ -690,6 +691,96 @@ Run on bare metal
 :ref:`bare-metal-steps` gives every step of the run on the host that has
 the drive, in order, from root's setup to the site's page.
 
+.. _fio-monitors:
+
+Watch a run with a monitor
+==========================
+
+A :term:`monitor <Monitor>` watches one layer of the kernel while fio
+runs. :src:`tasks/fio/files/units` holds a unit for each:
+
+``nvme_tp_monitor``
+   The NVMe commands of the device, by class, with the time each took
+   from the block layer's start of the request to its completion.
+
+``iouring_monitor``
+   The reads and writes that every process hands io_uring, by opcode,
+   with the time from submission to the completion's entry in the ring.
+
+``blktrace``
+   What the block layer queued, issued and completed for the device,
+   which ``btt`` reduces to the time from queue and from issue to
+   completion. The trace of a two-minute run on a fast device takes
+   13 GiB of the Linux tree's filesystem until the report is made, and
+   the report some minutes.
+
+The first two are programs of `ebpf-syscall`_ in their summary mode: the
+kernel counts, and the monitor writes once as it stops. A machine has
+them when its disk was made with the ``ebpf_syscall`` input of
+``blktests-disk`` (:doc:`libguestfs`), or when it is a machine of the
+Nix store (:doc:`knix`). Its kernel needs the ``fio`` profile
+(:doc:`kernel`).
+
+``monitor`` of ``fio-sample`` names the monitors of a run, joined by ``+``:
+
+.. code-block:: console
+   :class: cmd-host
+
+   $ dagu --config engines/dagu/config.yaml start fio-sample -- \
+       machine=fio-null directory=~/linux job=randread-depth-64 \
+       device=/dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme0_3 \
+       shape=HEX monitor=nvme_tp_monitor+iouring_monitor
+
+A sample runs in this order, which the machine's service manager keeps:
+
+#. :src:`tasks/fio/warm-up` runs the job's ``[warm-up]`` section with no
+   monitor and writes the runtime environment that the monitor units read.
+#. :src:`tasks/systemd/instances` names the monitor units for ``Requires=``
+   and ``After=`` on :src:`tasks/systemd/run`, so each monitor starts before
+   the run's unit. The two of ebpf-syscall report ready once their programs
+   are attached.
+#. :src:`tasks/fio/start` runs the job's measured section in the unit of
+   :src:`tasks/systemd/run`. A monitor counts this and nothing of the
+   warm-up.
+#. The monitors stop when the run's unit ends, and :src:`tasks/systemd/run`
+   waits until they have written what they counted.
+
+What a monitor wrote is in ``monitors/`` of the run's files. The record
+of the run names the monitor among its tools and holds what it counted:
+the mean and two percentiles of a latency, as ``nvme_read_lat_p99``,
+and for blktrace the mean and the longest, as ``blk_q2c_mean``. A
+monitor of ebpf-syscall counts latencies in slots of powers of two, so
+a percentile is the upper edge of its slot.
+
+Cost of a monitor
+-----------------
+
+A monitor takes time from every command it counts. ``fio-monitors``
+measures how much: it runs a job with no monitor and with each monitor
+in turn, ten times by default, in one running machine. The device is a
+namespace on QEMU's ``null-co`` driver, which the drop-in
+``20-nvme-null.conf`` adds to a machine of the fio family. That driver
+answers in QEMU's block layer and keeps nothing, so a command costs the
+guest's own path and a monitor's share of it is at its largest:
+
+.. code-block:: console
+   :class: cmd-host
+
+   $ dagu --config engines/dagu/config.yaml start suite-machine -- \
+       machine=fio-null family=fio disk=blktests directory=~/linux \
+       drop_in=tasks/qemu-system/files/drop-ins/20-nvme-null.conf
+   $ tasks/qemu-system/shape --family fio --method disk \
+       --drop-in tasks/qemu-system/files/drop-ins/20-nvme-null.conf
+   shape=HEX
+   $ tasks/qemu-system/start --machine fio-null
+   $ dagu --config engines/dagu/config.yaml start fio-monitors -- \
+       machine=fio-null directory=~/linux shape=HEX
+
+The runs of one job with different monitors are entries of one record.
+On the page of the build, each entry a monitor watched has a table that
+sets it against the entry no monitor watched, with the same statistic as
+a series against its base (:ref:`fio-series`).
+
 .. _requirements-fio:
 
 Requirements
@@ -743,5 +834,6 @@ bare metal, and binds its controller to ``vfio-pci`` for the guests
 
 .. _fio: https://github.com/axboe/fio
 .. _kresults: https://github.com/linux-kdevops/kresults
+.. _ebpf-syscall: https://github.com/SamsungDS/ebpf-syscall
 .. _UAPI.9: https://uapi-group.org/specifications/specs/linux_file_system_hierarchy/
 .. _fio's example: https://github.com/axboe/fio/blob/master/examples/atomic-verify.fio

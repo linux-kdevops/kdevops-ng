@@ -6,6 +6,7 @@ tasks/blktests/files/config
 tasks/blktests/files/fallback
 tasks/blktests/files/tools
 tasks/fio/files/configure
+tasks/fio/files/units/*
 tasks/krecords/files/device
 tasks/krecords/files/done
 tasks/krecords/files/facts

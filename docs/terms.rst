@@ -99,6 +99,14 @@ Execution
 
       Avoid: *parameter*, and *flag*, the word for a tool's own option.
 
+   Monitor
+      A tool that watches a run from a unit of its own, which starts
+      before the run and stops after it, and writes what it counted when
+      it stops. A record of a run names its monitors among the run's
+      tools.
+
+      Avoid: *tracer*, *probe*, *collector*.
+
    Workflow
       A file that orders tasks. It says which tasks run, in what order, for
       which items of a list, and how many times a task runs again. It is

@@ -79,6 +79,12 @@ jq --raw-output --rawfile before "${counters[0]}" --rawfile after "${counters[1]
 	--rawfile interrupts_after "$unit/system.after/interrupts" \
 	--rawfile controller "$controller" --rawfile clk_tck "$unit/system.before/clk_tck" \
 	--from-file "$files/metrics.jq" "$log/fio.json" >"$log/metrics"
+if [ -d "$unit/monitors" ]; then
+	find "$unit/monitors" -name '*_monitor' -exec cat {} + >"$log/monitors"
+	jq --raw-output --slurp --from-file "$files/monitors.jq" "$log/monitors" >>"$log/metrics"
+	find "$unit/monitors" -name blktrace.avg -exec awk --file "$files/blktrace.awk" {} + \
+		>>"$log/metrics"
+fi
 cd "$directory"
 krecord sample --command "fio $title.fio" \
 	--output "fio/$model/$title.json" --exit "$exit_status" \

@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# tool: blktrace
+#
+# The instance names the unit of a run, which requires this one. What
+# the run's device queued, issued and completed is too much to keep:
+# btt reduces it as the unit stops, and only its report stays.
+# blktrace tells no service manager when its trace is set up.
+
+[Unit]
+Description=Trace of the block layer of %i.service
+Documentation=man:blktrace(8) man:btt(1)
+PartOf=%i.service
+Before=%i.service
+StopWhenUnneeded=yes
+
+[Service]
+Type=exec
+# The run's unit takes its environment file with it as it stops, before
+# the report is made: the unit keeps a copy.
+EnvironmentFile=-%t/%i/environment
+EnvironmentFile=-%t/blktrace@%i/environment
+ExecSearchPath=/usr/local/bin:/usr/sbin:/usr/bin:/run/current-system/sw/bin
+# btt leaves its plots where it runs.
+RuntimeDirectory=blktrace@%i
+WorkingDirectory=%t/blktrace@%i
+ExecStartPre=cp %t/%i/environment %t/blktrace@%i/environment
+ExecStart=blktrace --dev=/dev/${DISK} --buffer-size=4096 --num-sub-buffers=16 --act-mask=queue --act-mask=issue --act-mask=complete --output-dir=${LOG}/monitors/blktrace.raw
+ExecStopPost=blkparse --input=${DISK} --input-directory=${LOG}/monitors/blktrace.raw --quiet --no-text --dump-binary=${LOG}/monitors/blktrace.binary
+ExecStopPost=btt --input-file=${LOG}/monitors/blktrace.binary --output=${LOG}/monitors/blktrace
+ExecStopPost=rm --recursive --force ${LOG}/monitors/blktrace.raw ${LOG}/monitors/blktrace.binary
+TimeoutStopSec=30min
+CapabilityBoundingSet=CAP_SYS_ADMIN
+LockPersonality=yes
+NoNewPrivileges=yes
+RestrictSUIDSGID=yes
