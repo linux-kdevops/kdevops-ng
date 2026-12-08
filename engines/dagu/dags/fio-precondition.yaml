@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: copyleft-next-0.3.1
 description: >-
   Bring a device to its random write steady state with fio's SPRandom,
-  in a machine that boots the kernel of a Linux tree or on this host,
-  before the samples of a job (docs/tasks/fio.rst).
+  in a machine that boots the kernel of a Linux tree, a node of the
+  inventory, or on this host, before the samples of a job
+  (docs/tasks/fio.rst).
 working_dir: ../../..
 type: chain
 params:
@@ -51,9 +52,34 @@ steps:
 
   - id: fio_start
     run: >-
-      tasks/fio/start --directory ${directory} --host "${machine}"
+      tasks/systemd/run
+      --directory ${directory}/build/logs/fio-start/precondition --
+      tasks/fio/start
+      --aux-path ${directory}/build/logs/fio-start/precondition
       --job tasks/fio/files/jobs/precondition.fio --filename "${device}"
+    nodes:
+      labels: machine=${machine}
+    preconditions:
+      - condition: "${machine}"
+        expected: .host
+        negate: true
+    continue_on:
+      skipped: true
+
+  - id: fio_start_host
+    run: >-
+      tasks/systemd/run
+      --directory ${directory}/build/logs/fio-start/precondition --
+      tasks/fio/start
+      --aux-path ${directory}/build/logs/fio-start/precondition
+      --job tasks/fio/files/jobs/precondition.fio --filename "${device}"
+    preconditions:
+      - condition: "${machine}"
+        expected: .host
+    continue_on:
+      skipped: true
 
   - id: fio_passed
-    run: tasks/fio/passed --directory ${directory}
-      --job tasks/fio/files/jobs/precondition.fio
+    run: >-
+      tasks/fio/passed
+      --unit ${directory}/build/logs/fio-start/precondition

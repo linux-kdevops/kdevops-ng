@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: copyleft-next-0.3.1
 description: >-
-  Run a fio job once in a machine, or on this host, and file the run as
-  a sample of the tree (docs/engines/dagu.rst).
+  Run a fio job once in a machine, a node of the inventory, or on this
+  host, as a unit there, and file the run as a sample of the tree
+  (docs/engines/dagu.rst).
 working_dir: ../../..
 type: chain
 params:
@@ -34,15 +35,40 @@ params:
           one set of inputs, so each run of fio's loop names its own.
 
 steps:
-  # A job that fails is filed too.
+  # A job that fails is filed too: the start fails only where fio did
+  # not run.
   - id: fio_start
     run: >-
-      tasks/fio/start --directory ${directory} --host "${machine}"
+      tasks/systemd/run
+      --directory ${directory}/build/logs/fio-start/${job}
+      --property=IOAccounting=yes --property=MemoryAccounting=yes --
+      tasks/fio/start --aux-path ${directory}/build/logs/fio-start/${job}
       --job tasks/fio/files/jobs/${job}.fio --filename "${device}"
+    nodes:
+      labels: machine=${machine}
+    preconditions:
+      - condition: "${machine}"
+        expected: .host
+        negate: true
     continue_on:
-      failed: true
+      skipped: true
+
+  - id: fio_start_host
+    run: >-
+      tasks/systemd/run
+      --directory ${directory}/build/logs/fio-start/${job}
+      --property=IOAccounting=yes --property=MemoryAccounting=yes --
+      tasks/fio/start --aux-path ${directory}/build/logs/fio-start/${job}
+      --job tasks/fio/files/jobs/${job}.fio --filename "${device}"
+    preconditions:
+      - condition: "${machine}"
+        expected: .host
+    continue_on:
+      skipped: true
 
   - id: fio_record
     run: >-
-      tasks/fio/record --directory ${directory} --machine "${machine}"
+      tasks/fio/record --directory ${directory}
+      --unit ${directory}/build/logs/fio-start/${job}
+      --machine "${machine}"
       --job tasks/fio/files/jobs/${job}.fio --shape "${shape}"

@@ -1,36 +1,39 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/fio/perf --directory DIR --host NAME --job FILE --filename PATH
+## Usage: tasks/fio/perf --aux-path DIR --job FILE --filename PATH
 ##
-## Run the fio job file FILE once on the device PATH under perf record, in the
-## guest NAME that boots the kernel the Linux tree in DIR built, whose
-## root samples every processor. The run is a profile and no sample:
+## Run the fio job file FILE once on the device or the file PATH under
+## perf record, as root on the machine this runs on, which samples every
+## processor beside the job. The run is a profile and no sample:
 ## sampling takes time from the job. perf.data and report, what perf
-## report prints of it, go to build/logs/fio-perf/ of DIR, under the file's name:
+## report prints of it, go to DIR:
 ##
-##   tasks/fio/perf --directory ~/linux --host fio-mam-series \
+##   tasks/fio/perf --aux-path ~/linux/build/logs/fio-perf/atomic-write \
 ##       --job tasks/fio/files/jobs/atomic-write.fio \
 ##       --filename /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme0_1
-. "$(dirname "$0")/../common/task"
-: "${host:?} ${job:?} ${filename:?}"
-. "$(dirname "$0")/../common/kbuild"
-object=$(basename "$job" .fio)
-privileged=yes
-. "$(dirname "$0")/../common/unit"
-. "$(dirname "$0")/../common/fio"
-data=$directory/$log/perf.data
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --aux-path ] || [ "${3-}" != --job ] || [ "${5-}" != --filename ] ||
+	[ $# -ne 6 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+aux_path=$(realpath --canonicalize-missing "$2") filename=$6
+job=$(realpath "$4")
+files=$(realpath "$(dirname "$0")")/files
 
-transcript
-# shellcheck disable=SC2016 # the manager expands ${DEVICE}, not this shell
+PS4='$ ' && set -o xtrace
+mkdir --parents --verbose "$aux_path" >&2
+"$files/before" "$aux_path" "$filename" "$job"
+# What the job file expands, DEVICE first: the kernel's name for PATH.
+mapfile -t environment <"$aux_path/environment"
 # 99 samples a second of each processor: perf's default of 4000 writes
 # gigabytes for the processors of a NUMA node over two minutes.
-"${unit[@]}" "${prepared[@]}" \
-	perf record --all-cpus --call-graph fp --freq 99 --output "$data" \
-	--event '{cycles,instructions,ref-cycles}:S' -- \
-	fio --output-format=json '--filename=${DEVICE}' "$job"
-# The guest's kernel names its own symbols, so the report is made there.
-# A column for each event: a processor's seconds follow its frequency,
-# its instructions do not.
-"${unit[@]}" --property=StandardOutput=truncate:"$directory/$log/report" \
-	perf report --input "$data" --no-children --stdio --group \
-	--show-total-period
+env "${environment[@]}" perf record --all-cpus --call-graph fp --freq 99 \
+	--output "$aux_path/perf.data" --event '{cycles,instructions,ref-cycles}:S' -- \
+	fio --output-format=json --aux-path="$aux_path" \
+	--filename="${environment[0]#DEVICE=}" "$job"
+# This machine's kernel names its own symbols, so the report is made
+# here. A column for each event: a processor's seconds follow its
+# frequency, its instructions do not.
+perf report --input "$aux_path/perf.data" --no-children --stdio --group \
+	--show-total-period >"$aux_path/report"

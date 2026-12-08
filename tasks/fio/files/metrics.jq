@@ -34,8 +34,10 @@ if .jobs[0].error != 0 then empty else
 	["bw", $io.bw_bytes, "B/s", "higher"],
 	["clat_mean", $io.clat_ns.mean, "ns", "lower"],
 	["clat_p99", $io.clat_ns.percentile["99.000000"], "ns", "lower"],
-	["\($way)_ios", counted($field), "count", "lower"],
-	["\($way)_merges", counted($field + 1), "count", "higher"],
+	# A job on a file has no device to count.
+	(select($before != "")
+		| ["\($way)_ios", counted($field), "count", "lower"],
+			["\($way)_merges", counted($field + 1), "count", "higher"]),
 	["system_busy", seconds([0, 1, 2, 5, 6]), "s", "lower"],
 	["system_softirq", seconds([6]), "s", "lower"],
 	# A device that is no NVMe controller has no row of that name.

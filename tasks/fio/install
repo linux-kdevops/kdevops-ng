@@ -6,17 +6,33 @@
 ## ~/.local/lib/fio with a link in ~/.local/bin:
 ##
 ##   tasks/fio/install --directory ~/fio
-. "$(dirname "$0")/../common/task"
-: "${directory:?}"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --directory ] || [ $# -lt 2 ] || [ "${3---}" != -- ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+directory=$2
+shift 2
+[ $# -eq 0 ] || shift
 directory=$(realpath "$directory")
 checkout=$directory
-. "$(dirname "$0")/../common/origin"
-. "$(dirname "$0")/../common/prefix"
+version=$(git -C "$checkout" describe --always --dirty --abbrev=12)
+url=
+remotes=$(git -C "$checkout" for-each-ref --contains HEAD \
+	--format='%(refname:lstrip=2)' refs/remotes)
+while read -r remote && [ -n "$remote" ]; do
+	site=$(git -C "$checkout" remote get-url "${remote%%/*}")
+	[[ $site == https://* ]] || continue
+	url=${site%.git}/commit/$(git -C "$checkout" rev-parse HEAD)
+	break
+done <<<"$remotes"
+prefix=$HOME/.local/lib/fio
+link=$HOME/.local/bin/fio
 
-transcript
-make --directory="$directory" install "${arguments[@]}"
+PS4='$ ' && set -o xtrace
+make --directory="$directory" install "$@"
 # fio's version does not tell commits apart: a record names this one.
 echo "$version" >"$prefix/version"
 echo "$url" >"$prefix/url"
 mkdir --parents --verbose "$(dirname "$link")"
-ln --symbolic --force --no-dereference --verbose "$prefix/bin/$tool" "$link"
+ln --symbolic --force --no-dereference --verbose "$prefix/bin/fio" "$link"

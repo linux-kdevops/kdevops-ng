@@ -1,27 +1,13 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-# Usage: after LOG UNIT [--user]
+# Usage: after LOG
 #
-# The ExecStopPost= of tasks/fio/start's unit UNIT, run by the service
-# manager --user names or by the system's: what the run left, kept in
-# LOG beside what before kept. fio's exit status, the device's counters
-# in stat.after, the system's times and interrupts in system.after/,
-# the line the manager ran, and in cgroup/ what the kernel counted of
-# the unit, read once fio is done.
+# Keep in LOG what the run left, beside what before kept.
 set -o errexit -o nounset -o pipefail
-log=$1 unit=$2
-shift 2
-# fio's stdout and stderr are the record's.
+log=$1
+# The task's stdout and stderr are the record's.
 exec >"$log/after.log" 2>&1
-echo "$EXIT_STATUS" >"$log/exit"
-counters=$(<"$log/device/counters")
-cp --verbose "/sys/class/block/$counters/stat" "$log/stat.after"
+[ ! -e "$log/device/counters" ] ||
+	cp --verbose "/sys/class/block/$(<"$log/device/counters")/stat" "$log/stat.after"
 mkdir --verbose "$log/system.after"
 cp --verbose /proc/stat /proc/interrupts "$log/system.after"
-systemctl "$@" show --property=ExecStart "$unit" >"$log/unit"
-mkdir --verbose "$log/cgroup"
-cd "/sys/fs/cgroup$(cut --delimiter=: --fields=3 /proc/self/cgroup)"
-for file in cpu.stat cpu.pressure io.stat io.pressure memory.events \
-	memory.peak memory.pressure memory.stat memory.swap.peak pids.peak; do
-	[ ! -f "$file" ] || cp --verbose "$file" "$log/cgroup"
-done

@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: copyleft-next-0.3.1
 description: >-
-  Start a machine, run a fio job once in it under perf record, and stop
-  the machine: where the kernel of a Linux tree spends the job's time,
-  beside what the job's samples say it took (docs/tasks/fio.rst).
+  Start a machine, a node of the inventory, run a fio job once in it
+  under perf record, and stop the machine: where the kernel of a Linux
+  tree spends the job's time, beside what the job's samples say it took
+  (docs/tasks/fio.rst).
 working_dir: ../../..
 type: chain
 params:
@@ -36,5 +37,9 @@ steps:
 
   - id: fio_perf
     run: >-
-      tasks/fio/perf --directory ${directory} --host "${machine}"
+      tasks/systemd/run
+      --directory ${directory}/build/logs/fio-perf/${job} --
+      tasks/fio/perf --aux-path ${directory}/build/logs/fio-perf/${job}
       --job tasks/fio/files/jobs/${job}.fio --filename "${device}"
+    nodes:
+      labels: machine=${machine}

@@ -8,6 +8,10 @@ description: >-
   throughput and the randwrite-depth jobs for its writes a second
   (docs/getting-started/nvme-passthrough.rst).
 working_dir: ../../..
+# A workflow that this one runs gets an input as it is written here, and
+# Dagu expands the home in a variable of its own.
+env:
+  - B4: ${HOME}/.local/state/b4
 type: chain
 params:
   schema:
@@ -90,13 +94,15 @@ steps:
       - name: end_commit
       - name: change_id
 
+  # A machine's root has another home, and a unit's property expands
+  # no ~: the trees go on by their whole path.
   - id: series
     action: dag.run
     with:
       dag: fio-tree-machine
       params:
         directory: ${directory}
-        path: ~/.local/state/b4/${steps.b4_prep.outputs.change_id}/series
+        path: ${B4}/${steps.b4_prep.outputs.change_id}/series
         commit: ${steps.b4_prep.outputs.end_commit}
         range: ${steps.b4_prep.outputs.base_commit}..${steps.b4_prep.outputs.branch}
         machine: ${machine}-series
@@ -114,7 +120,7 @@ steps:
       dag: fio-tree-machine
       params:
         directory: ${directory}
-        path: ~/.local/state/b4/${steps.b4_prep.outputs.change_id}/base
+        path: ${B4}/${steps.b4_prep.outputs.change_id}/base
         commit: ${steps.b4_prep.outputs.base_commit}
         machine: ${machine}-base
         passthrough: ${passthrough}
@@ -139,8 +145,8 @@ steps:
       dag: fio-jobs
       params:
         machine: ${machine}
-        series: ~/.local/state/b4/${steps.b4_prep.outputs.change_id}/series
-        base: ~/.local/state/b4/${steps.b4_prep.outputs.change_id}/base
+        series: ${B4}/${steps.b4_prep.outputs.change_id}/series
+        base: ${B4}/${steps.b4_prep.outputs.change_id}/base
         jobs: ${jobs}
         shape: ${steps.qemu_system_shape.outputs.shape}
         device: ${device}

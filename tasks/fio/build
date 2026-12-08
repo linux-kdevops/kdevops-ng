@@ -6,13 +6,17 @@
 ## tasks/fio/install to put under ~/.local/lib/fio, for this host:
 ##
 ##   tasks/fio/build --directory ~/fio
-. "$(dirname "$0")/../common/task"
-: "${directory:?}"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --directory ] || [ $# -ne 2 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+directory=$2
 directory=$(realpath "$directory")
-. "$(dirname "$0")/../common/prefix"
+prefix=$HOME/.local/lib/fio
 mapfile -t options < <(sed '/^#/d' "$(dirname "$0")/files/configure")
 
-transcript
+PS4='$ ' && set -o xtrace
 # shellcheck disable=SC2164 # errexit ends the task where cd fails
 cd "$directory"
 # fio's Makefile rebuilds nothing for a configuration that changed, and

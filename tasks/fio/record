@@ -1,69 +1,106 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/fio/record --directory DIR --machine NAME --job FILE --shape HEX
+## Usage: tasks/fio/record --directory DIR --unit DIR --machine NAME --job FILE --shape HEX
 ##
-## File the sample tasks/fio/start left of the job file FILE, as a record of
-## the build in the Linux tree in DIR under the device's model. NAME is
-## the running machine it ran in and HEX its shape, or .host and an
-## empty HEX where it ran on this host:
+## File the run of the job file FILE that tasks/fio/start left in the
+## directory --unit names, a unit of tasks/systemd/run, as a sample of
+## the build in the Linux tree in DIR, under the device's model, or
+## under file. NAME is the running machine it ran in and HEX its shape,
+## or .host and an empty HEX on this host. The document, the metrics and
+## the device go to build/logs/fio-record/ of DIR:
 ##
-##   tasks/fio/record --directory ~/linux --machine fio-mam-series \
-##       --job tasks/fio/files/jobs/atomic-write.fio --shape HEX
-##   tasks/fio/record --directory ~/linux --machine .host \
-##       --job tasks/fio/files/jobs/atomic-write.fio --shape ''
-##
-## Its tool's output, the metrics and the device go to
-## build/logs/fio-record/ of DIR.
-. "$(dirname "$0")/../common/task"
-. "$(dirname "$0")/../common/kbuild"
-: "${machine:?} ${job:?} ${shape?}"
-settings+=(--property=StateDirectory=krecords)
-. "$(dirname "$0")/../common/unit"
+##   tasks/fio/record --directory ~/linux \
+##       --unit ~/linux/build/logs/fio-start/atomic-merge \
+##       --machine fio-mam-series \
+##       --job tasks/fio/files/jobs/atomic-merge.fio --shape HEX
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --directory ] || [ "${3-}" != --unit ] || [ "${5-}" != --machine ] ||
+	[ "${7-}" != --job ] || [ "${9-}" != --shape ] || [ $# -ne 10 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+directory=$(realpath "$2") machine=$6 shape=${10}
+unit=$(realpath "$4")
+job=$(realpath "$8")
 files=$(realpath "$(dirname "$0")")/files
-job=$(realpath "$job")
+tasks=$(realpath "$(dirname "$0")/..")
 title=$(basename "$job" .fio)
-sample=$build/logs/fio-start/$title
-kept=$sample/device
-exit_status=$(<"$sample/exit")
+log=$directory/build/logs/fio-record
+kept=$unit/device
+release=$(<"$directory/build/include/config/kernel.release")
 # A machine's record names its QEMU and its shape, and the host's none.
 virtual=()
 if [ "$machine" != .host ]; then
-	: "${shape:?}"
 	pid=$(systemctl --user show --property=MainPID --value "qemu-system@$machine.service")
 	virtual=(--qemu "$(readlink "/proc/$pid/exe")" --shape "$shape")
 elif [ -n "$shape" ]; then
 	echo "$0: a run on this host has no shape: give --shape ''" >&2
 	exit 2
 fi
+# The unit's last lines name the kernel it ran on, and the task's fio's
+# exit status.
+ran=$(sed --quiet 's/^unit: machine\.kernel://p' "$unit/stderr")
+exit_status=$(sed --quiet 's/^tool: EXIT_STATUS=//p' "$unit/stderr")
+if [ "$ran" != "$release" ]; then
+	echo "$0: the run in $unit was on the kernel ${ran:-of no unit}, not $release" >&2
+	exit 1
+fi
+if [ -z "$exit_status" ]; then
+	echo "$0: fio did not run in $unit" >&2
+	exit 1
+fi
+# A job on a file has no device, no counters and no controller.
+device=() model=file counters=(/dev/null /dev/null) controller=/dev/null
+if [ -d "$kept" ]; then
+	device=(--device "$log/device.json")
+	counters=("$unit/stat.before" "$unit/stat.after")
+	controller=$kept/controller
+fi
 
-transcript
+PS4='$ ' && set -o xtrace
+rm --recursive --force --verbose "$log"
+mkdir --parents --verbose "$log/cgroup"
 # fio prints a job's error before the document, on the same stream.
-sed --quiet '/^{$/,$p' "$sample/stdout" >"$log/fio.json"
+sed --quiet '/^{$/,$p' "$unit/stdout" >"$log/fio.json"
 IFS=$'\t' read -r started seconds \
 	< <(jq --raw-output --from-file "$files/sample.jq" "$log/fio.json")
-jq --null-input --rawfile model "$kept/model" --rawfile size "$kept/size" \
-	--rawfile firmware "$kept/firmware" --rawfile transport "$kept/transport" \
-	--rawfile queue "$kept/queue" --slurpfile ctrl "$kept/id-ctrl.json" \
-	--slurpfile ns "$kept/id-ns.json" --from-file "$files/device.jq" \
-	>"$log/device.json"
-# The record's directory: the model in lower case, a - for what is no
-# letter or digit.
-model=$(jq --raw-output \
-	'.model | ascii_downcase | gsub("[^a-z0-9]+"; "-") | gsub("^-|-$"; "")' \
-	"$log/device.json")
-jq --raw-output --rawfile before "$sample/stat.before" \
-	--rawfile after "$sample/stat.after" \
-	--rawfile times_before "$sample/system.before/stat" \
-	--rawfile times_after "$sample/system.after/stat" \
-	--rawfile interrupts_before "$sample/system.before/interrupts" \
-	--rawfile interrupts_after "$sample/system.after/interrupts" \
-	--rawfile controller "$kept/controller" --rawfile clk_tck "$sample/system.before/clk_tck" \
+if [ -d "$kept" ]; then
+	jq --null-input --rawfile model "$kept/model" --rawfile size "$kept/size" \
+		--rawfile firmware "$kept/firmware" --rawfile transport "$kept/transport" \
+		--rawfile queue "$kept/queue" --slurpfile ctrl "$kept/id-ctrl.json" \
+		--slurpfile ns "$kept/id-ns.json" --from-file "$files/device.jq" \
+		>"$log/device.json"
+	# The record's directory: the model in lower case, a - for what is
+	# no letter or digit.
+	model=$(jq --raw-output \
+		'.model | ascii_downcase | gsub("[^a-z0-9]+"; "-") | gsub("^-|-$"; "")' \
+		"$log/device.json")
+fi
+jq --raw-output --rawfile before "${counters[0]}" --rawfile after "${counters[1]}" \
+	--rawfile times_before "$unit/system.before/stat" \
+	--rawfile times_after "$unit/system.after/stat" \
+	--rawfile interrupts_before "$unit/system.before/interrupts" \
+	--rawfile interrupts_after "$unit/system.after/interrupts" \
+	--rawfile controller "$controller" --rawfile clk_tck "$unit/system.before/clk_tck" \
 	--from-file "$files/metrics.jq" "$log/fio.json" >"$log/metrics"
-"${unit[@]}" krecord sample --command "fio $title.fio" \
+# The files of the unit's cgroup again, from the lines the unit left.
+for file in cpu.stat cpu.pressure memory.peak memory.swap.peak memory.pressure \
+	memory.events memory.stat io.pressure io.stat pids.peak; do
+	sed --quiet "s/^unit: ${file//./\\.}://p" "$unit/stderr" >"$log/cgroup/$file"
+done
+# The line that ran names the device as the developer gave it, which
+# for a real drive is a link with its serial number.
+sed --quiet "s|^unit: \(ExecStart=.* --filename \)[^ ]*|\1$(sed --quiet 's/^DEVICE=//p' "$unit/environment")|p" \
+	"$unit/stderr" >"$log/unit"
+# The task's transcript names that link too.
+sed '/^unit: /d; /^tool: /d; /^\$ /d' "$unit/stderr" >"$log/stderr"
+# krecord reads the tree's commit from the tree.
+cd "$directory"
+krecord sample --command "fio $title.fio" \
 	--output "fio/$model/$title.json" --exit "$exit_status" \
 	--started "$started" --seconds "$seconds" \
-	--machine "$sample/machine" "${virtual[@]}" \
-	--device "$log/device.json" --resources "$sample/cgroup" \
-	--metrics "$log/metrics" --job "$job" \
-	--line "$sample/unit" \
-	--output-file "$sample/stderr" "${config[@]}" "${producer[@]}"
+	--machine "$unit/machine" "${virtual[@]}" "${device[@]}" \
+	--resources "$log/cgroup" --metrics "$log/metrics" --job "$job" \
+	--line "$log/unit" --output-file "$log/stderr" \
+	--config build/.config --configuration-file build/.config.name \
+	--producer kdevops-ng --producer-tree "$tasks"

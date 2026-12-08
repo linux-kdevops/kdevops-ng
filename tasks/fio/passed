@@ -1,17 +1,19 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/fio/passed --directory DIR --job FILE
+## Usage: tasks/fio/passed --unit DIR
 ##
-## Fail where the last run of the job file FILE that tasks/fio/start ran on the
-## kernel of the Linux tree in DIR ended with an error, for a job whose
-## error has to stop what comes after it, as a preconditioning:
+## Fail where the run of tasks/fio/start that tasks/systemd/run left in
+## DIR ended with an error, for a job whose error has to stop what comes
+## after it, as a preconditioning:
 ##
-##   tasks/fio/passed --directory ~/linux --job tasks/fio/files/jobs/precondition.fio
-. "$(dirname "$0")/../common/task"
-: "${directory:?} ${job:?}"
-directory=$(realpath "$directory")
-document=$directory/build/logs/fio-start/$(basename "$job" .fio)/stdout
+##   tasks/fio/passed --unit ~/linux/build/logs/fio-start/precondition
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --unit ] || [ $# -ne 2 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+unit=$2
 
-transcript
+PS4='$ ' && set -o xtrace
 # fio prints a job's error before the document, on the same stream.
-sed --quiet '/^{$/,$p' "$document" | jq --exit-status '.jobs | all(.error == 0)'
+sed --quiet '/^{$/,$p' "$unit/stdout" | jq --exit-status '.jobs | all(.error == 0)'

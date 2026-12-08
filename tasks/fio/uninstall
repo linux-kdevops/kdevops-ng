@@ -6,9 +6,14 @@
 ## in ~/.local/bin and ~/.local/lib/fio:
 ##
 ##   tasks/fio/uninstall
-. "$(dirname "$0")/../common/task"
-. "$(dirname "$0")/../common/prefix"
+set -o errexit -o nounset -o pipefail
+if [ $# -ne 0 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+prefix=$HOME/.local/lib/fio
+link=$HOME/.local/bin/fio
 
-transcript
+PS4='$ ' && set -o xtrace
 rm --force --verbose "$link"
 rm --recursive --force --verbose "$prefix"
