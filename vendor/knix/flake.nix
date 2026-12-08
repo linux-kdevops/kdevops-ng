@@ -180,8 +180,6 @@
               pkgs.gnupg
               pkgs.git
             ];
-          # CONFIG_RUST builds core/alloc from source -> needs rust-src.
-          rustLibSrc = pkgs.rustPlatform.rustLibSrc;
           # mkShell derives $out from the caller's working directory, so stdenv
           # injects a host-specific -frandom-seed and -L$out/lib into the
           # compile/link flags; both reach a build's DWARF and GNU build-id, so
@@ -197,7 +195,6 @@
         {
           build-kernel = pkgs.mkShell {
             packages = kernelPackages;
-            env.RUST_LIB_SRC = rustLibSrc;
             shellHook = reproducibleShellHook;
           };
 
@@ -223,7 +220,6 @@
               # its own, which would otherwise come first on PATH.
               packages =
                 builtins.filter (p: pkgs.lib.getName p != "sparse") kernelPackages ++ [ sparse ] ++ tc.kernelChecks;
-              env.RUST_LIB_SRC = rustLibSrc;
               shellHook = reproducibleShellHook;
             };
 
@@ -281,7 +277,6 @@
 
           build-qemu = pkgs.mkShell {
             packages = tc.qemu ++ kernelPackages;
-            env.RUST_LIB_SRC = rustLibSrc;
             shellHook = reproducibleShellHook;
           };
 
