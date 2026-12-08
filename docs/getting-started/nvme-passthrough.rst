@@ -18,8 +18,8 @@ the samples take the drive in the state they find it:
 - ``nvme-format`` formats the namespace with one of its LBA formats.
 - ``fio-precondition`` brings the drive to its random write steady
   state.
-- ``fio-jobs`` runs the fio jobs on both kernels in turn, and writes
-  each run to the records as a sample.
+- ``fio-jobs`` runs the fio jobs on both kernels in turn, and files
+  each run as a sample.
 
 A record does not say whether the drive was preconditioned: the samples
 of one kernel, job and device are taken together whatever state the
@@ -41,9 +41,6 @@ Requirements
   distribution's :cmd:`ssh` may accept.
 - A Linux tree with the series on a b4 prep branch, checked out and
   committed (:doc:`/tasks/b4`).
-- A node in Dagu's inventory for each of the two machines,
-  ``NAME-series`` and ``NAME-base``. The jobs and the format run on
-  these nodes (:ref:`engines-dagu-nodes`).
 
 Run
 ===
@@ -66,10 +63,9 @@ drive as it finds it. ``records_commit=true`` commits the records:
        records_commit=true
 
 For each sample, ``fio-jobs`` starts the base's machine, runs the job,
-writes the record of the run and stops the machine, then does the same
-on the series' machine. The two kernels take turns at every sample, so
-that what drifts on the drive over the hours of a run lands on both
-kernels alike.
+files the run and stops the machine, then does the same on the series'
+machine. The two kernels take turns at every sample, so that what drifts
+on the drive over the hours of a run lands on both kernels alike.
 
 The runs after the first need no build. They run ``fio-jobs`` on the two
 trees ``prep-fio`` built, and give it the machines' shape, which
@@ -114,7 +110,7 @@ stops the machine:
    :class: cmd-host
 
    $ dagu --config engines/dagu/config.yaml start nvme-format -- \
-       machine=fio-knix-mam-series \
+       machine=fio-knix-mam-series directory=~/.local/state/b4/ID/series \
        device=/dev/disk/by-id/nvme-eui.0123456789abcdef lbaf=2
 
 Read the format and the limits again after it.
@@ -231,7 +227,7 @@ Run times
 =========
 
 A sample of a two-minute job takes about 2.5 minutes: the machine's
-boot, fio's 10 s of ramp and 120 s of run, the record, and the machine's
+boot, fio's 10 s of warm-up and 120 s of run, the record, and the machine's
 stop. Ten samples a kernel make 20 samples, about 50 minutes a job.
 ``atomic-merge``, ``atomic-verify`` and ``atomic-verify-merge`` run for
 seconds, so the 20 samples of each take about 10 minutes, mostly boots.

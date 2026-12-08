@@ -4,7 +4,7 @@
 ; randread-depth jobs stop rising where the device is saturated. A
 ; block never written costs the device no read of its media.
 
-[randread-depth-1]
+[global]
 rw=randread
 bs=${IU}
 ioengine=io_uring
@@ -16,5 +16,10 @@ norandommap
 numjobs=${QUEUES}
 group_reporting
 time_based
-ramp_time=10
+
+[warm-up]
+runtime=10
+
+[randread-depth-1]
+stonewall
 runtime=120

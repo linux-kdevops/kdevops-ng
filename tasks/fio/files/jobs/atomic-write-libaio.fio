@@ -4,7 +4,7 @@
 ; io_submit: the kernel plugs a call of more than two iocbs, so its
 ; batches merge as io_uring's do.
 
-[atomic-write-libaio]
+[global]
 rw=write
 bs=16k
 ioengine=libaio
@@ -16,5 +16,10 @@ direct=1
 ; Direct I/O passes the page cache, whose flush needs CAP_SYS_ADMIN.
 invalidate=0
 time_based
-ramp_time=10
+
+[warm-up]
+runtime=10
+
+[atomic-write-libaio]
+stonewall
 runtime=120

@@ -477,8 +477,8 @@ format: its `validate` accepts every file a task leaves.
 
 - These tasks write a file through a redirection, which Bash's trace
   does not show, so their logs do not name the file (section 5):
-  `record` and `resume` of `tasks/blktests`, `install`, `perf` and
-  `record` of `tasks/fio`, `compile_commands-from` and
+  `record` and `resume` of `tasks/blktests`, `install`, `perf`, `record`
+  and `warm-up` of `tasks/fio`, `compile_commands-from` and
   `rust-analyzer-from` of `tasks/kernel`, `prepare`, `record` and
   `start` of `tasks/kvcache`, and `config` of `tasks/vllm`.
 - No task removes a machine's drop-in. A developer removes the file and

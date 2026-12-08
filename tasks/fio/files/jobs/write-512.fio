@@ -3,7 +3,7 @@
 ; atomic-write-512 without atomic writes, which both kernels merge: what
 ; the atomic writes of the series are read against.
 
-[write-512]
+[global]
 rw=write
 bs=512
 ioengine=io_uring
@@ -18,5 +18,10 @@ size=${REGION}
 offset_increment=${REGION}
 group_reporting
 time_based
-ramp_time=10
+
+[warm-up]
+runtime=10
+
+[write-512]
+stonewall
 runtime=120

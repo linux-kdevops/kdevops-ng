@@ -833,6 +833,12 @@ differs from blktests in these.
   `device/counters`: the head counts bios, and requests merge on the
   path's queue. A sample starts at
   `job_start`: `timestamp_ms` is when fio wrote the document.
+- A warm-up is a run of its own, the `[warm-up]` section of the job
+  file, in `tasks/fio/warm-up` before the measured unit: fio's
+  `ramp_time` is inside the one process, and a tool that must attach
+  between the ramp and the run has no moment to. Every sample runs both
+  sections, so two sides of a comparison differ by nothing else. Samples
+  from before the split kept fio in one process from ramp to run.
 - A profile is a run of its own, `tasks/fio/perf`, and no option of a
   start: sampling takes time from the job, so a profiled run is no
   sample, and a task does not choose how it works (T5). The task is a

@@ -6,7 +6,7 @@
 ; no merge, and a difference between them is what the series costs a
 ; write it cannot merge. metrics.jq needs group_reporting.
 
-[atomic-write-pvsync2]
+[global]
 rw=write
 bs=16k
 ioengine=pvsync2
@@ -19,5 +19,10 @@ size=25%
 offset_increment=25%
 group_reporting
 time_based
-ramp_time=10
+
+[warm-up]
+runtime=10
+
+[atomic-write-pvsync2]
+stonewall
 runtime=120

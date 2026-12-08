@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/fio/warm-up --aux-path DIR --job FILE --filename PATH
+##
+## Prepare DIR for a sample of the fio job file FILE on the device or
+## the file PATH, on the machine this runs on, and run the job's
+## [warm-up] section where FILE has one, before tasks/fio/start runs as
+## a unit:
+##
+##   tasks/fio/warm-up --aux-path ~/linux/build/logs/fio-start/atomic-write \
+##       --job tasks/fio/files/jobs/atomic-write.fio \
+##       --filename /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme0_1
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --aux-path ] || [ "${3-}" != --job ] || [ "${5-}" != --filename ] ||
+	[ $# -ne 6 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+aux_path=$(realpath --canonicalize-missing "$2") filename=$6
+job=$(realpath "$4")
+files=$(realpath "$(dirname "$0")")/files
+
+PS4='$ ' && set -o xtrace
+mkdir --parents --verbose "$aux_path"
+"$files/before" "$aux_path" "$filename" "$job"
+mapfile -t environment <"$aux_path/environment"
+if grep --quiet --line-regexp --fixed-strings '[warm-up]' "$job"; then
+	env "${environment[@]}" fio --output-format=json --section=warm-up \
+		--aux-path="$aux_path" --filename="${environment[0]#DEVICE=}" \
+		--output="$aux_path/warm-up" "$job"
+	[ ! -f "$aux_path/device/counters" ] ||
+		cp --verbose "/sys/class/block/$(<"$aux_path/device/counters")/stat" \
+			"$aux_path/stat.before"
+	cp --verbose /proc/stat /proc/interrupts "$aux_path/system.before"
+fi
+cp --verbose /dev/null "$aux_path/prepared"
