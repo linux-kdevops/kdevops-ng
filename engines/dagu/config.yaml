@@ -19,7 +19,6 @@ env_passthrough:
   - XDG_DATA_HOME
   - ARCH
   - LLVM
-  - RUST_LIB_SRC
   - CC
   - CXX
   - NVMET_TRTYPES

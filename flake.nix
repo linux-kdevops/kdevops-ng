@@ -155,7 +155,7 @@
                 ps.sphinx-rtd-theme
               ]))
               kresults.packages.${pkgs.stdenv.hostPlatform.system}.krecord
-              # tasks/common/task lists the environment with compgen, which
+              # tasks/lorefetch/fetch matches paths with compgen, which
               # the bash of nixpkgs' build environment is built without.
               pkgs.bashInteractive
               # The tasks take mv --exchange, journalctl --invocation and
@@ -206,8 +206,6 @@
             ];
             # The kernel sets the flags it is built with itself.
             hardeningDisable = [ "all" ];
-            # kbuild reads the Rust standard library's sources from here.
-            inherit (check-kernel) RUST_LIB_SRC;
           };
         }
       );
