@@ -26,7 +26,7 @@ state=${XDG_STATE_HOME:-$HOME/.local/state}/qemu-system/%H/blktests
 tmpfiles=/usr/lib/tmpfiles.d/blktests.conf
 # The checkout keeps no owner or mode for these.
 uploads=()
-for unit in "$tasks"/libguestfs/files/blktests/units/*; do
+for unit in "$tasks"/libguestfs/files/blktests/units/* "$tasks"/fio/files/units/*; do
 	uploads+=(--upload "$unit:$system/$(basename "$unit")")
 done
 for file in config fallback tools; do
@@ -43,6 +43,6 @@ virt-customize --format qcow2 --add "$add" \
 	--append-line "$tmpfiles:d $state" \
 	--append-line "$tmpfiles:L+ /var/lib/blktests - - - - $state" \
 	--append-line "$tmpfiles:d /var/lib/blktests/%v/results" \
-	--run-command "chown --recursive 0:0 /etc/blktests /usr/lib/blktests $system/blktests*" \
-	--run-command "chmod 0644 /etc/blktests/* $system/blktests*" \
+	--run-command "chown --recursive 0:0 /etc/blktests /usr/lib/blktests $system/blktests* $system/blktrace* $system/*_monitor*" \
+	--run-command "chmod 0644 /etc/blktests/* $system/blktests* $system/blktrace* $system/*_monitor*" \
 	--run-command "chmod 0755 /usr/lib/blktests/*" "$@"

@@ -1,0 +1,82 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+description: >-
+  Measure what a monitor costs a fio job: run the job in a running
+  machine with no monitor and with each set of monitors in turn, as
+  many times as there are samples, and file every run
+  (docs/tasks/fio.rst).
+working_dir: ../../..
+type: chain
+params:
+  schema:
+    type: object
+    required: [machine, directory, shape]
+    additionalProperties: false
+    properties:
+      machine: {type: string, description: "The machine, or .host for this host."}
+      directory: {type: string, description: The Linux tree whose kernel it boots.}
+      shape:
+        type: string
+        pattern: "^([0-9a-f]{64})?$"
+        description: The machine's shape, or empty for this host.
+      job:
+        type: string
+        default: randread-depth-64
+        description: A job under tasks/fio/files/jobs that reads.
+      monitors:
+        type: array
+        items: {type: string}
+        default: ["", "nvme_tp_monitor", "iouring_monitor"]
+        description: >-
+          Sets of monitors, each joined by +, the empty one for none.
+          The runs of one pass take turns over them.
+      device:
+        type: string
+        default: /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme0_3
+        description: >-
+          The device the job reads: by default the namespace on null-co
+          that the drop-in 20-nvme-null.conf adds.
+      samples:
+        type: array
+        items: {type: integer}
+        default: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        description: The passes, each a run under every set.
+      records_commit:
+        type: boolean
+        default: false
+        description: >-
+          Whether the samples filed are committed in the tree of
+          records.
+
+# The samples filed are committed however the run ends.
+handler_on:
+  exit:
+    action: dag.run
+    with:
+      dag: records-commit
+      params:
+        since: ${context.attempt.started_at}
+        ran: fio ${job} in ${machine} under each set of monitors
+    preconditions:
+      - condition: "${records_commit}"
+        expected: "true"
+
+steps:
+  - id: each_sample
+    foreach:
+      items: ${samples}
+      as: sample
+      max_concurrent: 1
+      steps:
+        - id: fio_monitors_pass
+          action: dag.run
+          with:
+            dag: fio-monitors-pass
+            params:
+              machine: ${machine}
+              directory: ${directory}
+              job: ${job}
+              monitors: ${monitors}
+              shape: ${shape}
+              device: ${device}
+              sample: ${foreach.sample}
+

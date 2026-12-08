@@ -3,6 +3,10 @@
 # backend. Each suite's module brings the users, services and programs
 # its tests ask for.
 { knix, lib, ... }:
+let
+  units = ../../tasks/fio/files/units;
+  unit = name: { text = builtins.readFile (units + "/${name}"); };
+in
 {
   imports = [
     knix.nixosModules.testSuites.blktests
@@ -14,4 +18,9 @@
   # The backend starts a login prompt on a virtio console, which the
   # machine lacks.
   systemd.services."serial-getty@hvc0".enable = lib.mkForce false;
+  systemd.units = {
+    "blktrace@.service" = unit "blktrace@.service";
+    "iouring_monitor@.service" = unit "iouring_monitor@.service";
+    "nvme_tp_monitor@.service" = unit "nvme_tp_monitor@.service";
+  };
 }

@@ -839,6 +839,51 @@ differs from blktests in these.
   between the ramp and the run has no moment to. Every sample runs both
   sections, so two sides of a comparison differ by nothing else. Samples
   from before the split kept fio in one process from ramp to run.
+- A monitor is named in `monitor` of `fio-sample`, joined by `+`, and a
+  monitored run is a sample: its tools name the monitor, so its record
+  is an entry of its own that the site compares with the entry no
+  monitor watched. That is how what a monitor costs is measured, and why
+  a monitor is not a run of its own as a profile is.
+- The service manager orders a run and its monitors, as it orders QEMU
+  and virtiofsd: the task starts and stops nothing during the run. Each
+  monitor is a template of `tasks/fio/files/units`, installed in the
+  guest's disk by `tasks/libguestfs/blktests-setup` and in the Nix
+  closure by `nix/guest/guest.nix`, whose instance is the run's unit.
+  `tasks/systemd/instances` expands the templates into unit names for
+  `Requires=` and `After=` on `tasks/systemd/run`, and each monitor has
+  `PartOf=`, `Before=` and `StopWhenUnneeded=yes`, so the manager starts
+  it first and stops it once the run is gone, however the run ended. A
+  unit with `StopWhenUnneeded=yes` that nothing requires is stopped as
+  it starts, which is why a monitor is no transient unit of its own.
+- "Started" has to mean "attached" for the order to mean anything. The
+  monitors of ebpf-syscall are `Type=notify` and send `READY=1` once
+  their programs are loaded and attached; with `Type=exec` the manager
+  counted one as started 14 ms after its exec, attached or not.
+  blktrace sends nothing, so its unit is `Type=exec` and its trace is
+  set up some milliseconds after the run's unit may start.
+- A template takes the run's device and files from an environment file
+  in the run's runtime directory, which `tasks/fio/warm-up` writes: a
+  template has one instance name, and that names the run. The run's
+  unit declares `RuntimeDirectory=` and removes it as it stops.
+- A monitor writes what it counted as it stops, and the manager stops
+  it after the run, so `tasks/systemd/run` waits for every `ConsistsOf`
+  and `BoundBy` unit to finish stopping before `tasks/fio/record` reads
+  its files.
+- blktrace's events are reduced as its unit stops, by `blkparse` and
+  `btt` in `ExecStopPost=`, and only btt's report stays. Reading them
+  live does not keep up: beside the read job on the null-co namespace,
+  `blkparse` on blktrace's pipe was killed for 2.8 GiB of memory after
+  40 seconds, and the killed blktrace left the device's trace set up,
+  which fails the next with `EBUSY` until `blktrace --kill`. Two
+  minutes at 590k commands a second are 283 million events and 13 GiB
+  in the run's files, with none dropped once the buffers are 16 of
+  4 MiB a processor (2.3 million were dropped with the default 4 of
+  512 KiB), and the reduction takes four minutes.
+- `nvme_tp_monitor` needs `CAP_SYS_ADMIN` where the NVMe core driver is
+  a module, since libbpf opens the module's BTF; `iouring_monitor`
+  loads with `CAP_BPF` and `CAP_PERFMON`. On a host the manager is
+  yours and gives a unit no capability: a monitor there waits for a
+  grant from root (`designs/kvcache.md`, 7).
 - A profile is a run of its own, `tasks/fio/perf`, and no option of a
   start: sampling takes time from the job, so a profiled run is no
   sample, and a task does not choose how it works (T5). The task is a

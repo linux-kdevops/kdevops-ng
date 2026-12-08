@@ -234,6 +234,11 @@ input that the file does not declare:
      - Runs a fio job in turn on the machine of a series and on the
        machine of its base, and writes the records of each run
        (:ref:`fio-series`).
+   * - :src:`fio-monitors <engines/dagu/dags/fio-monitors.yaml>`
+     - Runs a fio job in a running machine with no monitor and with each
+       monitor in turn, and writes the records of each run
+       (:ref:`fio-monitors`). It runs ``fio-monitors-pass`` for each
+       pass over the monitors.
    * - :src:`fio-sample-alone <engines/dagu/dags/fio-sample-alone.yaml>`
      - Starts a machine, runs a fio job once, writes the records of the
        run and stops the machine. Machines that take turns at one device

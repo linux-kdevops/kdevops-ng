@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: copyleft-next-0.3.1
 description: >-
   Run a fio job once in a machine, a node of the inventory, or on this
-  host, as a unit there, and file the run as a sample of the tree
+  host, as a unit there, and write the run as a sample of the tree
   (docs/engines/dagu.rst).
 working_dir: ../../..
 type: chain
@@ -27,6 +27,12 @@ params:
         description: >-
           The device the job writes to, and overwrites: by default the
           first namespace of QEMU's NVMe controller.
+      monitor:
+        type: string
+        default: ""
+        description: >-
+          The monitors under tasks/fio/files/units that watch the run,
+          joined by +, or empty for none.
       sample:
         type: integer
         default: 1
@@ -35,10 +41,19 @@ params:
           one set of inputs, so each run of fio's loop names its own.
 
 steps:
+  - id: systemd_instances
+    run: >-
+      engines/dagu/facts units --
+      tasks/systemd/instances --instance fio-start-${job}
+      --template "${monitor}"
+    outputs:
+      - name: units
+
   - id: fio_warm_up
     run: >-
       tasks/fio/warm-up --aux-path ${directory}/build/logs/fio-start/${job}
       --job tasks/fio/files/jobs/${job}.fio --filename "${device}"
+      --unit fio-start-${job}.service
     nodes:
       labels: machine=${machine}
     preconditions:
@@ -52,18 +67,23 @@ steps:
     run: >-
       tasks/fio/warm-up --aux-path ${directory}/build/logs/fio-start/${job}
       --job tasks/fio/files/jobs/${job}.fio --filename "${device}"
+      --unit fio-start-${job}.service
     preconditions:
       - condition: "${machine}"
         expected: .host
     continue_on:
       skipped: true
 
-  # A job that fails is filed too: the start fails only where fio did
+  # A job that fails is recorded too: the start fails only where fio did
   # not run.
   - id: fio_start
     run: >-
       tasks/systemd/run
       --directory ${directory}/build/logs/fio-start/${job}
+      --unit=fio-start-${job}.service
+      --property=RuntimeDirectory=fio-start-${job}
+      --property="Requires=${steps.systemd_instances.outputs.units}"
+      --property="After=${steps.systemd_instances.outputs.units}"
       --property=IOAccounting=yes --property=MemoryAccounting=yes --
       tasks/fio/start --aux-path ${directory}/build/logs/fio-start/${job}
       --job tasks/fio/files/jobs/${job}.fio --filename "${device}"
@@ -80,6 +100,10 @@ steps:
     run: >-
       tasks/systemd/run
       --directory ${directory}/build/logs/fio-start/${job}
+      --unit=fio-start-${job}.service
+      --property=RuntimeDirectory=fio-start-${job}
+      --property="Requires=${steps.systemd_instances.outputs.units}"
+      --property="After=${steps.systemd_instances.outputs.units}"
       --property=IOAccounting=yes --property=MemoryAccounting=yes --
       tasks/fio/start --aux-path ${directory}/build/logs/fio-start/${job}
       --job tasks/fio/files/jobs/${job}.fio --filename "${device}"
