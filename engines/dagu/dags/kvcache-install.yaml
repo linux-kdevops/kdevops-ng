@@ -35,6 +35,10 @@ steps:
   - id: kvcache_install
     run: tasks/kvcache/install
 
+  # Root gives the monitors their capabilities from this build.
+  - id: knix_build_ebpf_syscall
+    run: tasks/knix/build/ebpf-syscall
+
   - id: knix_build_vllm
     run: >-
       tasks/knix/build/vllm --cuda-capabilities "${cuda_capabilities}"

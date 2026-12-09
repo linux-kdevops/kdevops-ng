@@ -34,8 +34,8 @@ rm --recursive --force --verbose "$output/machine" "$output/server" \
 	"$output/summary.json" "$output/turns.json" "$output/failures.json" \
 	"$output/job.yaml" "$output/device" "$output/environment" "$output/dmon" \
 	"$output/compute-apps" "$output/disk" "$output/stat.before" \
-	"$output/stat.after" "${runtime:?}/${run:?}"
-mkdir --parents --verbose "$output/machine" "$runtime/$run"
+	"$output/stat.after" "$output/monitors" "${runtime:?}/${run:?}"
+mkdir --parents --verbose "$output/machine" "$output/monitors" "$runtime/$run"
 printf 'LOG=%s\n' "$output" >"$runtime/$run/environment"
 cp --verbose /proc/cpuinfo /proc/meminfo /proc/sys/kernel/arch "$output/machine"
 lscpu >"$output/machine/lscpu"
@@ -55,6 +55,8 @@ if [ -d "$tier" ]; then
 	mkdir --verbose "$output/device"
 	PATH=/usr/local/bin:$PATH "$krecords/device" "$output/device" "$disk"
 	echo "$disk" >"$output/disk"
+	cp --verbose "$output/disk" "$runtime/$run/disk"
+	printf 'DISK=%s\n' "$disk" >>"$runtime/$run/environment"
 	cp --verbose "/sys/class/block/$disk/stat" "$output/stat.before"
 fi
 PATH=/usr/local/bin:$(dirname "$vllm"):$PATH \

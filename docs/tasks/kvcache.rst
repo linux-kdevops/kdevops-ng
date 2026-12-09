@@ -53,6 +53,9 @@ The workflow runs these tasks:
   build ``kvcache-bench`` and link it from ``~/.local/bin``. The shell of
   :src:`tasks/nix/develop` leaves that directory out of its ``PATH``. The
   shell provides its own ``kvcache-bench``.
+- :src:`tasks/knix/build/ebpf-syscall` builds the monitors of
+  `ebpf-syscall`_, which ``~/.local/state/knix/build/ebpf-syscall`` then
+  names.
 - :src:`tasks/knix/build/vllm` builds vLLM with LMCache and with the systemd
   units that run vLLM as a server. No binary cache of Nix has `PyTorch`_ with
   CUDA. The first build therefore compiles PyTorch, and takes more than an
@@ -420,6 +423,7 @@ link to a directory that holds links to the host's ``libcuda.so*`` and
 ``/run`` at each boot, so make the link again after each boot. No task makes
 the link, because no task runs as root.
 
+.. _ebpf-syscall: https://github.com/SamsungDS/ebpf-syscall
 .. _compute capability: https://developer.nvidia.com/cuda-gpus
 .. _CUDA: https://docs.nvidia.com/cuda/cuda-toolkit-release-notes/
 .. _DGX Spark: https://docs.nvidia.com/dgx/dgx-spark/release-notes.html

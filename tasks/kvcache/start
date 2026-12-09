@@ -18,6 +18,7 @@ if [ "${1-}" != --output ] || [ "${3-}" != --config ] ||
 fi
 output=$(realpath --canonicalize-missing "$2") preset=$6
 server=vllm@$(basename "$4" .yaml).service
+krecords=$(realpath "$(dirname "$0")/../krecords/files")
 manager=(--user)
 [ "$EUID" -ne 0 ] || manager=()
 
@@ -41,5 +42,15 @@ if [ -d "$output/machine" ]; then
 	job=$(systemctl "${manager[@]}" show --property=ExecStart "$server" |
 		sed --quiet 's/.* --config \([^ ]*\) .*/\1/p')
 	cp "$job" "$output/job.yaml"
+	: >"$output/monitors/tools.list"
+	[ ! -e "$output/monitors/nvme_tp_monitor" ] ||
+		echo "nvme_tp_monitor none" >>"$output/monitors/tools.list"
+	[ ! -e "$output/monitors/iouring_monitor" ] ||
+		echo "iouring_monitor none" >>"$output/monitors/tools.list"
+	if [ -s "$output/monitors/tools.list" ]; then
+		PATH=/usr/local/bin:$PATH \
+			"$krecords/tools" "$output/monitors/tools" "$output/monitors/tools.list"
+		cat "$output/monitors/tools" >>"$output/machine/tools"
+	fi
 fi
 exit "$status"

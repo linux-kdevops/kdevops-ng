@@ -27,6 +27,12 @@ params:
         pattern: "^([0-9a-f]{64})?$"
         default: ""
         description: The machine's shape, or empty for this host.
+      monitor:
+        type: string
+        default: ""
+        description: >-
+          The monitors under tasks/kvcache/files/units that watch each
+          replay, joined by +, or empty for none.
       sample:
         type: integer
         default: 1
@@ -67,6 +73,7 @@ steps:
               config: ${foreach.config}
               preset: ${preset}
               shape: ${shape}
+              monitor: ${monitor}
               sample: ${sample}
               KVBENCH_SESSIONS: ${KVBENCH_SESSIONS}
               KVBENCH_WORKERS: ${KVBENCH_WORKERS}

@@ -11,9 +11,9 @@ behind the units, the files of a sample and the metrics.
 
 - systemd runs vLLM, not a task. `vllm@.service` of knix's `vllm`
   package takes a configuration as its instance, `tasks/vllm/install`
-  links the unit once, and `tasks/vllm/config` writes the configuration
-  where the unit reads it. A replay then needs the server only by a
-  unit's name.
+  links the units once, and `tasks/vllm/config` copies each
+  configuration to where the unit reads it. A replay then needs the
+  server only by a unit's name.
 - `vllm-ready@.service` waits for the server's `/health`. It is a unit
   of its own, bound to the server, since systemd lets an
   `ExecStartPost=` of the server run to its end after the server has
@@ -55,7 +55,7 @@ behind the units, the files of a sample and the metrics.
   tree's release. The record names the tree's commit, and nothing else
   ties the two.
 - A host that stays on its distribution's kernel gives a tree as
-  `designs/suites.md`, section 3, says.
+  `designs/suites.md`, section 4, says.
 - The `kvcache` workflow runs every configuration in a pass before the
   next pass runs any again, as the passes of a series do. Drift over a
   run of hours is then not counted for one configuration. The
@@ -72,9 +72,10 @@ there for one argument of krecord:
 - `machine/` holds `cpuinfo`, `meminfo`, `arch`, what `lscpu` prints,
   the governors, and `nvidia-smi --query --xml-format` where the machine
   has the driver. `machine/tools` names the build of kvcache-bench and
-  of vllm. No `PATH` holds vllm, so `tasks/kvcache/prepare` takes its
-  path from the `ExecStart=` of the server's unit. That build is
-  LMCache's too, since LMCache is in vLLM's Python environment.
+  of vllm, plus any monitor that started. No `PATH` holds vllm, so
+  `tasks/kvcache/prepare` takes its path from the `ExecStart=` of the
+  server's unit. That build is LMCache's too, since LMCache is in vLLM's
+  Python environment.
 - `server/` holds the counters the kernel kept of the server's unit, and
   the replay unit's own counters come from the `unit:` lines that
   `tasks/systemd/run` prints. `tasks/kvcache/start` reads the server's
@@ -119,6 +120,35 @@ there for one argument of krecord:
   add the same two to `PATH` for their one call each.
 - `tasks/kvcache/install` links the unit for a developer, and
   `nix/guest/kvcache.nix` gives a guest the same file.
+
+## 4b. Monitors of the kernel
+
+- `kvcache-sample` takes `monitor`, as `fio-sample` does
+  (`designs/guests.md`, from "A monitor is named in `monitor`"), and
+  expands the names into `Requires=` and `After=` properties on
+  `tasks/systemd/run` with `tasks/systemd/instances`. `tasks/kvcache/install`
+  links the units in `tasks/kvcache/files/units` once for the developer:
+  a host's manager is the developer's, which gives a unit no capability,
+  so the monitor there is root's copy with file capabilities.
+  `NoNewPrivileges=`, a filter of system calls and a bounding set, which
+  fio's units have for a guest's root, would each take them from it.
+- A monitor attaches once the server answers, and not while it loads
+  the model. `tasks/vllm/start` waits for `vllm-ready@`, and
+  `tasks/kvcache/prepare` writes the runtime directory the monitors read
+  before `tasks/systemd/run` starts the replay.
+- `nvme_tp_monitor` watches the device under the server's cache.
+  `prepare` writes `disk` in the runtime directory where there is one,
+  and the unit has `ConditionPathExists=` on it: a condition that does
+  not hold skips the unit and still satisfies `Requires=`, so one
+  `--monitor` serves every configuration of a pass.
+- `iouring_monitor` counts every process's requests, not the server's
+  alone.
+- With stand-ins for the server and the replay in a guest, the monitors
+  were started 0.2 s after the server answered, the replay 1 ms after
+  the last of them, and they stopped after it. From a user's manager
+  there, root's copies with `cap_bpf,cap_perfmon` and, for
+  `nvme_tp_monitor`, `cap_sys_admin` attached and counted. No replay
+  against vLLM has run with a monitor, and none on arm64.
 
 ## 5. Metrics
 
@@ -185,29 +215,14 @@ short. kvcache-bench tells the two apart in `failures.json`.
   nvidia-smi writes each line to a file as it prints it, or loses its
   last lines when it is stopped, is not known. `gpu_energy`,
   `server_gpu_memory` and the device's counters have not run either.
-- No replay traces the server's system calls or the device's commands.
-  The monitors of SamsungDS/ebpf-syscall, `syscall_monitor`,
-  `iouring_monitor` and `nvme_tp_monitor`, write a JSON line for each
-  event and build with Nix on x86. They need `CAP_BPF` and
-  `CAP_PERFMON`, which a developer's manager cannot give a unit. Three
-  grants were weighed, and none has run:
-  - File capabilities on root's copy of each monitor, executable by one
-    group. `Documentation/admin-guide/perf-security.rst` of the kernel
-    describes this for perf. The monitors then run as a developer's
-    units bound to the replay, as `nvidia-smi-dmon@.service` does. A
-    member of the group reads every process's system calls.
-  - Units of the system manager and a polkit rule for their names.
-    systemd hands polkit the unit and the verb, so the grant is the
-    commands root wrote. A developer's unit cannot depend on them, so
-    tasks would have to start and stop them.
-  - `PrivateBPF=` with the `BPFDelegate` settings, from systemd 258 and
-    Linux 6.9, hands a unit in a user namespace a BPF token. They are
-    settings of the system manager, made for containers. Whether a
-    token lets a program attach to a tracepoint was not checked. The
-    first host runs systemd 255.
-  blktrace reads its events from debugfs, which root alone enters, so
-  on a host it needs more than the monitors do. In a guest the replay's
-  unit is root's and blktrace needs no grant.
+- Root's part for the monitors on a host is on no page yet, since it
+  has not run there: copies of the two monitors that
+  `tasks/knix/build/ebpf-syscall` built, under
+  `/usr/local/lib/ebpf-syscall/bin` with a `version` file beside `bin`
+  that names the build, executable by one group, with the file
+  capabilities of section 4b and links in `/usr/local/bin`. A member of
+  the group reads every process's requests. blktrace reads debugfs,
+  which root alone enters, so it stays a monitor of guests.
 - `prepare` derives the device from the server's working directory. An
   option would say it, and no tool's word fits one yet.
 - kvcache has no `passed` and no `perf` task, which fio has.

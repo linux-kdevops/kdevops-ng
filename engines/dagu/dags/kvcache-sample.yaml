@@ -30,6 +30,12 @@ params:
         description: >-
           The machine's shape, as tasks/qemu-system/shape prints it, or
           empty for this host.
+      monitor:
+        type: string
+        default: ""
+        description: >-
+          The monitors under tasks/kvcache/files/units that watch each
+          replay, joined by +, or empty for none.
       sample:
         type: integer
         default: 1
@@ -74,6 +80,14 @@ steps:
       tasks/vllm/start --host "${machine}"
       --config tasks/vllm/files/configs/${config}.yaml
 
+  - id: systemd_instances
+    run: >-
+      engines/dagu/facts units --
+      tasks/systemd/instances --instance kvcache-start-${preset}
+      --template "${monitor}"
+    outputs:
+      - name: units
+
   - id: kvcache_prepare
     run: >-
       tasks/kvcache/prepare
@@ -109,6 +123,8 @@ steps:
       --unit=kvcache-start-${preset}.service
       --property=RuntimeDirectory=kvcache-start-${preset}
       --property=Wants=nvidia-smi-dmon@kvcache-start-${preset}.service
+      --property="Requires=${steps.systemd_instances.outputs.units}"
+      --property="After=${steps.systemd_instances.outputs.units}"
       --property=ReadWritePaths=-${HOME}/.cache
       --property=IOAccounting=yes --property=MemoryAccounting=yes
       --setenv=KVBENCH_SESSIONS=${KVBENCH_SESSIONS}
@@ -135,6 +151,8 @@ steps:
       --unit=kvcache-start-${preset}.service
       --property=RuntimeDirectory=kvcache-start-${preset}
       --property=Wants=nvidia-smi-dmon@kvcache-start-${preset}.service
+      --property="Requires=${steps.systemd_instances.outputs.units}"
+      --property="After=${steps.systemd_instances.outputs.units}"
       --property=ReadWritePaths=-${HOME}/.cache
       --property=IOAccounting=yes --property=MemoryAccounting=yes
       --setenv=KVBENCH_SESSIONS=${KVBENCH_SESSIONS}

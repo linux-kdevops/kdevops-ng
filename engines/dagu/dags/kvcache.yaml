@@ -33,6 +33,12 @@ params:
         description: >-
           The machine's shape, as tasks/qemu-system/shape prints it, or
           empty for this host.
+      monitor:
+        type: string
+        default: ""
+        description: >-
+          The monitors under tasks/kvcache/files/units that watch each
+          replay, joined by +, or empty for none.
       samples:
         type: array
         items: {type: integer}
@@ -115,6 +121,7 @@ steps:
               configs: ${configs}
               preset: ${preset}
               shape: ${shape}
+              monitor: ${monitor}
               sample: ${foreach.sample}
               KVBENCH_SESSIONS: ${KVBENCH_SESSIONS}
               KVBENCH_WORKERS: ${KVBENCH_WORKERS}

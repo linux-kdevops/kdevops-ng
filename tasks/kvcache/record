@@ -70,6 +70,7 @@ if [ -d "$unit/device" ]; then
 	device=(--device "$log/device.json")
 fi
 : >"$log/metrics"
+: >"$log/histograms"
 if [ -f "$unit/summary.json" ]; then
 	jq --raw-output --from-file "$files/metrics.jq" "$unit/summary.json" >"$log/metrics"
 	[ ! -f "$unit/dmon" ] ||
@@ -81,6 +82,11 @@ if [ -f "$unit/summary.json" ]; then
 	[ ! -f "$unit/stat.after" ] ||
 		jq --null-input --raw-output --rawfile before "$unit/stat.before" \
 			--rawfile after "$unit/stat.after" --from-file "$files/stat.jq" >>"$log/metrics"
+	if [ -d "$unit/monitors" ]; then
+		find "$unit/monitors" -name '*_monitor' -exec cat {} + >"$log/monitors"
+		jq --raw-output --slurp --from-file "$krecords/monitors.jq" "$log/monitors" >>"$log/metrics"
+		jq --raw-output --slurp --from-file "$krecords/histograms.jq" "$log/monitors" >"$log/histograms"
+	fi
 	seconds=$(jq .wall_seconds "$unit/summary.json")
 fi
 cd "$directory"
@@ -89,7 +95,7 @@ env "${environment[@]}" krecord sample --command "kvcache-bench --preset $preset
 	--started "$started" --seconds "$seconds" \
 	--machine "$unit/machine" "${virtual[@]}" "${device[@]}" \
 	--resources "$log/cgroup" --server "$unit/server" \
-	--metrics "$log/metrics" \
+	--metrics "$log/metrics" --histograms "$log/histograms" \
 	--job "$unit/job.yaml" --line "$log/unit" --output-file "$log/stderr" \
 	--config build/.config --configuration-file build/.config.name \
 	--producer kdevops-ng --producer-tree "$tasks"

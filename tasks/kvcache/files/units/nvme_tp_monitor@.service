@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# tool: nvme_tp_monitor none
+#
+# The instance names the unit of a replay, which requires this one: the
+# replay starts once the monitor is attached, and the monitor stops
+# after it. The replay's unit keeps %t/%i/environment, and %t/%i/disk
+# where the server keeps a cache on a device.
+
+[Unit]
+Description=Monitor of the NVMe commands beside %i.service
+Documentation=man:nvme_tp_monitor(1)
+# A server with no cache on a device has no commands to watch.
+ConditionPathExists=%t/%i/disk
+PartOf=%i.service
+Before=%i.service
+StopWhenUnneeded=yes
+
+[Service]
+Type=notify
+NotifyAccess=main
+EnvironmentFile=%t/%i/environment
+# As iouring_monitor@.service.
+ExecSearchPath=/usr/local/bin:/usr/bin:/run/current-system/sw/bin
+ExecStartPre=touch ${LOG}/monitors/nvme_tp_monitor
+ExecStart=nvme_tp_monitor --summary --align --disk ${DISK} --jsonl ${LOG}/monitors/nvme_tp_monitor
