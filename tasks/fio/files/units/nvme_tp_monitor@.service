@@ -19,7 +19,7 @@ NotifyAccess=main
 EnvironmentFile=%t/%i/environment
 ExecSearchPath=/usr/local/bin:/usr/bin:/run/current-system/sw/bin
 ExecStartPre=touch ${LOG}/monitors/nvme_tp_monitor
-ExecStart=nvme_tp_monitor --summary --disk ${DISK} --jsonl ${LOG}/monitors/nvme_tp_monitor
+ExecStart=nvme_tp_monitor --summary --align --disk ${DISK} --jsonl ${LOG}/monitors/nvme_tp_monitor
 # libbpf opens the BTF of nvme_core, a module, which takes CAP_SYS_ADMIN.
 CapabilityBoundingSet=CAP_BPF CAP_PERFMON CAP_SYS_ADMIN
 LockPersonality=yes

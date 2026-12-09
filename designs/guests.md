@@ -869,6 +869,13 @@ differs from blktests in these.
   it after the run, so `tasks/systemd/run` waits for every `ConsistsOf`
   and `BoundBy` unit to finish stopping before `tasks/fio/record` reads
   its files.
+- The monitors of ebpf-syscall run with `--align`, and the record
+  keeps their histograms beside the metrics: a percentile is one edge
+  of a slot, and how many requests had which length or alignment is no
+  number with a better way. `tasks/krecords/files/histograms.jq` writes
+  them for fio's record and for kvcache's. The alignment of each length
+  is kept for eight lengths of a class: a file system's writes had 164
+  lengths in one run, and each would be a histogram of the record.
 - blktrace's events are reduced as its unit stops, by `blkparse` and
   `btt` in `ExecStopPost=`, and only btt's report stays. Reading them
   live does not keep up: beside the read job on the null-co namespace,

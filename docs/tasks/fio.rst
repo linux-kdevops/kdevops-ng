@@ -752,6 +752,26 @@ and for blktrace the mean and the longest, as ``blk_q2c_mean``. A
 monitor of ebpf-syscall counts latencies in slots of powers of two, so
 a percentile is the upper edge of its slot.
 
+The record also holds the histograms of the two monitors of
+ebpf-syscall, for each class of command and each opcode that the run
+had, as ``nvme_read_size``:
+
+``latency``
+   The slots the percentiles are read from, in nanoseconds.
+
+``size``
+   How many requests had each length. A monitor keeps a bounded number
+   of lengths, and a class with more gives its sizes by powers of two.
+
+``alignment``
+   The largest power of two that divides both a request's first byte
+   and its length, as blkalgn reports it. ``start_alignment`` and
+   ``length_alignment`` count the two apart.
+
+``alignment_of_BYTES``
+   The alignment of the requests of one length, for the eight lengths
+   with the most requests.
+
 Cost of a monitor
 -----------------
 
