@@ -1,0 +1,168 @@
+From eb80c9ea5acd7a289b9e7e97234ad408f5ccb183 Mon Sep 17 00:00:00 2001
+From: Daniel Gomez <da.gomez@samsung.com>
+Date: Tue, 8 Dec 2026 09:34:53 +0100
+Subject: [PATCH 19/30] iouring_monitor: format the stream's lines without
+ printf
+
+The stream writes two JSON lines per request through fprintf().  Build
+them with jsonl_put.h, as nvme_tp_monitor does, and for the same
+reason.  The lines are byte for byte the same: 2 million random
+records, formatted by this and by the old code, compare equal.
+
+Measured, synthetic: fio 3.43, 4k random read with io_uring, 4 jobs at
+iodepth 64 pinned one per CPU, 10 s, on an nvme-loop namespace over
+null_blk in a QEMU/KVM guest with 4 vCPUs on a Ryzen 7 PRO 8700GE,
+Debian's 6.18.15 kernel, the stream written to tmpfs.  Means of 4 runs,
+and of 2 more with kernel.bpf_stats_enabled=1 for the ns per run.
+Another guest ran a benchmark on the same host throughout, so
+differences of a few percent in IOPS are within the noise.
+
+                                  before     after
+  monitor, user instructions/I/O    7431      2828
+  monitor, CPU ns/I/O                962       667
+  monitor, context switches/run    32461     44646
+  runs that dropped records       3 of 4    1 of 4
+  prep_read, ns/run                  518       631
+  on_complete, ns/run                328       415
+  fio IOPS                        609087    722855
+
+The programs cost more per run because the reader now keeps up: fewer
+of them find the ring full and return early, and more of them queue a
+wakeup.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Signed-off-by: Daniel Gomez <da.gomez@samsung.com>
+---
+ Makefile          |  2 +-
+ iouring_monitor.c | 85 ++++++++++++++++++++++++++++++++++++-----------
+ 2 files changed, 66 insertions(+), 21 deletions(-)
+
+diff --git a/Makefile b/Makefile
+index 3e117aa..d736b9a 100644
+--- a/Makefile
++++ b/Makefile
+@@ -104,7 +104,7 @@ $(IOU_BPF_OBJ): iouring_monitor.bpf.c vmlinux.h
+ $(IOU_SKEL): $(IOU_BPF_OBJ)
+ 	$(BPFTOOL) gen skeleton $< > $@
+ 
+-$(IOU_TARGET): iouring_monitor.c $(IOU_SKEL) sd_notify.h
++$(IOU_TARGET): iouring_monitor.c $(IOU_SKEL) sd_notify.h jsonl_put.h
+ 	$(CC) $(CFLAGS) $(INCLUDES) iouring_monitor.c $(LIBS_DIR) $(LIBS) -o $@
+ 
+ $(NVME_BPF_OBJ): nvme_uring_cmd_monitor.bpf.c vmlinux.h
+diff --git a/iouring_monitor.c b/iouring_monitor.c
+index c3664fe..dd8ffde 100644
+--- a/iouring_monitor.c
++++ b/iouring_monitor.c
+@@ -16,6 +16,7 @@
+ #include <bpf/bpf.h>
+ #include "iouring_monitor.skel.h"
+ #include "sd_notify.h"
++#include "jsonl_put.h"
+ 
+ enum iou_etype { IOU_INTENT = 0, IOU_COMPLETION = 1 };
+ 
+@@ -81,36 +82,80 @@ static const char *opname(unsigned int op)
+ 	}
+ }
+ 
++/* No line reaches 700 bytes: under 300 of names and punctuation, a
++ * comm of 16, an opcode name of 11, the words of three fields and 12
++ * numbers of at most 20 digits. */
++#define LINE_MAX_BYTES 1024
++
+ static int handle_event(void *ctx, void *data, size_t sz)
+ {
++	char line[LINE_MAX_BYTES], *p = line;
++
+ 	(void)ctx;
+ 	if (sz < sizeof(struct iou_event))
+ 		return 0;
+ 	const struct iou_event *e = data;
+ 
+ 	if (e->etype == IOU_INTENT) {
+-		fprintf(out,
+-			"{\"event_type\":\"intent\",\"user_data\":%llu,\"pid\":%u,\"tid\":%u,"
+-			"\"opcode\":%u,\"op_name\":\"%s\",\"ddir\":\"%s\",\"offset\":%llu,"
+-			"\"requested_bytes\":%llu,\"requested_bytes_valid\":%s,"
+-			"\"requested_bytes_lower\":%llu,\"iovcnt\":%u,\"sqpoll\":%s,"
+-			"\"req\":\"0x%llx\",\"ctx\":\"0x%llx\",\"cgroup_id\":%llu,"
+-			"\"comm\":\"%s\",\"ts\":%llu}\n",
+-			e->user_data, e->pid, e->tid, e->opcode, opname(e->opcode),
+-			e->ddir ? "write" : "read", e->offset,
+-			e->requested_bytes, e->req_bytes_valid ? "true" : "false",
+-			e->requested_bytes_lower, e->iovcnt, e->sqpoll ? "true" : "false",
+-			e->req, e->ctx, e->cgroup_id, e->comm, e->ts);
++		p = PUT(p, "{\"event_type\":\"intent\",\"user_data\":");
++		p = put_u64(p, e->user_data);
++		p = PUT(p, ",\"pid\":");
++		p = put_u64(p, e->pid);
++		p = PUT(p, ",\"tid\":");
++		p = put_u64(p, e->tid);
++		p = PUT(p, ",\"opcode\":");
++		p = put_u64(p, e->opcode);
++		p = PUT(p, ",\"op_name\":\"");
++		p = put_cstr(p, opname(e->opcode));
++		p = e->ddir ? PUT(p, "\",\"ddir\":\"write\",\"offset\":") :
++			      PUT(p, "\",\"ddir\":\"read\",\"offset\":");
++		p = put_u64(p, e->offset);
++		p = PUT(p, ",\"requested_bytes\":");
++		p = put_u64(p, e->requested_bytes);
++		p = PUT(p, ",\"requested_bytes_valid\":");
++		p = put_bool(p, e->req_bytes_valid);
++		p = PUT(p, ",\"requested_bytes_lower\":");
++		p = put_u64(p, e->requested_bytes_lower);
++		p = PUT(p, ",\"iovcnt\":");
++		p = put_u64(p, e->iovcnt);
++		p = PUT(p, ",\"sqpoll\":");
++		p = put_bool(p, e->sqpoll);
++		p = PUT(p, ",\"req\":\"0x");
++		p = put_hex(p, e->req);
++		p = PUT(p, "\",\"ctx\":\"0x");
++		p = put_hex(p, e->ctx);
++		p = PUT(p, "\",\"cgroup_id\":");
++		p = put_u64(p, e->cgroup_id);
++		p = PUT(p, ",\"comm\":\"");
++		p = put_str(p, e->comm, sizeof(e->comm));
++		p = PUT(p, "\",\"ts\":");
++		p = put_u64(p, e->ts);
++		p = PUT(p, "}\n");
+ 	} else {
+-		fprintf(out,
+-			"{\"event_type\":\"completion\",\"user_data\":%llu,\"pid\":%u,"
+-			"\"opcode\":%u,\"op_name\":\"%s\",\"ddir\":\"%s\",\"offset\":%llu,"
+-			"\"requested_bytes\":%llu,\"cqe_res\":%d,\"latency_ns\":%llu,"
+-			"\"req\":\"0x%llx\",\"ts\":%llu}\n",
+-			e->user_data, e->pid, e->opcode, opname(e->opcode),
+-			e->ddir ? "write" : "read", e->offset, e->requested_bytes,
+-			e->cqe_res, e->latency_ns, e->req, e->ts);
++		p = PUT(p, "{\"event_type\":\"completion\",\"user_data\":");
++		p = put_u64(p, e->user_data);
++		p = PUT(p, ",\"pid\":");
++		p = put_u64(p, e->pid);
++		p = PUT(p, ",\"opcode\":");
++		p = put_u64(p, e->opcode);
++		p = PUT(p, ",\"op_name\":\"");
++		p = put_cstr(p, opname(e->opcode));
++		p = e->ddir ? PUT(p, "\",\"ddir\":\"write\",\"offset\":") :
++			      PUT(p, "\",\"ddir\":\"read\",\"offset\":");
++		p = put_u64(p, e->offset);
++		p = PUT(p, ",\"requested_bytes\":");
++		p = put_u64(p, e->requested_bytes);
++		p = PUT(p, ",\"cqe_res\":");
++		p = put_i32(p, e->cqe_res);
++		p = PUT(p, ",\"latency_ns\":");
++		p = put_u64(p, e->latency_ns);
++		p = PUT(p, ",\"req\":\"0x");
++		p = put_hex(p, e->req);
++		p = PUT(p, "\",\"ts\":");
++		p = put_u64(p, e->ts);
++		p = PUT(p, "}\n");
+ 	}
++	fwrite(line, 1, p - line, out);
+ 	return 0;
+ }
+ 
+-- 
+2.53.0
+

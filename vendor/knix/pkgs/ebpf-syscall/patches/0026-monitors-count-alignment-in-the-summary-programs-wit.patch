@@ -1,0 +1,753 @@
+From 763d1580d299a05206b77ece70af0dcf8d6b3672 Mon Sep 17 00:00:00 2001
+From: Daniel Gomez <da.gomez@samsung.com>
+Date: Tue, 8 Dec 2026 15:00:13 +0100
+Subject: [PATCH 26/30] monitors: count alignment in the summary programs with
+ --align
+
+The decoder's --align needs a record for every command.  A summary
+that runs for hours has none, and the question of how many requests
+start and end on a 16 KiB boundary is the same there.
+
+With --summary --align the program that already has the request counts
+the power of two its first byte, its length and both are aligned to,
+in three arrays of 32 slots beside the per-CPU counters of its class:
+the block request's sector and data length in nvme_tp_monitor, the
+file offset and the requested bytes in iouring_monitor, where an
+offset of -1 counts the length alone.  BPF has no instruction that
+counts trailing zeros, and neither v7.3-rc5's source nor the BTF of
+Debian's 6.18.15 and 7.3.4 has a kfunc for it, so the count is a
+multiplication by a de Bruijn sequence and a load from a table of 64
+bytes.  The table is volatile: clang, which knows its contents,
+removes the mask after the load, and the verifier then refuses the
+index with -EACCES.
+
+It stays behind an option because the lines are new output, not for
+its cost, which is within the spread of the runs.  bpf_stats means of
+five 10 s runs with and without --align, fio 4k random reads through
+io_uring, four jobs at depth 64, on an nvme-loop namespace over
+null_blk in a QEMU/KVM guest of 4 vCPUs on a Ryzen 7 PRO 8700GE whose
+other cores ran other guests:
+
+                        7.3.4            6.18.15
+  nvme_sum_cast     98.9 -> 102.5     91.3 ->  92.3  ns per run
+  sum_submit       182.8 -> 185.8    187.9 -> 196.4
+
+Single runs spread 98 to 105 ns for the first and 180 to 188 ns for
+the second on 7.3.4, and more on 6.18.15, where one run of sum_submit
+with --align took 216 ns.  The jited nvme_sum_cast grows from 676 to
+912 bytes and sum_submit from 516 to 908.
+
+Under fio's random reads and writes of 512 bytes to 128 KiB at any
+512-byte offset the three histograms of 12010 reads and 10510 writes
+equal the decoder's from a binary capture of the same run, as do those
+of 22520 io_uring requests in five opcodes, on both kernels; the
+summary lines without --align are unchanged.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Signed-off-by: Daniel Gomez <da.gomez@samsung.com>
+---
+ Makefile              |  4 +--
+ align.bpf.h           | 64 +++++++++++++++++++++++++++++++++++
+ iouring_monitor.bpf.c | 16 +++++++++
+ iouring_monitor.c     | 61 +++++++++++++++++++++++++++------
+ man/iouring_monitor.1 | 47 +++++++++++++++++++++++++-
+ man/nvme_tp_monitor.1 | 54 ++++++++++++++++++++++++++++++
+ nvme_tp_monitor.bpf.c |  7 ++++
+ nvme_tp_monitor.c     | 78 ++++++++++++++++++++++++++++++++++++-------
+ 8 files changed, 306 insertions(+), 25 deletions(-)
+ create mode 100644 align.bpf.h
+
+diff --git a/Makefile b/Makefile
+index ab2b466..be85c26 100644
+--- a/Makefile
++++ b/Makefile
+@@ -98,7 +98,7 @@ $(MMAP_SKEL): $(MMAP_BPF_OBJ)
+ $(MMAP_TARGET): mmap_readamp.c $(MMAP_SKEL) sd_notify.h
+ 	$(CC) $(CFLAGS) $(INCLUDES) mmap_readamp.c $(LIBS_DIR) $(LIBS) -o $@
+ 
+-$(IOU_BPF_OBJ): iouring_monitor.bpf.c vmlinux.h bincap.h
++$(IOU_BPF_OBJ): iouring_monitor.bpf.c vmlinux.h bincap.h align.bpf.h
+ 	$(CLANG) $(BPF_CFLAGS) $(INCLUDES) -c iouring_monitor.bpf.c -o $@
+ 
+ $(IOU_SKEL): $(IOU_BPF_OBJ)
+@@ -131,7 +131,7 @@ ifeq ($(NVMETP_VMLINUX_HAS_NVME_TYPES),1)
+ NVMETP_BPF_CFLAGS += -DNVMETP_VMLINUX_HAS_NVME_TYPES
+ endif
+ 
+-$(NVMETP_BPF_OBJ): nvme_tp_monitor.bpf.c vmlinux.h bincap.h
++$(NVMETP_BPF_OBJ): nvme_tp_monitor.bpf.c vmlinux.h bincap.h align.bpf.h
+ 	$(CLANG) $(NVMETP_BPF_CFLAGS) $(INCLUDES) -c nvme_tp_monitor.bpf.c -o $@
+ 
+ $(NVMETP_SKEL): $(NVMETP_BPF_OBJ)
+diff --git a/align.bpf.h b/align.bpf.h
+new file mode 100644
+index 0000000..c54bbf2
+--- /dev/null
++++ b/align.bpf.h
+@@ -0,0 +1,64 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++/*
++ * align.bpf.h -- which power of two a request's start and length are
++ * aligned to, for the alignment histograms of the summary modes.
++ *
++ * The figure is the one blkalgn reports for a block request: the largest
++ * power of two that divides both its first byte and its length
++ * (libbpf-tools/blkalgn.c, Copyright (c) 2024 Samsung, by Daniel Gomez).
++ * blkalgn sends each request to user space and computes it there; here it
++ * is counted where the request is seen.
++ */
++#ifndef ALIGN_BPF_H
++#define ALIGN_BPF_H
++
++/* Slot b counts what 2^b divides and 2^(b+1) does not; the last slot,
++ * from 2^31 (2 GiB), is open ended and also holds a start of zero, which
++ * every power of two divides. */
++#define ALIGN_SLOTS 32
++
++/*
++ * BPF has no instruction and, up to v7.3, no kfunc that counts trailing
++ * zeros.  v & -v keeps the lowest set bit; multiplied by a de Bruijn
++ * sequence it leaves a different top six bits for each of the 64, which
++ * index the table: a negation, an and, a multiplication, a shift and a
++ * load, where a loop or a binary search would branch.
++ */
++/* The table holds the slot, so a count of 31 or more reads 31.  It is
++ * volatile because clang, knowing its contents, drops the mask below,
++ * and the verifier, which does not, then refuses the index. */
++static const volatile __u8 align_ctz[64] = {
++	0, 1, 31, 2, 31, 31, 28, 3, 31, 31, 31, 31, 31, 29, 17, 4,
++	31, 31, 31, 31, 31, 31, 31, 22, 31, 31, 31, 30, 24, 18, 12, 5,
++	31, 31, 31, 27, 31, 31, 31, 16, 31, 31, 31, 21, 31, 31, 23, 11,
++	31, 26, 31, 15, 31, 20, 31, 10, 25, 14, 19, 9, 13, 8, 7, 6,
++};
++
++static __always_inline __u32 align_slot(__u64 v)
++{
++	__u32 b;
++
++	if (!v)
++		return ALIGN_SLOTS - 1;
++	b = align_ctz[((v & -v) * 0x03f79d71b4cb0a89ULL) >> 58];
++	return b & (ALIGN_SLOTS - 1);
++}
++
++struct align_hist {
++	__u64 start[ALIGN_SLOTS];
++	__u64 len[ALIGN_SLOTS];
++	__u64 both[ALIGN_SLOTS];
++};
++
++/* Count a request of len bytes, not zero, that starts at byte start. */
++static __always_inline void align_count(struct align_hist *h, __u64 start,
++					__u64 len)
++{
++	__u32 a = align_slot(start), b = align_slot(len);
++
++	h->start[a]++;
++	h->len[b]++;
++	h->both[a < b ? a : b]++;
++}
++
++#endif
+diff --git a/iouring_monitor.bpf.c b/iouring_monitor.bpf.c
+index 320799b..fc2d5d3 100644
+--- a/iouring_monitor.bpf.c
++++ b/iouring_monitor.bpf.c
+@@ -26,6 +26,7 @@
+ #include <bpf/bpf_tracing.h>
+ #include <bpf/bpf_core_read.h>
+ #include "bincap.h"
++#include "align.bpf.h"
+ 
+ #define MAX_IOV 32
+ #define IORING_SETUP_SQPOLL 2u   /* (1U << 1) */
+@@ -343,8 +344,13 @@ struct iou_stat {
+ 	__u64 completed_bytes;
+ 	__u64 errors;
+ 	__u64 hist[IOU_NSLOT];   /* [log2(latency ns)] */
++	/* written by sum_submit, with --align */
++	__u64 no_offset;         /* offset -1: the file's position */
++	struct align_hist align;
+ };
+ 
++volatile const bool sum_align;
++
+ /* req pointer -> submission time; same bound as inflight above */
+ struct {
+ 	__uint(type, BPF_MAP_TYPE_HASH);
+@@ -429,6 +435,16 @@ int BPF_PROG(sum_submit, struct io_kiocb *req)
+ 	}
+ 	s->requests++;
+ 	s->requested_bytes += bytes;
++	if (sum_align && bytes) {
++		__u64 off = iou_cast(req, struct io_rw)->kiocb.ki_pos;
++
++		if (off == (__u64)-1) {
++			s->no_offset++;
++			s->align.len[align_slot(bytes)]++;
++		} else {
++			align_count(&s->align, off, bytes);
++		}
++	}
+ 
+ 	/*
+ 	 * A success posts no CQE, so nothing would take the entry out. A
+diff --git a/iouring_monitor.c b/iouring_monitor.c
+index 9e57a59..89e419a 100644
+--- a/iouring_monitor.c
++++ b/iouring_monitor.c
+@@ -55,6 +55,7 @@ static const struct { const char *name; unsigned int opcode; int write; } sum_cl
+ };
+ #define SUM_NCLASS (sizeof(sum_class) / sizeof(sum_class[0]))
+ #define SUM_NSLOT 64
++#define ALIGN_SLOTS 32
+ 
+ /* must match struct iou_stat in iouring_monitor.bpf.c */
+ struct iou_stat {
+@@ -64,9 +65,13 @@ struct iou_stat {
+ 	unsigned long long completed_bytes;
+ 	unsigned long long errors;
+ 	unsigned long long hist[SUM_NSLOT];
++	unsigned long long no_offset;
++	/* struct align_hist of align.bpf.h: start, len, both */
++	unsigned long long align[3][ALIGN_SLOTS];
+ };
+ /* the kernel hands out one value per possible CPU, each padded to 8 bytes */
+-_Static_assert(sizeof(struct iou_stat) == (5 + SUM_NSLOT) * 8, "struct iou_stat layout");
++_Static_assert(sizeof(struct iou_stat) == (6 + SUM_NSLOT + 3 * ALIGN_SLOTS) * 8,
++	       "struct iou_stat layout");
+ 
+ static volatile sig_atomic_t stop;
+ static void on_sigint(int s) { (void)s; stop = 1; }
+@@ -220,17 +225,21 @@ static int prog_misses(const struct bpf_program *prog, unsigned long long *misse
+ }
+ 
+ static int print_summary(struct iouring_monitor_bpf *skel, unsigned int pid,
+-			 long long elapsed_ns)
++			 long long elapsed_ns, int align)
+ {
++	static const char *const align_name[3] = {
++		"start_log2", "len_log2", "both_log2",
++	};
+ 	unsigned long long miss_submit = 0, miss_complete = 0;
+ 	int ncpu = libbpf_num_possible_cpus();
+-	struct iou_stat *cpu;
++	struct iou_stat *cpu, *sums;
+ 	int err = 0;
+ 
+ 	if (ncpu <= 0)
+ 		return -1;
+ 	cpu = calloc((size_t)ncpu, sizeof(*cpu));
+-	if (!cpu)
++	sums = calloc(SUM_NCLASS, sizeof(*sums));
++	if (!cpu || !sums)
+ 		return -1;
+ 
+ 	for (unsigned int c = 0; c < SUM_NCLASS; c++) {
+@@ -250,7 +259,12 @@ static int print_summary(struct iouring_monitor_bpf *skel, unsigned int pid,
+ 			sum.errors += cpu[i].errors;
+ 			for (unsigned int b = 0; b < SUM_NSLOT; b++)
+ 				sum.hist[b] += cpu[i].hist[b];
++			sum.no_offset += cpu[i].no_offset;
++			for (unsigned int h = 0; h < 3; h++)
++				for (unsigned int b = 0; b < ALIGN_SLOTS; b++)
++					sum.align[h][b] += cpu[i].align[h][b];
+ 		}
++		sums[c] = sum;
+ 		for (unsigned int b = 0; b < SUM_NSLOT; b++)
+ 			completions += sum.hist[b];
+ 
+@@ -268,7 +282,28 @@ static int print_summary(struct iouring_monitor_bpf *skel, unsigned int pid,
+ 			fprintf(out, "%s%llu", b ? "," : "", sum.hist[b]);
+ 		fprintf(out, "]}\n");
+ 	}
++	/* after the classes, so that a reader of six lines still finds them */
++	for (unsigned int c = 0; align && !err && c < SUM_NCLASS; c++) {
++		unsigned long long count = 0;
++
++		for (unsigned int b = 0; b < ALIGN_SLOTS; b++)
++			count += sums[c].align[1][b];
++		fprintf(out,
++			"{\"event_type\":\"alignment\",\"opcode\":%u,\"op_name\":\"%s\","
++			"\"ddir\":\"%s\",\"count\":%llu,\"no_offset\":%llu",
++			sum_class[c].opcode, sum_class[c].name,
++			sum_class[c].write ? "write" : "read", count,
++			sums[c].no_offset);
++		for (unsigned int h = 0; h < 3; h++) {
++			fprintf(out, ",\"%s\":[", align_name[h]);
++			for (unsigned int b = 0; b < ALIGN_SLOTS; b++)
++				fprintf(out, "%s%llu", b ? "," : "", sums[c].align[h][b]);
++			fprintf(out, "]");
++		}
++		fprintf(out, "}\n");
++	}
+ 	free(cpu);
++	free(sums);
+ 
+ 	if (prog_misses(skel->progs.sum_submit, &miss_submit) ||
+ 	    prog_misses(skel->progs.sum_complete, &miss_complete))
+@@ -295,7 +330,7 @@ enum mode { STREAM, SUMMARY, BINARY };
+  * to try.
+  */
+ static struct iouring_monitor_bpf *open_load(unsigned int pid, enum mode mode,
+-					     int btf_complete)
++					     int btf_complete, int align)
+ {
+ 	struct iouring_monitor_bpf *skel = iouring_monitor_bpf__open();
+ 	int stream = mode == STREAM, summary = mode == SUMMARY;
+@@ -307,6 +342,7 @@ static struct iouring_monitor_bpf *open_load(unsigned int pid, enum mode mode,
+ 	if (!skel)
+ 		return NULL;
+ 	skel->rodata->targ_pid = pid;
++	skel->rodata->sum_align = align;
+ 
+ 	bpf_program__set_autoload(skel->progs.prep_read, stream);
+ 	bpf_program__set_autoload(skel->progs.prep_write, stream);
+@@ -426,7 +462,7 @@ int main(int argc, char **argv)
+ {
+ 	unsigned int pid = 0;
+ 	int dur = 0;
+-	int summary = 0;
++	int summary = 0, align = 0;
+ 	const char *jsonl = NULL, *binary = NULL;
+ 	enum mode mode;
+ 
+@@ -435,10 +471,11 @@ int main(int argc, char **argv)
+ 		else if (!strcmp(argv[i], "--dur") && i+1 < argc) dur = atoi(argv[++i]);
+ 		else if (!strcmp(argv[i], "--jsonl") && i+1 < argc) jsonl = argv[++i];
+ 		else if (!strcmp(argv[i], "--summary")) summary = 1;
++		else if (!strcmp(argv[i], "--align")) align = 1;
+ 		else if (!strcmp(argv[i], "--binary") && i+1 < argc) binary = argv[++i];
+ 		else if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) {
+ 			fprintf(stderr,
+-				"usage: %s [--pid PID] [--dur SECONDS] [--jsonl PATH] [--summary]\n"
++				"usage: %s [--pid PID] [--dur SECONDS] [--jsonl PATH] [--summary [--align]]\n"
+ 				"       %s [--pid PID] [--dur SECONDS] --binary PATH\n",
+ 				argv[0], argv[0]);
+ 			return 0;
+@@ -448,6 +485,10 @@ int main(int argc, char **argv)
+ 		fprintf(stderr, "--binary takes neither --summary nor --jsonl\n");
+ 		return 2;
+ 	}
++	if (align && !summary) {
++		fprintf(stderr, "--align goes with --summary\n");
++		return 2;
++	}
+ 	mode = binary ? BINARY : summary ? SUMMARY : STREAM;
+ 
+ 	out = stdout;
+@@ -455,9 +496,9 @@ int main(int argc, char **argv)
+ 
+ 	/* The stream takes the tp_btf completion program where the kernel
+ 	 * loads it, and the tp one where it does not. */
+-	struct iouring_monitor_bpf *skel = open_load(pid, mode, 1);
++	struct iouring_monitor_bpf *skel = open_load(pid, mode, 1, align);
+ 	if (!skel && mode == STREAM)
+-		skel = open_load(pid, mode, 0);
++		skel = open_load(pid, mode, 0, 0);
+ 	if (!skel) {
+ 		fprintf(stderr, "load failed (%s). Need root + BTF + io_uring kernel.\n",
+ 			mode != STREAM ? "io_uring_submit_req / io_uring_complete tp_btf"
+@@ -499,7 +540,7 @@ int main(int argc, char **argv)
+ 		iouring_monitor_bpf__detach(skel);
+ 		elapsed = now_ns() - t0;
+ 
+-		err = print_summary(skel, pid, elapsed);
++		err = print_summary(skel, pid, elapsed, align);
+ 		iouring_monitor_bpf__destroy(skel);
+ 		if (fflush(out) || ferror(out))
+ 			err = -1;
+diff --git a/man/iouring_monitor.1 b/man/iouring_monitor.1
+index b9c213c..7e79cba 100644
+--- a/man/iouring_monitor.1
++++ b/man/iouring_monitor.1
+@@ -7,7 +7,8 @@ iouring_monitor \- record io_uring read/write intent and completions with eBPF
+ .RB [ \-\-pid " PID" ]
+ .RB [ \-\-dur " SECONDS" ]
+ .RB [ \-\-jsonl " PATH" ]
+-.RB [ \-\-summary ]
++.RB [ \-\-summary
++.RB [ \-\-align ]]
+ .br
+ .B iouring_monitor \-\-binary
+ .I PATH
+@@ -50,6 +51,13 @@ Print one summary record per opcode at exit instead of the event stream.
+ See
+ .BR "SUMMARY RECORDS" .
+ .TP
++.B \-\-align
++With
++.BR \-\-summary ,
++also count to which power of two each request's file offset and length are
++aligned.  See
++.BR ALIGNMENT .
++.TP
+ .BI \-\-binary " path"
+ Write a record of 48 bytes per request to the path, and nothing to standard
+ output.  See
+@@ -280,6 +288,43 @@ jq \-sc \(aq[.[] | select(.ddir == "read") | .latency_ns_log2]
+         | transpose | map(add)\(aq summary.jsonl
+ jq \-s \(aqmap(.requests // 0) | add\(aq summary.jsonl
+ .EE
++.SH ALIGNMENT
++With
++.B \-\-summary \-\-align
++the submission program also counts, for each request of at least one byte,
++the largest power of two that divides its file offset, its requested bytes,
++and both.  The last is the alignment
++.B blkalgn
++reports for a block request; the method is taken from it.  BPF has no instruction
++that counts trailing zeros and, up to Linux v7.3, no kfunc; the program
++takes the count from a multiplication and a table of 64 bytes.
++.PP
++Six
++.B alignment
++records follow the six
++.B summary
++records and precede
++.BR summary_end ,
++one for each opcode, with
++.BR opcode ,
++.BR op_name ,
++.BR ddir ,
++.B count
++(the requests that had bytes),
++.B no_offset
++(those of them with an offset of \-1, the file's position, which are in
++.B len_log2
++alone) and three arrays of 32 counts,
++.BR start_log2 ,
++.B len_log2
++and
++.BR both_log2 .
++Element
++.I b
++counts what 2^b bytes divide and 2^(b+1) do not; element 31 also holds what
++2^31 divide and an offset of zero.
++.B analyzers/bincap_decode.py \-\-align
++prints the same records from a binary capture.
+ .SH FIDELITY
+ This observes io_uring, not system-call counts and not the NVMe device.  An
+ application writes SQEs into shared memory.  One
+diff --git a/man/nvme_tp_monitor.1 b/man/nvme_tp_monitor.1
+index 780b672..661135c 100644
+--- a/man/nvme_tp_monitor.1
++++ b/man/nvme_tp_monitor.1
+@@ -10,6 +10,7 @@ nvme_tp_monitor \- capture NVMe driver commands and completion latency
+ .RB [ \-\-lba-size " BYTES" ]
+ .br
+ .B nvme_tp_monitor \-\-summary
++.RB [ \-\-align ]
+ .RB [ \-\-dur " SECONDS" ]
+ .RB [ \-\-jsonl " PATH" ]
+ .RB [ \-\-disk " NVME_NAMESPACE" ]
+@@ -100,6 +101,13 @@ and
+ .B \-\-disk
+ is optional.
+ .TP
++.B \-\-align
++With
++.BR \-\-summary ,
++also count to which power of two each request's start and length are
++aligned.  See
++.BR ALIGNMENT .
++.TP
+ .BI \-\-binary " path"
+ Write a record of 32 bytes per command to the path, and nothing to standard
+ output.  See
+@@ -345,6 +353,52 @@ such as
+ is the disk its requests complete on and has none; summary mode cannot select
+ it, and the name of the multipath node above it matches nothing in either
+ mode.
++.SH ALIGNMENT
++With
++.B \-\-summary \-\-align
++the completion program also counts, for each request that has bytes, the
++largest power of two that divides its first byte, its length, and both.
++The last is the alignment
++.B blkalgn
++reports for a block request; the method is taken from it.  The request is the
++block layer's: its sector times 512 and its data length, whatever the
++namespace's LBA size.  BPF has no instruction that counts trailing zeros
++and, up to Linux v7.3, no kfunc; the program takes the count from a
++multiplication and a table of 64 bytes.
++.PP
++Five
++.B nvme_alignment
++records follow the five
++.B nvme_summary
++records, one for each class, with
++.BR disk ,
++.BR op_class ,
++.B count
++(the requests that had bytes) and three arrays of 32 counts,
++.BR start_log2 ,
++.B len_log2
++and
++.BR both_log2 .
++Element
++.I b
++counts what 2^b bytes divide and 2^(b+1) do not; element 31 also holds what
++2^31 divide and a start at byte zero.  The share of the reads that start on a
++16 KiB boundary:
++.PP
++.nf
++.RS
++jq \-c 'select(.event_type == "nvme_alignment" and .op_class == "read")
++       | (.start_log2[14:] | add) / .count'
++.RE
++.fi
++.PP
++.B analyzers/bincap_decode.py \-\-align
++prints the same records from a binary capture, by NVMe opcode, and
++.B analyzers/blktrace_align.py
++from a blktrace capture.  The range of a deallocate is in its payload, which
++a binary capture does not hold, so the decoder counts no
++.B dsm
++request; the summary and blktrace count the request the block layer issued.
+ .SH OUTPUT AND PRIVACY
+ Command records contain IO metadata, not payload bytes, file names, KV object
+ keys, graph nodes, prompts, or tensors.  Completion records contain status,
+diff --git a/nvme_tp_monitor.bpf.c b/nvme_tp_monitor.bpf.c
+index b3b26b6..d529050 100644
+--- a/nvme_tp_monitor.bpf.c
++++ b/nvme_tp_monitor.bpf.c
+@@ -21,6 +21,7 @@
+ #include <bpf/bpf_tracing.h>
+ #include <bpf/bpf_core_read.h>
+ #include "bincap.h"
++#include "align.bpf.h"
+ 
+ #define EV_CMD 0
+ #define EV_CMP 1
+@@ -324,8 +325,11 @@ struct summary_val {
+ 	__u64 negative;     /* stamp later than the completion: no latency */
+ 	__u64 lat_sum_ns;
+ 	__u64 slots[SUM_SLOTS];
++	struct align_hist align;        /* counted with --align */
+ };
+ 
++const volatile bool sum_align;
++
+ struct {
+ 	__uint(type, BPF_MAP_TYPE_PERCPU_ARRAY);
+ 	__uint(max_entries, SUM_CLASSES);
+@@ -394,6 +398,9 @@ static __always_inline int summarize(struct request *rq, const bool cast)
+ 	s->bytes += rq->__data_len;
+ 	if (status)
+ 		s->errors++;
++	/* the request as the block layer has it: a flush has no bytes */
++	if (sum_align && rq->__data_len)
++		align_count(&s->align, rq->__sector << 9, rq->__data_len);
+ 
+ 	/* Zeroed when the request is allocated and stamped when it is
+ 	 * started, unless it is a passthrough command or the queue keeps
+diff --git a/nvme_tp_monitor.c b/nvme_tp_monitor.c
+index b7a74f3..729f30a 100644
+--- a/nvme_tp_monitor.c
++++ b/nvme_tp_monitor.c
+@@ -267,6 +267,14 @@ static void emit_anchor(void);
+ /* Summary mode: the BPF side's struct summary_val and its classes. */
+ #define SUM_CLASSES 5
+ #define SUM_SLOTS   36
++#define ALIGN_SLOTS 32
++
++/* struct align_hist of align.bpf.h */
++struct align_hist {
++	unsigned long long start[ALIGN_SLOTS];
++	unsigned long long len[ALIGN_SLOTS];
++	unsigned long long both[ALIGN_SLOTS];
++};
+ 
+ struct summary_val {
+ 	unsigned long long count;
+@@ -276,6 +284,7 @@ struct summary_val {
+ 	unsigned long long negative;
+ 	unsigned long long lat_sum_ns;
+ 	unsigned long long slots[SUM_SLOTS];
++	struct align_hist align;
+ };
+ 
+ static const char *const sum_class[SUM_CLASSES] = {
+@@ -313,7 +322,8 @@ static int quiet_print(enum libbpf_print_level level, const char *fmt,
+ 
+ /* Load the completion program alone, with the plain load of the NVMe
+  * status first and the helper read where the kernel refuses that. */
+-static struct nvme_tp_monitor_bpf *open_summary(unsigned dev, int cast)
++static struct nvme_tp_monitor_bpf *open_summary(unsigned dev, int cast,
++						 int align)
+ {
+ 	struct nvme_tp_monitor_bpf *skel = nvme_tp_monitor_bpf__open();
+ 	libbpf_print_fn_t old = NULL;
+@@ -322,6 +332,7 @@ static struct nvme_tp_monitor_bpf *open_summary(unsigned dev, int cast)
+ 	if (!skel)
+ 		return NULL;
+ 	skel->rodata->targ_dev = dev;
++	skel->rodata->sum_align = align;
+ 	bpf_program__set_autoload(skel->progs.nvme_setup, false);
+ 	bpf_program__set_autoload(skel->progs.nvme_complete, false);
+ 	bpf_program__set_autoload(skel->progs.nvme_sum_cast, cast);
+@@ -344,7 +355,15 @@ static struct nvme_tp_monitor_bpf *open_summary(unsigned dev, int cast)
+ 	return skel;
+ }
+ 
+-static int emit_summary(struct nvme_tp_monitor_bpf *skel, int cast)
++static void print_slots(const char *name, const unsigned long long *slots)
++{
++	fprintf(out, ",\"%s\":[", name);
++	for (int i = 0; i < ALIGN_SLOTS; i++)
++		fprintf(out, "%s%llu", i ? "," : "", slots[i]);
++	fprintf(out, "]");
++}
++
++static int emit_summary(struct nvme_tp_monitor_bpf *skel, int cast, int align)
+ {
+ 	struct bpf_program *prog = cast ? skel->progs.nvme_sum_cast :
+ 					  skel->progs.nvme_sum_probe;
+@@ -352,12 +371,13 @@ static int emit_summary(struct nvme_tp_monitor_bpf *skel, int cast)
+ 	struct bpf_prog_info info = {};
+ 	__u32 info_len = sizeof(info);
+ 	unsigned long long seen = 0, rw = 0, rw_unstamped = 0;
+-	struct summary_val *percpu;
++	struct summary_val *percpu, *sums;
+ 
+ 	if (ncpu <= 0)
+ 		return -1;
+ 	percpu = calloc(ncpu, sizeof(*percpu));
+-	if (!percpu)
++	sums = calloc(SUM_CLASSES, sizeof(*sums));
++	if (!percpu || !sums)
+ 		return -1;
+ 	for (__u32 cls = 0; cls < SUM_CLASSES; cls++) {
+ 		struct summary_val sum = {};
+@@ -380,7 +400,13 @@ static int emit_summary(struct nvme_tp_monitor_bpf *skel, int cast)
+ 			sum.lat_sum_ns += percpu[cpu].lat_sum_ns;
+ 			for (int i = 0; i < SUM_SLOTS; i++)
+ 				sum.slots[i] += percpu[cpu].slots[i];
++			for (int i = 0; i < ALIGN_SLOTS; i++) {
++				sum.align.start[i] += percpu[cpu].align.start[i];
++				sum.align.len[i] += percpu[cpu].align.len[i];
++				sum.align.both[i] += percpu[cpu].align.both[i];
++			}
+ 		}
++		sums[cls] = sum;
+ 		for (int i = 0; i < SUM_SLOTS; i++)
+ 			lat_count += sum.slots[i];
+ 		seen += sum.count;
+@@ -403,7 +429,27 @@ static int emit_summary(struct nvme_tp_monitor_bpf *skel, int cast)
+ 			fprintf(out, "%s%llu", i ? "," : "", sum.slots[i]);
+ 		fprintf(out, "]}\n");
+ 	}
++	/* after the classes, so that a reader of five lines still finds them */
++	for (__u32 cls = 0; align && cls < SUM_CLASSES; cls++) {
++		const struct align_hist *a = &sums[cls].align;
++		unsigned long long count = 0;
++
++		for (int i = 0; i < ALIGN_SLOTS; i++)
++			count += a->len[i];
++		fprintf(out, "{\"event_type\":\"nvme_alignment\",\"disk\":");
++		if (disk_filter)
++			fprintf(out, "\"%s\"", disk_filter);
++		else
++			fprintf(out, "null");
++		fprintf(out, ",\"op_class\":\"%s\",\"count\":%llu",
++			sum_class[cls], count);
++		print_slots("start_log2", a->start);
++		print_slots("len_log2", a->len);
++		print_slots("both_log2", a->both);
++		fprintf(out, "}\n");
++	}
+ 	free(percpu);
++	free(sums);
+ 	if (rw_unstamped)
+ 		fprintf(stderr,
+ 			"nvme_tp_monitor: %llu of %llu reads and writes carried no "
+@@ -422,7 +468,7 @@ static int emit_summary(struct nvme_tp_monitor_bpf *skel, int cast)
+ 	return 0;
+ }
+ 
+-static int run_summary(int dur)
++static int run_summary(int dur, int align)
+ {
+ 	struct nvme_tp_monitor_bpf *skel;
+ 	struct timespec t0, now;
+@@ -437,10 +483,10 @@ static int run_summary(int dur)
+ 			return 2;
+ 		}
+ 	}
+-	skel = open_summary(dev, cast);
++	skel = open_summary(dev, cast, align);
+ 	if (!skel) {
+ 		cast = 0;
+-		skel = open_summary(dev, cast);
++		skel = open_summary(dev, cast, align);
+ 	}
+ 	if (!skel || nvme_tp_monitor_bpf__attach(skel)) {
+ 		fprintf(stderr, "load/attach failed (need root + nvme tracepoints in BTF)\n");
+@@ -492,7 +538,7 @@ static int run_summary(int dur)
+ 	 * other, and must not count completions in between. */
+ 	nvme_tp_monitor_bpf__detach(skel);
+ 	emit_anchor();
+-	error = emit_summary(skel, cast);
++	error = emit_summary(skel, cast, align);
+ 	nvme_tp_monitor_bpf__destroy(skel);
+ 	if (error) {
+ 		fprintf(stderr, "cannot read the summary\n");
+@@ -693,7 +739,7 @@ static void emit_anchor(void)
+ 
+ int main(int argc, char **argv)
+ {
+-	int dur = 0, summary = 0;
++	int dur = 0, summary = 0, align = 0;
+ 	const char *jsonl = NULL, *binary = NULL;
+ 
+ 	for (int i = 1; i < argc; i++) {
+@@ -716,11 +762,12 @@ int main(int argc, char **argv)
+ 		}
+ 		else if (!strcmp(argv[i], "--disk") && i+1 < argc) disk_filter = argv[++i];
+ 		else if (!strcmp(argv[i], "--summary")) summary = 1;
++		else if (!strcmp(argv[i], "--align")) align = 1;
+ 		else if (!strcmp(argv[i], "--binary") && i+1 < argc) binary = argv[++i];
+ 		else if (!strcmp(argv[i], "--help")) {
+ 			fprintf(stderr,
+ 				"usage: %s [--dur S] [--jsonl PATH] "
+-				"[--lba-size N] [--disk nvme1n1] [--summary]\n"
++				"[--lba-size N] [--disk nvme1n1] [--summary [--align]]\n"
+ 				"       %s [--dur S] --binary PATH --disk nvme1n1 "
+ 				"[--lba-size N]\n"
+ 				"       --disk discovers the LBA size from sysfs; "
+@@ -728,7 +775,10 @@ int main(int argc, char **argv)
+ 				"       --summary prints counts and a latency "
+ 				"histogram per opcode class\n"
+ 				"       at exit and no record per command; "
+-				"it takes no LBA size\n"
++				"it takes no LBA size;\n"
++				"       with --align also to which power of two "
++				"each request's start\n"
++				"       and length are aligned\n"
+ 				"       --binary writes a record of 32 bytes per "
+ 				"command, for\n"
+ 				"       analyzers/bincap_decode.py\n",
+@@ -748,6 +798,10 @@ int main(int argc, char **argv)
+ 			}
+ 		}
+ 	}
++	if (align && !summary) {
++		fprintf(stderr, "--align goes with --summary\n");
++		return 2;
++	}
+ 	if (summary && lba_size) {
+ 		fprintf(stderr, "--summary takes no --lba-size\n");
+ 		return 2;
+@@ -782,7 +836,7 @@ int main(int argc, char **argv)
+ 	if (jsonl) { out = fopen(jsonl, "w"); if (!out) { perror("fopen"); return 1; } }
+ 
+ 	if (summary) {
+-		int ret = run_summary(dur);
++		int ret = run_summary(dur, align);
+ 
+ 		if (jsonl) fclose(out);
+ 		return ret;
+-- 
+2.53.0
+

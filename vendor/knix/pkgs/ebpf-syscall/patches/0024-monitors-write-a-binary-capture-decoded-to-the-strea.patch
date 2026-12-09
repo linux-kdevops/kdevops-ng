@@ -1,0 +1,2445 @@
+From f4fbde7bf5bb0df8208538b7fea205299c72e4fd Mon Sep 17 00:00:00 2001
+From: Daniel Gomez <da.gomez@samsung.com>
+Date: Tue, 8 Dec 2026 14:31:56 +0100
+Subject: [PATCH 24/30] monitors: write a binary capture, decoded to the stream
+ afterwards
+
+The stream of nvme_tp_monitor writes 380 bytes of JSON per command and
+that of iouring_monitor 570 per request.  At several hundred thousand
+commands a second the volume is what the stream costs and why it drops
+records: formatting and writing in the monitor, and two ring-buffer
+records per command in the kernel.
+
+Add --binary PATH to both.  The kernel writes one record when a command
+completes, 32 bytes for NVMe and 48 for io_uring, and the monitor copies
+the ring's records to the file as they are, behind a header that names
+the version, the record size, the byte order, both clocks and the disk.
+analyzers/bincap_decode.py turns a capture into the JSON Lines of the
+stream or of --summary.  The default output and --summary do not change.
+
+What was measured to choose, in a QEMU/KVM guest with 4 vCPUs on a
+Ryzen 7 PRO 8700GE, Debian's 7.3.4 kernel, an nvme-loop namespace over
+null_blk, fio 3.43 4k random read with io_uring, 4 jobs at iodepth 64
+pinned one per CPU, 10 s runs, the capture written to tmpfs.  The
+workload is synthetic.  Other guests ran on the host throughout: the
+IOPS of one arm spread by 10 to 20% over 6 runs, so the choices rest on
+the per-command numbers, the ns per program run being the mean of 2 runs
+with kernel.bpf_stats_enabled=1.
+
+Where the NVMe latency starts, programs per command and their ns:
+
+  rq->io_start_time_ns, completion program alone       177
+  setup time in an array at (hardware queue, tag)       97 + 191
+  setup time in a hash keyed by the request            234 + 287
+
+The block layer's stamp is the cheapest and is not taken: it is absent
+for a passthrough command and for a queue that keeps no statistics, and
+requests issued under one plug share it.  The array costs 111 ns more
+and gives every command the latency the stream reports.  The command's
+words are read at completion from where the driver left them, so the
+array holds a time and nothing else.
+
+For io_uring, a hash keyed by the request against two records and no
+map, paired by the decoder: 208 + 212 ns against 225 + 195, and 48
+bytes per request against 72.  struct io_kiocb has no tag to index an
+array with.  The pid, comm and cgroup go to a task record that a thread
+writes once per CPU that knows it not.
+
+How the monitor reads the ring, NVMe, CPU time of its process per
+command and its user instructions per command:
+
+  ring_buffer__consume(), a copy per callback, 1 ms    64 ns    80
+  the ring's pages read directly, one copy, 1 ms       65 ns    53
+  the same, the ring's bytes written as they are       60 ns    27
+  the ring's pages read directly, one copy, 10 ms      21 ns    52
+
+Writing the ring's bytes with their 8-byte headers saves a copy that
+does not show in the CPU time and makes the file 25% larger.  The
+period is what counts: 8000 context switches a run at 1 ms and 1000 at
+10 ms.  The 8 MiB of the ring hold 10 ms of records up to 15 million a
+second.
+
+The result, tools/reproduce/stream-overhead/bench.sh in the same guest,
+means of 5 runs, the ns per run from one more with bpf_stats on.  The
+IOPS of the arm with no monitor were 872070 to 1009827:
+
+                       nvme_tp          iouring
+                   stream  binary   stream  binary
+  bytes/command     379.2    31.8    523.4    48.0
+  programs, ns        663     260     1163     450
+  monitor, ns/cmd     347      14      529      21
+  drops/run             0       0  1292509       0
+  fio IOPS         754984  925745   807083  884226
+
+With no monitor fio gave 975600 IOPS, with the summaries 954501 and
+897244.  The NVMe completion program was not run for 0.8% of the
+completions, which found it running on their CPU; the stream loses 2.0%
+that way and does not say so, the capture's trailer counts them.
+
+The decoder's output was compared with the live modes run beside the
+capture, on that kernel and on Debian's 6.18.15: 23182 NVMe commands of
+fio's mixed sizes, reads, writes and failed discards, and 22521 io_uring
+requests, READ, WRITE, READV, WRITEV and READ_FIXED.  The fields of
+every nvme_cmd, nvme_cmp, intent and completion line are equal as
+multisets, and so are the counts, bytes and errors of each summary
+class but the bytes of dsm, which the man page explains.  The latency
+is a median 79 ns above the stream's for NVMe and 280 ns below for
+io_uring, and 2.9% and 0.4% of the completions fall in another slot of
+the summary's histogram.  No flush was captured, and no capture from a
+big-endian machine or from a multipath namespace; the helper fallback
+for a kernel before v6.17 ran in a build that forces it.  The decoder
+reads 2.0 million NVMe records in 0.8 s for the summary and in 4.5 s
+and 386 MB for the stream.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Signed-off-by: Daniel Gomez <da.gomez@samsung.com>
+---
+ Makefile                                  |   8 +-
+ analyzers/bincap_decode.py                | 489 ++++++++++++++++++++++
+ bincap.h                                  | 132 ++++++
+ bincap_write.h                            | 166 ++++++++
+ iouring_monitor.bpf.c                     | 185 ++++++++
+ iouring_monitor.c                         | 157 +++++--
+ man/iouring_monitor.1                     |  93 ++++
+ man/nvme_tp_monitor.1                     |  91 ++++
+ nvme_tp_monitor.bpf.c                     | 111 +++++
+ nvme_tp_monitor.c                         | 203 ++++++++-
+ tests/test_bincap_decode.py               | 247 +++++++++++
+ tools/reproduce/stream-overhead/README.md |  14 +-
+ tools/reproduce/stream-overhead/bench.sh  |  65 +--
+ 13 files changed, 1899 insertions(+), 62 deletions(-)
+ create mode 100755 analyzers/bincap_decode.py
+ create mode 100644 bincap.h
+ create mode 100644 bincap_write.h
+ create mode 100644 tests/test_bincap_decode.py
+
+diff --git a/Makefile b/Makefile
+index d736b9a..ab2b466 100644
+--- a/Makefile
++++ b/Makefile
+@@ -98,13 +98,13 @@ $(MMAP_SKEL): $(MMAP_BPF_OBJ)
+ $(MMAP_TARGET): mmap_readamp.c $(MMAP_SKEL) sd_notify.h
+ 	$(CC) $(CFLAGS) $(INCLUDES) mmap_readamp.c $(LIBS_DIR) $(LIBS) -o $@
+ 
+-$(IOU_BPF_OBJ): iouring_monitor.bpf.c vmlinux.h
++$(IOU_BPF_OBJ): iouring_monitor.bpf.c vmlinux.h bincap.h
+ 	$(CLANG) $(BPF_CFLAGS) $(INCLUDES) -c iouring_monitor.bpf.c -o $@
+ 
+ $(IOU_SKEL): $(IOU_BPF_OBJ)
+ 	$(BPFTOOL) gen skeleton $< > $@
+ 
+-$(IOU_TARGET): iouring_monitor.c $(IOU_SKEL) sd_notify.h jsonl_put.h
++$(IOU_TARGET): iouring_monitor.c $(IOU_SKEL) sd_notify.h jsonl_put.h bincap.h bincap_write.h
+ 	$(CC) $(CFLAGS) $(INCLUDES) iouring_monitor.c $(LIBS_DIR) $(LIBS) -o $@
+ 
+ $(NVME_BPF_OBJ): nvme_uring_cmd_monitor.bpf.c vmlinux.h
+@@ -131,13 +131,13 @@ ifeq ($(NVMETP_VMLINUX_HAS_NVME_TYPES),1)
+ NVMETP_BPF_CFLAGS += -DNVMETP_VMLINUX_HAS_NVME_TYPES
+ endif
+ 
+-$(NVMETP_BPF_OBJ): nvme_tp_monitor.bpf.c vmlinux.h
++$(NVMETP_BPF_OBJ): nvme_tp_monitor.bpf.c vmlinux.h bincap.h
+ 	$(CLANG) $(NVMETP_BPF_CFLAGS) $(INCLUDES) -c nvme_tp_monitor.bpf.c -o $@
+ 
+ $(NVMETP_SKEL): $(NVMETP_BPF_OBJ)
+ 	$(BPFTOOL) gen skeleton $< > $@
+ 
+-$(NVMETP_TARGET): nvme_tp_monitor.c $(NVMETP_SKEL) sd_notify.h jsonl_put.h
++$(NVMETP_TARGET): nvme_tp_monitor.c $(NVMETP_SKEL) sd_notify.h jsonl_put.h bincap.h bincap_write.h
+ 	$(CC) $(CFLAGS) $(INCLUDES) nvme_tp_monitor.c $(LIBS_DIR) $(LIBS) -o $@
+ 
+ # NVMe passthrough workload generator (firing test for the monitor's
+diff --git a/analyzers/bincap_decode.py b/analyzers/bincap_decode.py
+new file mode 100755
+index 0000000..4be83fa
+--- /dev/null
++++ b/analyzers/bincap_decode.py
+@@ -0,0 +1,489 @@
++#!/usr/bin/env python3
++# SPDX-License-Identifier: Apache-2.0
++"""Decode a --binary capture of nvme_tp_monitor or iouring_monitor.
++
++    bincap_decode.py CAPTURE              the JSON Lines of the stream
++    bincap_decode.py CAPTURE --summary    the JSON Lines of --summary
++
++The layout is in bincap.h.  nvme_tp_monitor(1) and iouring_monitor(1),
++BINARY CAPTURE, say where a decoded line differs from a live one.
++"""
++from __future__ import annotations
++
++import argparse
++import contextlib
++import json
++import mmap
++import os
++import struct
++import sys
++from array import array
++
++MAGIC = b"ebpfbcap"
++END_MAGIC = b"ebpfbend"
++VERSION = 1
++BYTE_ORDER = 0x01020304
++KIND_NVME = 1
++KIND_IOURING = 2
++
++# struct bincap_header, bincap_trailer, bincap_nvme, bincap_iou,
++# bincap_iou_task; the byte order is put in front when the header is read
++HEADER = "8sHHHHIIQQIIII32sII32x"
++TRAILER = "8sQQQQQQ8x"
++NVME = "QQIHHHBBHH"
++IOU = "QQQQIiIHBB"
++IOU_TASK = "Q16sII15xB"
++
++LAT_COARSE = 0x80000000
++LAT_NONE = 0xFFFFFFFF
++IOU_SQPOLL = 0x01
++IOU_VALID = 0x02
++IOU_NOCQE = 0x04
++IOU_TASK_FLAG = 0x80
++
++NVME_OPS = {
++    0x00: "flush", 0x01: "write", 0x02: "read", 0x04: "write_uncor",
++    0x05: "compare", 0x08: "write_zeroes", 0x09: "dsm", 0x0C: "verify",
++    0x7D: "zone_append",
++}
++# the opcodes whose command words 10 to 12 are an LBA range
++NVME_RANGE = {0x01, 0x02, 0x04, 0x05, 0x08, 0x0C, 0x7D}
++# of those, the ones that move the range's bytes
++NVME_DATA = {0x01, 0x02, 0x05, 0x7D}
++NVME_DSM = 0x09
++NVME_RW_FUA = 1 << 14
++NVME_DSMGMT_AD = 1 << 2
++NVME_SUM_CLASSES = ("read", "write", "flush", "dsm", "other")
++NVME_SUM_SLOTS = 36
++
++# in the order of iouring_monitor --summary
++IOU_CLASSES = (
++    (22, "READ", "read"), (23, "WRITE", "write"), (1, "READV", "read"),
++    (2, "WRITEV", "write"), (4, "READ_FIXED", "read"),
++    (5, "WRITE_FIXED", "write"),
++)
++IOU_NAME = {opcode: name for opcode, name, _ in IOU_CLASSES}
++IOU_DDIR = {opcode: ddir for opcode, _, ddir in IOU_CLASSES}
++IOU_SUM_SLOTS = 64
++
++
++
++class CaptureError(ValueError):
++    pass
++
++
++def lat_ns(lat: int) -> int | None:
++    """The inverse of bincap_lat(): nanoseconds, or None for no start."""
++    if lat == LAT_NONE:
++        return None
++    if lat & LAT_COARSE:
++        return (lat & 0x7FFFFFFF) << 10
++    return lat
++
++
++class Capture:
++    """The header, the trailer if there is one, and the records' bytes."""
++
++    def __init__(self, path: str):
++        self.path = path
++        self._map = None
++        self._file = open(path, "rb")
++        try:
++            self._read()
++        except CaptureError:
++            self.close()
++            raise
++
++    def close(self) -> None:
++        if self._map:
++            self._map.close()
++        self._file.close()
++
++    def _read(self) -> None:
++        path = self.path
++        size = os.fstat(self._file.fileno()).st_size
++        head = self._file.read(struct.calcsize("<" + HEADER))
++        if len(head) < 24 or head[:8] != MAGIC:
++            raise CaptureError(f"{path}: not a binary capture")
++        for order in "<>":
++            if struct.unpack_from(order + "I", head, 16)[0] == BYTE_ORDER:
++                break
++        else:
++            raise CaptureError(f"{path}: unknown byte order")
++        self.order = order
++        version, header_bytes = struct.unpack_from(order + "HH", head, 8)
++        if version != VERSION:
++            raise CaptureError(
++                f"{path}: version {version}, this decoder reads {VERSION}")
++        if header_bytes != struct.calcsize(order + HEADER) or \
++                len(head) != header_bytes:
++            raise CaptureError(f"{path}: header of {header_bytes} bytes")
++        (_, _, _, self.record_bytes, trailer_bytes, _, self.kind,
++         self.monotonic_ns, self.realtime_ns, self.lba_bytes, self.nsid,
++         self.dev, lba_from_sysfs, disk, self.pid_filter,
++         status_cast) = struct.unpack(order + HEADER, head)
++        self.disk = disk.split(b"\0", 1)[0].decode()
++        self.lba_source = "sysfs" if lba_from_sysfs else "argument"
++        self.status_read = "cast" if status_cast else "helper"
++        want = {KIND_NVME: NVME, KIND_IOURING: IOU}.get(self.kind)
++        if want is None:
++            raise CaptureError(f"{path}: unknown kind {self.kind}")
++        if self.record_bytes != struct.calcsize(order + want) or \
++                trailer_bytes != struct.calcsize(order + TRAILER):
++            raise CaptureError(
++                f"{path}: records of {self.record_bytes} bytes")
++        if self.kind == KIND_NVME and (
++                not self.lba_bytes or self.lba_bytes & (self.lba_bytes - 1)):
++            raise CaptureError(f"{path}: LBA size {self.lba_bytes}")
++
++        body = size - header_bytes
++        self.trailer = None
++        if body >= trailer_bytes:
++            self._file.seek(size - trailer_bytes)
++            tail = self._file.read(trailer_bytes)
++            if tail[:8] == END_MAGIC and \
++                    (body - trailer_bytes) % self.record_bytes == 0:
++                fields = struct.unpack(order + TRAILER, tail)
++                self.trailer = dict(zip(
++                    ("monotonic_ns", "realtime_ns", "records", "dropped",
++                     "unpaired", "missed"), fields[1:]))
++                body -= trailer_bytes
++        self.count = body // self.record_bytes
++        self.partial = body % self.record_bytes
++        if self.trailer and self.trailer["records"] != self.count:
++            raise CaptureError(
++                f"{path}: {self.count} records, the trailer says "
++                f"{self.trailer['records']}")
++        self._offset = header_bytes
++        if self.count:
++            self._map = mmap.mmap(self._file.fileno(), 0,
++                                  access=mmap.ACCESS_READ)
++
++    @property
++    def dropped(self) -> int:
++        """Records lost to a full ring buffer, and completions the kernel
++        did not run the program for; --summary counts the latter as its
++        drops."""
++        if not self.trailer:
++            return 0
++        return self.trailer["dropped"] + self.trailer["missed"]
++
++    def warn(self) -> None:
++        """Say on stderr what a reader of the output should know."""
++        if not self.trailer:
++            print(f"{self.path}: no trailer: the monitor did not stop "
++                  "cleanly, and its drops are not known", file=sys.stderr)
++        if self.partial:
++            print(f"{self.path}: {self.partial} bytes of a cut record "
++                  "ignored", file=sys.stderr)
++
++    def records(self, fmt: str):
++        if not self._map:
++            return iter(())
++        view = memoryview(self._map)[
++            self._offset:self._offset + self.count * self.record_bytes]
++        return struct.iter_unpack(self.order + fmt, view)
++
++    def unpacker(self, fmt: str):
++        unpack = struct.Struct(self.order + fmt).unpack_from
++        data, base, size = self._map, self._offset, self.record_bytes
++        return lambda index: unpack(data, base + index * size)
++
++
++def anchor(monotonic_ns: int, realtime_ns: int) -> str:
++    return ('{"event_type":"clock_anchor","monotonic_ns":%d,'
++            '"realtime_ns":%d}\n' % (monotonic_ns, realtime_ns))
++
++
++def json_bool(value) -> str:
++    return "true" if value else "false"
++
++
++def hist_json(slots) -> str:
++    return "[" + ",".join(map(str, slots)) + "]"
++
++
++# ---------------------------------------------------------------- NVMe
++
++def nvme_stream(cap: Capture, out) -> None:
++    """nvme_cmd at the setup time and nvme_cmp at the completion time, in
++    the order of those times.  kseq and seq number the commands by setup
++    time, as the stream's do."""
++    disk, nsid, lba = cap.disk, cap.nsid, cap.lba_bytes
++    out.write(
++        '{"event_type":"capture_meta","schema_version":1,'
++        '"emitter":"nvme_tp_monitor","lba_bytes":%d,"lba_source":"%s",'
++        '"disk_filter":true,"disk":"%s"}\n' % (lba, cap.lba_source, disk))
++    out.write(anchor(cap.monotonic_ns, cap.realtime_ns))
++
++    # a completion whose setup the capture did not see has no start: the
++    # stream prints neither line for it
++    starts = array("Q")
++    ends = array("Q")
++    index = array("L")
++    skipped = 0
++    for i, rec in enumerate(cap.records(NVME)):
++        lat = lat_ns(rec[2])
++        if lat is None:
++            skipped += 1
++            continue
++        starts.append(rec[0] - lat)
++        ends.append(rec[0])
++        index.append(i)
++    n = len(index)
++    by_start = sorted(range(n), key=starts.__getitem__)
++    kseq = array("L", bytes(n * array("L").itemsize))
++    for rank, j in enumerate(by_start):
++        kseq[j] = rank
++    by_end = sorted(range(n), key=ends.__getitem__)
++    get = cap.unpacker(NVME)
++
++    def cmd_line(j: int) -> str:
++        (ts, slba, lat, nlb_zero, control, _status, opcode, _retries, hwq,
++         cid) = get(index[j])
++        name = NVME_OPS.get(opcode, "other")
++        seq = kseq[j]
++        head = ('{"event_type":"nvme_cmd","disk":"%s","nsid":%d,"seq":%d,'
++                '"kseq":%d,"nvme_opcode":%d,"op_name":"%s",'
++                % (disk, nsid, seq, seq, opcode, name))
++        tail = ',"hwq":%d,"cid":%d,"ts":%d}\n' % (hwq, cid, starts[j])
++        if opcode in NVME_RANGE:
++            nlb = nlb_zero + 1
++            size = nlb * lba
++            return (head + '"geom":"range","slba":%d,"nlb":%d,"bytes":%d,'
++                    '"data_len":%d,"control":%d,"fua":%s'
++                    % (slba, nlb, size, size if opcode in NVME_DATA else 0,
++                       control, json_bool(control & NVME_RW_FUA)) + tail)
++        if opcode == NVME_DSM:
++            ranges = (slba & 0xFFFFFFFF) + 1
++            attr = slba >> 32
++            return (head + '"geom":"dsm","slba":0,"nlb":0,"bytes":0,'
++                    '"data_len":%d,"dsm_ranges":%d,"dsm_attr":%d,'
++                    '"deallocate":%s'
++                    % (ranges * 16, ranges, attr,
++                       json_bool(attr & NVME_DSMGMT_AD)) + tail)
++        return (head + '"geom":"none","slba":0,"nlb":0,"bytes":0,'
++                '"data_len":0' + tail)
++
++    def cmp_line(j: int) -> str:
++        (ts, _slba, lat, _nlb, _control, status, _opcode, retries, hwq,
++         cid) = get(index[j])
++        return ('{"event_type":"nvme_cmp","disk":"%s","nsid":%d,"kseq":%d,'
++                '"status":%d,"retries":%d,"lat_ns":%d,"hwq":%d,"cid":%d,'
++                '"ts":%d}\n' % (disk, nsid, kseq[j], status, retries,
++                                lat_ns(lat), hwq, cid, ts))
++
++    write = out.write
++    a = b = 0
++    while a < n or b < n:
++        # a command's own setup comes before its completion
++        if a < n and (b == n or starts[by_start[a]] <= ends[by_end[b]]):
++            write(cmd_line(by_start[a]))
++            a += 1
++        else:
++            write(cmp_line(by_end[b]))
++            b += 1
++    if cap.trailer:
++        write(anchor(cap.trailer["monotonic_ns"], cap.trailer["realtime_ns"]))
++    write('{"event_type":"drops","dropped":%d,"inflight_fail":%d,'
++          '"commands_seen":%d}\n'
++          % (cap.dropped, cap.trailer["unpaired"] if cap.trailer else 0,
++             n + cap.dropped))
++    if skipped:
++        print(f"{cap.path}: {skipped} completions without a setup time "
++              "have no line", file=sys.stderr)
++
++
++def nvme_class(opcode: int) -> int:
++    """The class of --summary for an NVMe opcode.  The live summary goes
++    by the block layer's operation, which for a passthrough command is
++    'other' whatever its opcode."""
++    return {0x02: 0, 0x01: 1, 0x00: 2, 0x09: 3}.get(opcode, 4)
++
++
++def nvme_summary(cap: Capture, out) -> None:
++    lba = cap.lba_bytes
++    width = len(NVME_SUM_CLASSES)
++    count = [0] * width
++    size = [0] * width
++    errors = [0] * width
++    unstamped = [0] * width
++    lat_sum = [0] * width
++    slots = [[0] * NVME_SUM_SLOTS for _ in range(width)]
++    for (_ts, _slba, lat, nlb_zero, _control, status, opcode, _retries,
++         _hwq, _cid) in cap.records(NVME):
++        cls = nvme_class(opcode)
++        count[cls] += 1
++        if opcode in NVME_DATA:
++            size[cls] += (nlb_zero + 1) * lba
++        if status:
++            errors[cls] += 1
++        if lat == LAT_NONE:
++            unstamped[cls] += 1
++            continue
++        if lat & LAT_COARSE:
++            lat = (lat & 0x7FFFFFFF) << 10
++        lat_sum[cls] += lat
++        slots[cls][min(max(lat.bit_length() - 1, 0), NVME_SUM_SLOTS - 1)] += 1
++
++    out.write(
++        '{"event_type":"capture_meta","schema_version":1,'
++        '"emitter":"nvme_tp_monitor","mode":"summary","status_read":"%s",'
++        '"disk_filter":true,"disk":"%s"}\n' % (cap.status_read, cap.disk))
++    out.write(anchor(cap.monotonic_ns, cap.realtime_ns))
++    if cap.trailer:
++        out.write(anchor(cap.trailer["monotonic_ns"],
++                         cap.trailer["realtime_ns"]))
++    for cls, name in enumerate(NVME_SUM_CLASSES):
++        out.write(
++            '{"event_type":"nvme_summary","disk":"%s","op_class":"%s",'
++            '"count":%d,"bytes":%d,"errors":%d,"unstamped":%d,"negative":0,'
++            '"lat_count":%d,"lat_sum_ns":%d,"lat_log2_ns":%s}\n'
++            % (cap.disk, name, count[cls], size[cls], errors[cls],
++               unstamped[cls], sum(slots[cls]), lat_sum[cls],
++               hist_json(slots[cls])))
++    out.write('{"event_type":"drops","dropped":%d,"inflight_fail":0,'
++              '"commands_seen":%d}\n' % (cap.dropped, sum(count)))
++
++
++# ------------------------------------------------------------ io_uring
++
++def iou_stream(cap: Capture, out) -> None:
++    """intent at the submission time and completion at the CQE's, in the
++    order of those times.  req is the record's number in the capture, not
++    the address of the request, and ctx is not captured."""
++    task_of = struct.Struct(cap.order + IOU_TASK).unpack_from
++    data, base, size = cap._map, cap._offset, cap.record_bytes
++    tasks = [(0, 0, "")]        # (pid, cgroup_id, comm); 0 is "not known"
++    current: dict[int, int] = {}
++    task_ref = array("L")       # per record, an index of tasks
++    events = []                 # (time, 0 intent or 1 completion, record)
++    for i, rec in enumerate(cap.records(IOU)):
++        flags = rec[9]
++        if flags & IOU_TASK_FLAG:
++            cgroup_id, comm, pid, tid, _ = task_of(data, base + i * size)
++            current[tid] = len(tasks)
++            tasks.append((pid, cgroup_id,
++                          comm.split(b"\0", 1)[0].decode(errors="replace")))
++            task_ref.append(0)
++            continue
++        task_ref.append(current.get(rec[6], 0))
++        ts, lat = rec[0], lat_ns(rec[4])
++        if flags & IOU_NOCQE or lat is None:
++            events.append((ts, 0, i))
++            continue
++        events.append((ts - lat, 0, i))
++        events.append((ts, 1, i))
++    events.sort()
++    get = cap.unpacker(IOU)
++    write = out.write
++    for when, kind, i in events:
++        (ts, user_data, offset, length, lat, res, tid, iovcnt, opcode,
++         flags) = get(i)
++        name = IOU_NAME.get(opcode, "OTHER")
++        ddir = IOU_DDIR.get(opcode, "read")
++        pid, cgroup_id, comm = tasks[task_ref[i]]
++        if kind == 0:
++            valid = flags & IOU_VALID
++            write('{"event_type":"intent","user_data":%d,"pid":%d,"tid":%d,'
++                  '"opcode":%d,"op_name":"%s","ddir":"%s","offset":%d,'
++                  '"requested_bytes":%d,"requested_bytes_valid":%s,'
++                  '"requested_bytes_lower":%d,"iovcnt":%d,"sqpoll":%s,'
++                  '"req":"0x%x","ctx":"0x0","cgroup_id":%d,"comm":%s,'
++                  '"ts":%d}\n'
++                  % (user_data, pid, tid, opcode, name, ddir, offset, length,
++                     json_bool(valid), 0 if valid else length, iovcnt,
++                     json_bool(flags & IOU_SQPOLL), i + 1, cgroup_id,
++                     json.dumps(comm), when))
++        else:
++            write('{"event_type":"completion","user_data":%d,"pid":%d,'
++                  '"opcode":%d,"op_name":"%s","ddir":"%s","offset":%d,'
++                  '"requested_bytes":%d,"cqe_res":%d,"latency_ns":%d,'
++                  '"req":"0x%x","ts":%d}\n'
++                  % (user_data, pid, opcode, name, ddir, offset, length, res,
++                     lat_ns(lat), i + 1, ts))
++    write('{"dropped":%d}\n' % cap.dropped)
++
++
++def iou_summary(cap: Capture, out) -> None:
++    index = {opcode: c for c, (opcode, _, _) in enumerate(IOU_CLASSES)}
++    width = len(IOU_CLASSES)
++    requests = [0] * width
++    requested = [0] * width
++    untimed = [0] * width
++    completed = [0] * width
++    errors = [0] * width
++    hist = [[0] * IOU_SUM_SLOTS for _ in range(width)]
++    for (_ts, _user_data, _offset, size, lat, res, _tid, _iovcnt, opcode,
++         flags) in cap.records(IOU):
++        if flags & IOU_TASK_FLAG:
++            continue
++        cls = index.get(opcode)
++        if cls is None:
++            continue
++        requests[cls] += 1
++        requested[cls] += size
++        if flags & IOU_NOCQE or lat == LAT_NONE:
++            untimed[cls] += 1
++            continue
++        if res < 0:
++            errors[cls] += 1
++        else:
++            completed[cls] += res
++        if lat & LAT_COARSE:
++            lat = (lat & 0x7FFFFFFF) << 10
++        hist[cls][max(lat.bit_length() - 1, 0)] += 1
++    elapsed = cap.trailer["monotonic_ns"] - cap.monotonic_ns \
++        if cap.trailer else 0
++    for cls, (opcode, name, ddir) in enumerate(IOU_CLASSES):
++        out.write(
++            '{"event_type":"summary","opcode":%d,"op_name":"%s",'
++            '"ddir":"%s","pid":%d,"elapsed_ns":%d,"requests":%d,'
++            '"requested_bytes":%d,"untimed":%d,"completions":%d,'
++            '"completed_bytes":%d,"errors":%d,"latency_ns_log2":%s}\n'
++            % (opcode, name, ddir, cap.pid_filter, elapsed, requests[cls],
++               requested[cls], untimed[cls], sum(hist[cls]), completed[cls],
++               errors[cls], hist_json(hist[cls])))
++    out.write('{"event_type":"summary_end","missed_submits":0,'
++              '"missed_completions":0}\n')
++
++
++def main(argv=None) -> int:
++    parser = argparse.ArgumentParser(
++        description="Decode a --binary capture of nvme_tp_monitor or "
++                    "iouring_monitor to the JSON Lines of the live modes.")
++    parser.add_argument("capture")
++    parser.add_argument("--summary", action="store_true",
++                        help="the lines of --summary instead of the "
++                             "stream's")
++    parser.add_argument("-o", "--output", help="write here, not to stdout")
++    args = parser.parse_args(argv)
++    try:
++        cap = Capture(args.capture)
++    except (CaptureError, OSError) as error:
++        print(f"bincap_decode: {error}", file=sys.stderr)
++        return 1
++    cap.warn()
++    nvme = cap.kind == KIND_NVME
++    if args.summary:
++        action = nvme_summary if nvme else iou_summary
++    else:
++        action = nvme_stream if nvme else iou_stream
++    out = open(args.output, "w", buffering=1 << 20) if args.output \
++        else sys.stdout
++    try:
++        with contextlib.closing(cap):
++            action(cap, out)
++        out.flush()
++    except BrokenPipeError:
++        # a reader that has seen enough, as head(1)
++        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
++        return 1
++    finally:
++        if args.output:
++            out.close()
++    return 0
++
++
++if __name__ == "__main__":
++    sys.exit(main())
+diff --git a/bincap.h b/bincap.h
+new file mode 100644
+index 0000000..ef179da
+--- /dev/null
++++ b/bincap.h
+@@ -0,0 +1,132 @@
++/* SPDX-License-Identifier: (GPL-2.0 OR Apache-2.0) */
++/*
++ * bincap.h -- the binary capture --binary writes: a header, records of
++ * one size, and a trailer when the monitor stopped cleanly.  All of it is
++ * in the byte order of the machine that wrote it, which the header names.
++ * analyzers/bincap_decode.py reads it; a change of layout takes a new
++ * version there too.
++ *
++ * Included by the BPF programs after vmlinux.h and by the loaders after
++ * <linux/types.h>.
++ */
++#ifndef BINCAP_H
++#define BINCAP_H
++
++#define BINCAP_MAGIC      "ebpfbcap"
++#define BINCAP_END_MAGIC  "ebpfbend"
++#define BINCAP_VERSION    1
++#define BINCAP_BYTE_ORDER 0x01020304u
++
++#define BINCAP_NVME    1
++#define BINCAP_IOURING 2
++
++struct bincap_header {
++	char  magic[8];
++	__u16 version;
++	__u16 header_bytes;     /* of this struct; the records follow */
++	__u16 record_bytes;
++	__u16 trailer_bytes;
++	__u32 byte_order;       /* BINCAP_BYTE_ORDER as the writer stores it */
++	__u32 kind;             /* BINCAP_NVME or BINCAP_IOURING */
++	/* both clocks, read one after the other at attach */
++	__u64 monotonic_ns;
++	__u64 realtime_ns;
++	/* BINCAP_NVME: the one namespace of the capture */
++	__u32 lba_bytes;
++	__u32 nsid;
++	__u32 dev;              /* major << 20 | minor */
++	__u32 lba_from_sysfs;   /* 0: --lba-size */
++	char  disk[32];
++	/* BINCAP_IOURING */
++	__u32 pid_filter;       /* --pid, or 0 */
++	/* BINCAP_NVME: the status was read with a plain load, as --summary's */
++	__u32 status_cast;
++	__u32 reserved[8];
++};
++
++struct bincap_trailer {
++	char  magic[8];
++	__u64 monotonic_ns;     /* both clocks again, after detach */
++	__u64 realtime_ns;
++	__u64 records;          /* written between header and trailer */
++	__u64 dropped;          /* records that found the ring buffer full */
++	__u64 unpaired;         /* starts that could not be kept */
++	__u64 missed;           /* completions the kernel did not run the
++				 * program for: it was already running on
++				 * that CPU */
++	__u64 reserved;
++};
++
++/*
++ * A latency in 32 bits.  Below 2^31 ns (2.1 s) it is the nanoseconds.
++ * From there bit 31 is set and the rest counts units of 1024 ns, up to
++ * 36 minutes, where it stays.  All ones: the start is not known.
++ */
++#define BINCAP_LAT_COARSE 0x80000000u
++#define BINCAP_LAT_NONE   0xffffffffu
++
++static inline __u32 bincap_lat(__u64 ns)
++{
++	if (ns < BINCAP_LAT_COARSE)
++		return ns;
++	ns >>= 10;
++	if (ns > 0x7ffffffe)
++		ns = 0x7ffffffe;
++	return BINCAP_LAT_COARSE | ns;
++}
++
++/*
++ * One NVMe command, written when it completes.  The three command words
++ * are copied as they are for every opcode: an LBA range for the read and
++ * write family, the descriptor count and the attributes of a Dataset
++ * Management command in the low and high half of slba, and whatever the
++ * command holds there otherwise.  The decoder reads them by opcode.
++ */
++struct bincap_nvme {
++	__u64 ts;               /* completion, CLOCK_MONOTONIC ns */
++	__u64 slba;             /* command dwords 10 and 11 */
++	__u32 lat;              /* bincap_lat() of completion less setup */
++	__u16 nlb_zero;         /* low half of command dword 12 */
++	__u16 control;          /* high half */
++	__u16 status;
++	__u8  opcode;
++	__u8  retries;
++	__u16 hwq;
++	__u16 cid;              /* the request's tag */
++};
++
++/*
++ * io_uring: a request record when its CQE is posted, and before the first
++ * request a thread submits on a CPU a task record with what the request
++ * records of that thread leave out.  The last byte tells the two apart.
++ */
++#define BINCAP_IOU_SQPOLL 0x01
++#define BINCAP_IOU_VALID  0x02  /* bytes is exact */
++#define BINCAP_IOU_NOCQE  0x04  /* written at submission: a success posts
++				 * no CQE, so ts is the submission and
++				 * there is no lat or res */
++#define BINCAP_IOU_TASK   0x80  /* a struct bincap_iou_task */
++
++struct bincap_iou {
++	__u64 ts;               /* completion, CLOCK_MONOTONIC ns */
++	__u64 user_data;
++	__u64 offset;
++	__u64 bytes;            /* requested */
++	__u32 lat;              /* bincap_lat() of completion less submission */
++	__s32 res;
++	__u32 tid;              /* of the submitter; names a task record */
++	__u16 iovcnt;           /* stays at 65535 */
++	__u8  opcode;
++	__u8  flags;
++};
++
++struct bincap_iou_task {
++	__u64 cgroup_id;
++	char  comm[16];
++	__u32 pid;
++	__u32 tid;
++	__u8  reserved[15];
++	__u8  flags;            /* BINCAP_IOU_TASK */
++};
++
++#endif
+diff --git a/bincap_write.h b/bincap_write.h
+new file mode 100644
+index 0000000..1c8e345
+--- /dev/null
++++ b/bincap_write.h
+@@ -0,0 +1,166 @@
++/* SPDX-License-Identifier: Apache-2.0 */
++/*
++ * bincap_write.h -- the loader's side of --binary: read the records of a
++ * BPF ring buffer straight from its pages and write them to a file.
++ *
++ * libbpf's ring_buffer__consume() calls a function per record and stores
++ * the consumer position after each, which is a write to the page every
++ * bpf_ringbuf_reserve() reads.  Here a read copies each record to one
++ * buffer, stores the position once and ends in one write(2) for all of
++ * them.  The layout of the pages and of a record's header is the one
++ * Documentation/bpf/ringbuf.rst and <linux/bpf.h> describe.
++ */
++#ifndef BINCAP_WRITE_H
++#define BINCAP_WRITE_H
++
++#include <errno.h>
++#include <string.h>
++#include <time.h>
++#include <unistd.h>
++#include <sys/mman.h>
++#include <linux/bpf.h>
++#include <linux/types.h>
++#include "bincap.h"
++
++_Static_assert(sizeof(struct bincap_header) == 128, "struct bincap_header");
++_Static_assert(sizeof(struct bincap_trailer) == 64, "struct bincap_trailer");
++_Static_assert(sizeof(struct bincap_nvme) == 32, "struct bincap_nvme");
++_Static_assert(sizeof(struct bincap_iou) == 48, "struct bincap_iou");
++_Static_assert(sizeof(struct bincap_iou_task) == 48, "struct bincap_iou_task");
++
++/* 256 KiB: what the ring gathers between two reads up to 800000 records
++ * of 32 bytes a second; more is written in several goes. */
++#define BINCAP_BUF_BYTES (256 * 1024)
++/* The ring is read this often.  Its 8 MiB hold 10 ms of records of 48
++ * bytes and their 8 of header up to 15 million a second. */
++#define BINCAP_PERIOD_NS 10000000L
++
++struct bincap_out {
++	int fd;                 /* the capture */
++	unsigned long *cons;    /* the ring's consumer page */
++	const unsigned long *prod;
++	const char *data;
++	unsigned long mask;
++	size_t record_bytes;
++	size_t used;
++	unsigned long long records;
++	char buf[BINCAP_BUF_BYTES];
++};
++
++static inline int bincap_write_all(int fd, const void *p, size_t n)
++{
++	while (n) {
++		ssize_t w = write(fd, p, n);
++
++		if (w < 0) {
++			if (errno == EINTR)
++				continue;
++			return -errno;
++		}
++		p = (const char *)p + w;
++		n -= w;
++	}
++	return 0;
++}
++
++static inline void bincap_clocks(__u64 *monotonic_ns, __u64 *realtime_ns)
++{
++	struct timespec mono, real;
++
++	clock_gettime(CLOCK_MONOTONIC, &mono);
++	clock_gettime(CLOCK_REALTIME, &real);
++	*monotonic_ns = (__u64)mono.tv_sec * 1000000000ULL + mono.tv_nsec;
++	*realtime_ns = (__u64)real.tv_sec * 1000000000ULL + real.tv_nsec;
++}
++
++/* Map the ring of ring_bytes behind map_fd and write the header. */
++static inline int bincap_open(struct bincap_out *o, int fd, int map_fd,
++			      size_t ring_bytes, struct bincap_header *h)
++{
++	long page = sysconf(_SC_PAGESIZE);
++	void *p;
++
++	o->fd = fd;
++	o->used = 0;
++	o->records = 0;
++	o->record_bytes = h->record_bytes;
++	o->mask = ring_bytes - 1;
++	p = mmap(NULL, page, PROT_READ | PROT_WRITE, MAP_SHARED, map_fd, 0);
++	if (p == MAP_FAILED)
++		return -errno;
++	o->cons = p;
++	/* the producer page, then the data pages twice over, so a record
++	 * that wraps is still in one piece */
++	p = mmap(NULL, page + 2 * ring_bytes, PROT_READ, MAP_SHARED, map_fd, page);
++	if (p == MAP_FAILED)
++		return -errno;
++	o->prod = p;
++	o->data = (const char *)p + page;
++
++	memcpy(h->magic, BINCAP_MAGIC, sizeof(h->magic));
++	h->version = BINCAP_VERSION;
++	h->header_bytes = sizeof(*h);
++	h->trailer_bytes = sizeof(struct bincap_trailer);
++	h->byte_order = BINCAP_BYTE_ORDER;
++	bincap_clocks(&h->monotonic_ns, &h->realtime_ns);
++	return bincap_write_all(fd, h, sizeof(*h));
++}
++
++/*
++ * Write every record submitted so far.  Returns how many, or a negative
++ * errno of write(2).
++ */
++static inline long bincap_drain(struct bincap_out *o)
++{
++	unsigned long cons = *o->cons;
++	unsigned long prod = __atomic_load_n(o->prod, __ATOMIC_ACQUIRE);
++	long n = 0;
++	int error;
++
++	while (cons != prod) {
++		const __u32 *hdr = (const void *)(o->data + (cons & o->mask));
++		__u32 len = __atomic_load_n(hdr, __ATOMIC_ACQUIRE);
++
++		/* reserved and not yet submitted: the rest waits for it */
++		if (len & BPF_RINGBUF_BUSY_BIT)
++			break;
++		cons += (BPF_RINGBUF_HDR_SZ + (len & ~BPF_RINGBUF_DISCARD_BIT) + 7) &
++			~7UL;
++		if (len != o->record_bytes)
++			continue;
++		if (o->used + len > sizeof(o->buf)) {
++			error = bincap_write_all(o->fd, o->buf, o->used);
++			if (error)
++				return error;
++			o->used = 0;
++		}
++		memcpy(o->buf + o->used, hdr + 2, len);
++		o->used += len;
++		n++;
++	}
++	/* the records are copied: give their room back before the write */
++	__atomic_store_n(o->cons, cons, __ATOMIC_RELEASE);
++	error = bincap_write_all(o->fd, o->buf, o->used);
++	if (error)
++		return error;
++	o->used = 0;
++	o->records += n;
++	return n;
++}
++
++static inline int bincap_close(struct bincap_out *o, __u64 dropped,
++			       __u64 unpaired, __u64 missed)
++{
++	struct bincap_trailer t = {
++		.records = o->records,
++		.dropped = dropped,
++		.unpaired = unpaired,
++		.missed = missed,
++	};
++
++	memcpy(t.magic, BINCAP_END_MAGIC, sizeof(t.magic));
++	bincap_clocks(&t.monotonic_ns, &t.realtime_ns);
++	return bincap_write_all(o->fd, &t, sizeof(t));
++}
++
++#endif
+diff --git a/iouring_monitor.bpf.c b/iouring_monitor.bpf.c
+index 5a03def..320799b 100644
+--- a/iouring_monitor.bpf.c
++++ b/iouring_monitor.bpf.c
+@@ -25,6 +25,7 @@
+ #include <bpf/bpf_helpers.h>
+ #include <bpf/bpf_tracing.h>
+ #include <bpf/bpf_core_read.h>
++#include "bincap.h"
+ 
+ #define MAX_IOV 32
+ #define IORING_SETUP_SQPOLL 2u   /* (1U << 1) */
+@@ -492,4 +493,188 @@ int BPF_PROG(sum_complete, void *ring __attribute__((unused)), void *req)
+ 	return 0;
+ }
+ 
++/*
++ * ---- binary capture (--binary) ----
++ *
++ * One record of 48 bytes per request, written when its CQE is posted.  See
++ * iouring_monitor(1), BINARY CAPTURE, and bincap.h.  The programs hang on
++ * the two tracepoints of the summary and pair through a hash as it does:
++ * the offset and the length are the application's only until the request
++ * is issued, so they are kept from the submission.
++ */
++
++/* what bin_submit keeps for bin_complete */
++struct bin_start {
++	__u64 ts;
++	__u64 offset;
++	__u64 bytes;
++	__u32 tid;
++	__u16 iovcnt;
++	__u8  flags;            /* BINCAP_IOU_* */
++};
++
++struct {
++	__uint(type, BPF_MAP_TYPE_HASH);
++	__uint(max_entries, 65536);
++	__type(key, __u64);     /* req pointer */
++	__type(value, struct bin_start);
++} bin_starts SEC(".maps");
++
++/*
++ * The threads whose task record was last written from this CPU, by the
++ * low bits of the tid.  A thread writes its pid, comm and cgroup again
++ * when another with the same low bits has submitted from the CPU since,
++ * and when it moves to a CPU that does not know it; with one slot per
++ * CPU, five rate-limited fio jobs on four CPUs wrote a task record for
++ * every third request.  A comm set later is seen when the next one is
++ * written.
++ */
++#define BIN_TID_SLOTS 16
++
++struct bin_tids {
++	__u32 tid[BIN_TID_SLOTS];
++};
++
++struct {
++	__uint(type, BPF_MAP_TYPE_PERCPU_ARRAY);
++	__uint(max_entries, 1);
++	__type(key, __u32);
++	__type(value, struct bin_tids);
++} bin_last_tid SEC(".maps");
++
++__u64 bin_unpaired;
++
++SEC("tp_btf/io_uring_submit_req")
++int BPF_PROG(bin_submit, struct io_kiocb *req)
++{
++	struct bin_tids *seen;
++	__u32 cls, zero = 0, tid, *last;
++	struct bincap_iou *e;
++	struct io_ring_ctx *rctx;
++	struct bin_start st;
++	__u64 id, key, flags;
++	struct io_rw *rw;
++
++	if (!req)
++		return 0;
++	cls = iou_class_of(req->opcode);
++	if (cls >= IOU_NCLASS)
++		return 0;
++	id = bpf_get_current_pid_tgid();
++	if (targ_pid && (__u32)(id >> 32) != targ_pid)
++		return 0;
++	tid = (__u32)id;
++
++	seen = bpf_map_lookup_elem(&bin_last_tid, &zero);
++	last = seen ? &seen->tid[tid & (BIN_TID_SLOTS - 1)] : NULL;
++	if (last && *last != tid) {
++		struct bincap_iou_task *t = bpf_ringbuf_reserve(&events, sizeof(*t), 0);
++
++		/* not written: the thread's next request tries again */
++		if (t) {
++			__builtin_memset(t, 0, sizeof(*t));
++			t->cgroup_id = bpf_get_current_cgroup_id();
++			bpf_get_current_comm(t->comm, sizeof(t->comm));
++			t->pid = id >> 32;
++			t->tid = tid;
++			t->flags = BINCAP_IOU_TASK;
++			bpf_ringbuf_submit(t, BPF_RB_NO_WAKEUP);
++			*last = tid;
++		}
++	}
++
++	flags = req->flags;
++	/* struct io_rw overlays the head of the request */
++	rw = iou_cast(req, struct io_rw);
++	st.bytes = rw->len;
++	st.iovcnt = 1;
++	st.flags = BINCAP_IOU_VALID;
++	if (cls == IOU_C_READV || cls == IOU_C_WRITEV) {
++		st.iovcnt = st.bytes > 65535 ? 65535 : st.bytes;
++		/* as in sum_submit: the iterator has the bytes of the array */
++		if (!(flags & IOU_REQ_F_BUFFER_SELECT)) {
++			void *data = req->async_data;
++
++			if (data) {
++				st.bytes = iou_cast(data, struct io_async_rw)->iter.count;
++			} else {
++				st.bytes = 0;
++				st.flags = 0;
++			}
++		}
++	}
++	rctx = req->ctx;
++	if (rctx && (rctx->flags & IORING_SETUP_SQPOLL))
++		st.flags |= BINCAP_IOU_SQPOLL;
++	st.ts = bpf_ktime_get_ns();
++	st.offset = rw->kiocb.ki_pos;
++	st.tid = tid;
++
++	key = (__u64)(unsigned long)req;
++	if (!(flags & IOU_REQ_F_CQE_SKIP)) {
++		if (bpf_map_update_elem(&bin_starts, &key, &st, BPF_ANY))
++			__sync_fetch_and_add(&bin_unpaired, 1);
++		return 0;
++	}
++
++	/* A success posts no CQE, so this is the request's only record. */
++	e = bpf_ringbuf_reserve(&events, sizeof(*e), 0);
++	if (!e) {
++		bump_drop();
++		return 0;
++	}
++	e->ts = st.ts;
++	e->user_data = req->cqe.user_data;
++	e->offset = st.offset;
++	e->bytes = st.bytes;
++	e->lat = BINCAP_LAT_NONE;
++	e->res = 0;
++	e->tid = tid;
++	e->iovcnt = st.iovcnt;
++	e->opcode = req->opcode;
++	e->flags = st.flags | BINCAP_IOU_NOCQE;
++	bpf_ringbuf_submit(e, BPF_RB_NO_WAKEUP);
++	return 0;
++}
++
++SEC("tp_btf/io_uring_complete")
++int BPF_PROG(bin_complete, void *ring __attribute__((unused)), void *req)
++{
++	struct io_kiocb *kreq;
++	struct bincap_iou *e;
++	struct bin_start *st;
++	__u64 key, now;
++
++	if (!req)
++		return 0;
++	kreq = iou_cast(req, struct io_kiocb);
++	/* before the lookup, so that other opcodes cost no hash probe */
++	if (iou_class_of(kreq->opcode) >= IOU_NCLASS)
++		return 0;
++	key = (__u64)(unsigned long)req;
++	st = bpf_map_lookup_elem(&bin_starts, &key);
++	if (!st)
++		return 0;
++	now = bpf_ktime_get_ns();
++	e = bpf_ringbuf_reserve(&events, sizeof(*e), 0);
++	if (!e) {
++		bump_drop();
++		bpf_map_delete_elem(&bin_starts, &key);
++		return 0;
++	}
++	e->ts = now;
++	e->user_data = kreq->cqe.user_data;
++	e->offset = st->offset;
++	e->bytes = st->bytes;
++	e->lat = now >= st->ts ? bincap_lat(now - st->ts) : BINCAP_LAT_NONE;
++	e->res = kreq->cqe.res;
++	e->tid = st->tid;
++	e->iovcnt = st->iovcnt;
++	e->opcode = kreq->opcode;
++	e->flags = st->flags;
++	bpf_ringbuf_submit(e, BPF_RB_NO_WAKEUP);
++	bpf_map_delete_elem(&bin_starts, &key);
++	return 0;
++}
++
+ char _license[] SEC("license") = "GPL";
+diff --git a/iouring_monitor.c b/iouring_monitor.c
+index bf050f3..9e57a59 100644
+--- a/iouring_monitor.c
++++ b/iouring_monitor.c
+@@ -18,6 +18,8 @@
+ #include "iouring_monitor.skel.h"
+ #include "sd_notify.h"
+ #include "jsonl_put.h"
++#include "bincap_write.h"
++#include <fcntl.h>
+ 
+ enum iou_etype { IOU_INTENT = 0, IOU_COMPLETION = 1 };
+ 
+@@ -284,17 +286,21 @@ static int quiet_print(enum libbpf_print_level level, const char *fmt,
+ 	return 0;
+ }
+ 
++enum mode { STREAM, SUMMARY, BINARY };
++
+ /*
+  * Load the programs of one mode and create only the maps they use.  With
+  * btf_complete the stream's completion program is iou_complete, and what
+  * libbpf says of a failure is kept back, as the caller has on_complete
+  * to try.
+  */
+-static struct iouring_monitor_bpf *open_load(unsigned int pid, int summary,
++static struct iouring_monitor_bpf *open_load(unsigned int pid, enum mode mode,
+ 					     int btf_complete)
+ {
+ 	struct iouring_monitor_bpf *skel = iouring_monitor_bpf__open();
+-	int quiet = !summary && btf_complete;
++	int stream = mode == STREAM, summary = mode == SUMMARY;
++	int binary = mode == BINARY;
++	int quiet = stream && btf_complete;
+ 	libbpf_print_fn_t old = NULL;
+ 	int err;
+ 
+@@ -302,19 +308,23 @@ static struct iouring_monitor_bpf *open_load(unsigned int pid, int summary,
+ 		return NULL;
+ 	skel->rodata->targ_pid = pid;
+ 
+-	bpf_program__set_autoload(skel->progs.prep_read, !summary);
+-	bpf_program__set_autoload(skel->progs.prep_write, !summary);
+-	bpf_program__set_autoload(skel->progs.prep_readv, !summary);
+-	bpf_program__set_autoload(skel->progs.prep_writev, !summary);
+-	bpf_program__set_autoload(skel->progs.prep_read_fixed, !summary);
+-	bpf_program__set_autoload(skel->progs.prep_write_fixed, !summary);
+-	bpf_program__set_autoload(skel->progs.iou_complete, !summary && btf_complete);
+-	bpf_program__set_autoload(skel->progs.on_complete, !summary && !btf_complete);
++	bpf_program__set_autoload(skel->progs.prep_read, stream);
++	bpf_program__set_autoload(skel->progs.prep_write, stream);
++	bpf_program__set_autoload(skel->progs.prep_readv, stream);
++	bpf_program__set_autoload(skel->progs.prep_writev, stream);
++	bpf_program__set_autoload(skel->progs.prep_read_fixed, stream);
++	bpf_program__set_autoload(skel->progs.prep_write_fixed, stream);
++	bpf_program__set_autoload(skel->progs.iou_complete, stream && btf_complete);
++	bpf_program__set_autoload(skel->progs.on_complete, stream && !btf_complete);
+ 	bpf_program__set_autoload(skel->progs.sum_submit, summary);
+ 	bpf_program__set_autoload(skel->progs.sum_complete, summary);
++	bpf_program__set_autoload(skel->progs.bin_submit, binary);
++	bpf_program__set_autoload(skel->progs.bin_complete, binary);
+ 	bpf_map__set_autocreate(skel->maps.events, !summary);
+-	bpf_map__set_autocreate(skel->maps.inflight, !summary);
++	bpf_map__set_autocreate(skel->maps.inflight, stream);
+ 	bpf_map__set_autocreate(skel->maps.dropcnt, !summary);
++	bpf_map__set_autocreate(skel->maps.bin_starts, binary);
++	bpf_map__set_autocreate(skel->maps.bin_last_tid, binary);
+ 	bpf_map__set_autocreate(skel->maps.starts, summary);
+ 	bpf_map__set_autocreate(skel->maps.stats, summary);
+ 
+@@ -330,36 +340,128 @@ static struct iouring_monitor_bpf *open_load(unsigned int pid, int summary,
+ 	return skel;
+ }
+ 
++/* the records that found the ring buffer full, over all CPUs */
++static unsigned long long ring_drops(struct iouring_monitor_bpf *skel)
++{
++	int ncpu = libbpf_num_possible_cpus();
++	unsigned long long drops = 0, *vals;
++	unsigned int key = 0;
++
++	if (ncpu <= 0)
++		return 0;
++	vals = calloc(ncpu, sizeof(*vals));
++	if (vals && bpf_map__lookup_elem(skel->maps.dropcnt, &key, sizeof(key), vals,
++					 (size_t)ncpu * sizeof(*vals), 0) == 0) {
++		for (int c = 0; c < ncpu; c++)
++			drops += vals[c];
++	}
++	free(vals);
++	return drops;
++}
++
++static int run_binary(struct iouring_monitor_bpf *skel, unsigned int pid,
++		      int dur, const char *path)
++{
++	static struct bincap_out bin;
++	struct bincap_header h = {
++		.record_bytes = sizeof(struct bincap_iou),
++		.kind = BINCAP_IOURING,
++		.pid_filter = pid,
++	};
++	const struct timespec nap = { .tv_nsec = BINCAP_PERIOD_NS };
++	unsigned long long drops, miss_submit = 0, miss_complete = 0;
++	int error, fd;
++	time_t start;
++
++	fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
++	if (fd < 0) {
++		perror(path);
++		return 1;
++	}
++	error = bincap_open(&bin, fd, bpf_map__fd(skel->maps.events),
++			    bpf_map__max_entries(skel->maps.events), &h);
++	if (error) {
++		fprintf(stderr, "%s: %s\n", path, strerror(-error));
++		return 1;
++	}
++	signal(SIGINT, on_sigint);
++	signal(SIGTERM, on_sigint);
++	fprintf(stderr, "iouring_monitor: attached (pid filter=%u, binary). %s\n",
++		pid, dur ? "" : "Ctrl-C to stop.");
++	if (sd_notify_ready("iouring_monitor", "attached: binary, pid filter=%u",
++			    pid))
++		return 1;
++	start = time(NULL);
++	while (!stop && !error) {
++		if (bincap_drain(&bin) < 0)
++			error = 1;
++		if (dur && difftime(time(NULL), start) >= dur)
++			break;
++		nanosleep(&nap, NULL);
++	}
++	sd_notify_stopping("iouring_monitor");
++	/* what was submitted since the last read */
++	iouring_monitor_bpf__detach(skel);
++	if (bincap_drain(&bin) < 0)
++		error = 1;
++	drops = ring_drops(skel);
++	if (prog_misses(skel->progs.bin_submit, &miss_submit) ||
++	    prog_misses(skel->progs.bin_complete, &miss_complete))
++		error = 1;
++	/* a request whose submission was missed has no record either */
++	if (bincap_close(&bin, drops, skel->bss->bin_unpaired,
++			 miss_submit + miss_complete) || close(fd))
++		error = 1;
++	fprintf(stderr,
++		"iouring_monitor: done, records=%llu ringbuf drops=%llu "
++		"missed=%llu\n", bin.records, drops, miss_submit + miss_complete);
++	if (error) {
++		fprintf(stderr, "iouring_monitor: cannot write %s\n", path);
++		return 1;
++	}
++	return 0;
++}
++
+ int main(int argc, char **argv)
+ {
+ 	unsigned int pid = 0;
+ 	int dur = 0;
+ 	int summary = 0;
+-	const char *jsonl = NULL;
++	const char *jsonl = NULL, *binary = NULL;
++	enum mode mode;
+ 
+ 	for (int i = 1; i < argc; i++) {
+ 		if (!strcmp(argv[i], "--pid") && i+1 < argc) pid = (unsigned)atoi(argv[++i]);
+ 		else if (!strcmp(argv[i], "--dur") && i+1 < argc) dur = atoi(argv[++i]);
+ 		else if (!strcmp(argv[i], "--jsonl") && i+1 < argc) jsonl = argv[++i];
+ 		else if (!strcmp(argv[i], "--summary")) summary = 1;
++		else if (!strcmp(argv[i], "--binary") && i+1 < argc) binary = argv[++i];
+ 		else if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) {
+-			fprintf(stderr, "usage: %s [--pid PID] [--dur SECONDS] [--jsonl PATH] [--summary]\n", argv[0]);
++			fprintf(stderr,
++				"usage: %s [--pid PID] [--dur SECONDS] [--jsonl PATH] [--summary]\n"
++				"       %s [--pid PID] [--dur SECONDS] --binary PATH\n",
++				argv[0], argv[0]);
+ 			return 0;
+ 		} else { fprintf(stderr, "unknown arg %s\n", argv[i]); return 2; }
+ 	}
++	if (binary && (summary || jsonl)) {
++		fprintf(stderr, "--binary takes neither --summary nor --jsonl\n");
++		return 2;
++	}
++	mode = binary ? BINARY : summary ? SUMMARY : STREAM;
+ 
+ 	out = stdout;
+ 	if (jsonl) { out = fopen(jsonl, "w"); if (!out) { perror("fopen jsonl"); return 1; } }
+ 
+ 	/* The stream takes the tp_btf completion program where the kernel
+ 	 * loads it, and the tp one where it does not. */
+-	struct iouring_monitor_bpf *skel = open_load(pid, summary, 1);
+-	if (!skel && !summary)
+-		skel = open_load(pid, summary, 0);
++	struct iouring_monitor_bpf *skel = open_load(pid, mode, 1);
++	if (!skel && mode == STREAM)
++		skel = open_load(pid, mode, 0);
+ 	if (!skel) {
+ 		fprintf(stderr, "load failed (%s). Need root + BTF + io_uring kernel.\n",
+-			summary ? "io_uring_submit_req / io_uring_complete tp_btf"
+-				: "io_prep_* fexit / io_uring_complete tp");
++			mode != STREAM ? "io_uring_submit_req / io_uring_complete tp_btf"
++				       : "io_prep_* fexit / io_uring_complete tp");
+ 		return 1;
+ 	}
+ 	if (iouring_monitor_bpf__attach(skel)) {
+@@ -368,6 +470,13 @@ int main(int argc, char **argv)
+ 		return 1;
+ 	}
+ 
++	if (binary) {
++		int ret = run_binary(skel, pid, dur, binary);
++
++		iouring_monitor_bpf__destroy(skel);
++		return ret;
++	}
++
+ 	if (summary) {
+ 		long long t0 = now_ns(), elapsed;
+ 		sigset_t set;
+@@ -436,17 +545,9 @@ int main(int argc, char **argv)
+ 	ring_buffer__consume(rb);
+ 
+ 	/* report drops */
+-	unsigned long long drops = 0, v;
+-	int ncpu = libbpf_num_possible_cpus();
+-	unsigned long long *vals = calloc(ncpu, sizeof(*vals));
+-	unsigned int key = 0;
+-	if (vals && bpf_map__lookup_elem(skel->maps.dropcnt, &key, sizeof(key), vals,
+-					 (size_t)ncpu * sizeof(*vals), 0) == 0) {
+-		for (int c = 0; c < ncpu; c++) drops += vals[c];
+-	}
+-	(void)v;
++	unsigned long long drops = ring_drops(skel);
++
+ 	fprintf(out, "{\"dropped\":%llu}\n", drops);
+-	free(vals);
+ 
+ 	ring_buffer__free(rb);
+ 	iouring_monitor_bpf__destroy(skel);
+diff --git a/man/iouring_monitor.1 b/man/iouring_monitor.1
+index ae9b833..1d64c68 100644
+--- a/man/iouring_monitor.1
++++ b/man/iouring_monitor.1
+@@ -8,6 +8,11 @@ iouring_monitor \- record io_uring read/write intent and completions with eBPF
+ .RB [ \-\-dur " SECONDS" ]
+ .RB [ \-\-jsonl " PATH" ]
+ .RB [ \-\-summary ]
++.br
++.B iouring_monitor \-\-binary
++.I PATH
++.RB [ \-\-pid " PID" ]
++.RB [ \-\-dur " SECONDS" ]
+ .SH DESCRIPTION
+ .B iouring_monitor
+ attaches to accepted io_uring read/write preparation paths and the completion
+@@ -44,6 +49,94 @@ Write newline-delimited JSON to the path instead of standard output.
+ Print one summary record per opcode at exit instead of the event stream.
+ See
+ .BR "SUMMARY RECORDS" .
++.TP
++.BI \-\-binary " path"
++Write a record of 48 bytes per request to the path, and nothing to standard
++output.  See
++.BR "BINARY CAPTURE" .
++It takes neither
++.B \-\-summary
++nor
++.BR \-\-jsonl .
++.SH BINARY CAPTURE
++The stream writes two JSON lines of about 570 bytes together for each
++request, and at several hundred thousand requests a second the writing is
++most of what the capture costs.  With
++.B \-\-binary
++the tool writes one record of 48 bytes when a request's CQE is posted, and
++.B analyzers/bincap_decode.py
++turns the file into the lines of the stream or of the summary afterwards:
++.PP
++.nf
++.RS
++iouring_monitor \-\-binary capture.bin
++analyzers/bincap_decode.py capture.bin > capture.jsonl
++analyzers/bincap_decode.py capture.bin \-\-summary
++.RE
++.fi
++.PP
++The file is a header of 128 bytes, the records, and a trailer of 64 bytes
++when the tool stopped cleanly, all in the byte order of the machine that
++wrote it.  The header names the format's version, the record size, the byte
++order, both clocks at attach and the
++.B \-\-pid
++filter.  The trailer has both clocks again, the number of records, those
++that found the ring buffer full, and the runs the kernel skipped because
++the program was already running on that CPU.  The decoder refuses a
++version, a record size or a byte order it does not know, and decodes a file
++without a trailer with a warning.
++.B bincap.h
++is the layout.
++.PP
++A request record holds the completion time, the latency,
++.BR user_data ,
++the offset, the requested bytes, the CQE's result, the submitter's thread
++ID, the iovec count and the opcode.  The process ID, the comm and the
++cgroup ID are in a task record of the same size, which a thread writes
++before its first request from a CPU and again when that CPU has since
++forgotten it; the decoder joins the two by thread ID.  A latency of 2^31
++nanoseconds (2.1 seconds) or more is kept in units of 1024 nanoseconds.
++.PP
++The programs are on the two tracepoints of the summary,
++.B io_uring_submit_req
++and
++.BR io_uring_complete ,
++and pair a request with its CQE through a hash keyed by the request, as the
++summary does.  The tool reads the ring buffer every 10 milliseconds.
++.PP
++What the decoder prints differs from the live modes in this:
++.IP \(bu 2
++The stream's lines are in the order of their times.  The time of an
++.B intent
++is the completion time less the latency.
++.IP \(bu
++.B req
++is the number of the record in the file, which pairs an intent with its
++completion as the address does, and
++.B ctx
++is 0x0: neither address is captured.
++.IP \(bu
++The bytes of a vectored request are those of the iterator the kernel built
++from the iovec array, as in the summary, whatever the number of iovecs and
++also under SQPOLL, so
++.B requested_bytes_valid
++is true where the stream gave up.
++.IP \(bu
++A request with
++.B IOSQE_CQE_SKIP_SUCCESS
++has an
++.B intent
++and no
++.BR completion ,
++and counts as
++.B untimed
++in the decoded summary.
++.IP \(bu
++A request still in flight when the tool stops has no record, where the
++stream has its
++.B intent
++and the summary counts it in
++.BR requests .
+ .SH SUMMARY RECORDS
+ In summary mode the tool loads two programs, on the
+ .B io_uring_submit_req
+diff --git a/man/nvme_tp_monitor.1 b/man/nvme_tp_monitor.1
+index 7c7de66..1f9cf45 100644
+--- a/man/nvme_tp_monitor.1
++++ b/man/nvme_tp_monitor.1
+@@ -13,6 +13,13 @@ nvme_tp_monitor \- capture NVMe driver commands and completion latency
+ .RB [ \-\-dur " SECONDS" ]
+ .RB [ \-\-jsonl " PATH" ]
+ .RB [ \-\-disk " NVME_NAMESPACE" ]
++.br
++.B nvme_tp_monitor \-\-binary
++.I PATH
++.B \-\-disk
++.I NVME_NAMESPACE
++.RB [ \-\-dur " SECONDS" ]
++.RB [ \-\-lba-size " BYTES" ]
+ .SH DESCRIPTION
+ .B nvme_tp_monitor
+ attaches to Linux NVMe command and completion tracepoints.  It records the
+@@ -92,6 +99,90 @@ It takes no
+ and
+ .B \-\-disk
+ is optional.
++.TP
++.BI \-\-binary " path"
++Write a record of 32 bytes per command to the path, and nothing to standard
++output.  See
++.BR "BINARY CAPTURE" .
++It takes
++.B \-\-disk
++and neither
++.B \-\-summary
++nor
++.BR \-\-jsonl .
++.SH BINARY CAPTURE
++The stream writes two JSON lines of about 380 bytes together for each
++command, and at several hundred thousand commands a second the writing is
++most of what the capture costs.  With
++.B \-\-binary
++the monitor writes one record of 32 bytes when a command completes, and
++.B analyzers/bincap_decode.py
++turns the file into the lines of the stream or of the summary afterwards:
++.PP
++.nf
++.RS
++nvme_tp_monitor \-\-disk nvme1n1 \-\-binary capture.bin
++analyzers/bincap_decode.py capture.bin > capture.jsonl
++analyzers/bincap_decode.py capture.bin \-\-summary
++.RE
++.fi
++.PP
++The file is a header of 128 bytes, the records, and a trailer of 64 bytes
++when the monitor stopped cleanly, all in the byte order of the machine that
++wrote it.  The header names the format's version, the record size, the byte
++order, both clocks at attach, the disk, its namespace ID, device number and
++LBA size.  The trailer has both clocks again, the number of records, those
++that found the ring buffer full, and the completions the kernel did not run
++the program for because it was already running on that CPU.  The decoder
++refuses a version, a record size or a byte order it does not know, and
++decodes a file without a trailer with a warning.
++.B bincap.h
++is the layout.
++.PP
++A record holds the completion time, the latency, the command's words 10 to
++12 (for a read or a write the starting LBA, the block count and the control
++bits), the opcode, the status, the retries, the hardware queue and the tag.
++A latency of 2^31 nanoseconds (2.1 seconds) or more is kept in units of 1024
++nanoseconds.
++.PP
++Two programs run per command.  The one on
++.B nvme_setup_cmd
++stores the time in an array, at the command's hardware queue and tag; the
++one on
++.B nvme_complete_rq
++takes it from there and reads the command where the driver left it.  The
++monitor sizes the array from the disk's queues in sysfs, so the disk must
++have a device number and queues of its own: a multipath path device has no
++device number, and the namespace above it has no queues.  The monitor reads
++the ring buffer every 10 milliseconds.
++.PP
++What the decoder prints differs from the live modes in this:
++.IP \(bu 2
++The stream's lines are in the order of their times, and
++.B seq
++and
++.B kseq
++number the commands by setup time.  The setup time is the completion time
++less the latency.
++.IP \(bu
++A command set up before the capture began has a record with no latency.
++The decoded stream leaves it out, as the stream does, and the decoded
++summary counts it as
++.BR unstamped .
++.IP \(bu
++The decoded summary classes a command by its NVMe opcode, so a passthrough
++read counts as
++.BR read ,
++and its
++.B bytes
++for
++.B dsm
++is zero: the ranges of a Dataset Management command are in its data, which
++is not captured.
++.IP \(bu
++.B dropped
++is the records that found the ring buffer full plus the completions the
++kernel did not run the program for.
+ .SH SUMMARY MODE
+ The stream costs a ring-buffer record for each command and each completion,
+ which a consumer needs for replay and a benchmark does not.  With
+diff --git a/nvme_tp_monitor.bpf.c b/nvme_tp_monitor.bpf.c
+index 92619a0..b3b26b6 100644
+--- a/nvme_tp_monitor.bpf.c
++++ b/nvme_tp_monitor.bpf.c
+@@ -20,6 +20,7 @@
+ #include <bpf/bpf_helpers.h>
+ #include <bpf/bpf_tracing.h>
+ #include <bpf/bpf_core_read.h>
++#include "bincap.h"
+ 
+ #define EV_CMD 0
+ #define EV_CMP 1
+@@ -427,4 +428,114 @@ int BPF_PROG(nvme_sum_probe, struct request *rq)
+ 	return summarize(rq, false);
+ }
+ 
++/* Binary capture: one record of 32 bytes per command, written when it
++ * completes.  See nvme_tp_monitor(1), BINARY CAPTURE, and bincap.h. */
++
++/* The tags of one hardware queue, from the loader. */
++const volatile __u32 bin_depth;
++__u64 bin_unpaired;
++
++/* The setup time of the command that holds tag t of hardware queue q, at
++ * q * bin_depth + t: the driver hands a tag to one command at a time, and
++ * one namespace is captured.  The loader sizes it. */
++struct {
++	__uint(type, BPF_MAP_TYPE_ARRAY);
++	__uint(max_entries, 1);
++	__type(key, __u32);
++	__type(value, __u64);
++} bin_starts SEC(".maps");
++
++SEC("tp_btf/nvme_setup_cmd")
++int BPF_PROG(nvme_bin_setup, struct request *rq)
++{
++	struct gendisk *d;
++	__u64 *slot;
++	__u32 idx;
++
++	if (!rq)
++		return 0;
++	d = rq->q->disk;
++	if (!d || ((__u32)d->major << 20 | (__u32)d->first_minor) != targ_dev)
++		return 0;
++	idx = rq->mq_hctx->queue_num * bin_depth + rq->tag;
++	slot = bpf_map_lookup_elem(&bin_starts, &idx);
++	if (slot)
++		*slot = bpf_ktime_get_ns();
++	else
++		__sync_fetch_and_add(&bin_unpaired, 1);
++	return 0;
++}
++
++static __always_inline int bin_complete(struct request *rq, const bool cast)
++{
++	struct bincap_nvme *e;
++	struct gendisk *d;
++	__u64 now, start = 0, *slot;
++	__u32 idx;
++
++	if (!rq)
++		return 0;
++	d = rq->q->disk;
++	if (!d || ((__u32)d->major << 20 | (__u32)d->first_minor) != targ_dev)
++		return 0;
++	now = bpf_ktime_get_ns();
++	idx = rq->mq_hctx->queue_num * bin_depth + rq->tag;
++	slot = bpf_map_lookup_elem(&bin_starts, &idx);
++	if (slot) {
++		/* zero: set up before the capture began */
++		start = *slot;
++		*slot = 0;
++	}
++
++	e = bpf_ringbuf_reserve(&events, sizeof(*e), 0);
++	if (!e) {
++		__sync_fetch_and_add(&dropped, 1);
++		return 0;
++	}
++	e->ts = now;
++	e->lat = start && now >= start ? bincap_lat(now - start) : BINCAP_LAT_NONE;
++	e->hwq = rq->mq_hctx->queue_num;
++	e->cid = rq->tag;
++	/* The command is still where nvme_setup_cmd() left it.  As for
++	 * the status in summarize(), a plain load where the kernel has
++	 * the void form of bpf_rdonly_cast() and the helper where not. */
++	if (cast) {
++		struct nvme_request *nreq =
++			bpf_rdonly_cast((void *)rq + bpf_core_type_size(struct request), 0);
++		struct nvme_command *c = bpf_rdonly_cast(nreq->cmd, 0);
++
++		e->status = nreq->status;
++		e->retries = nreq->retries;
++		e->opcode = c->rw.opcode;
++		e->slba = c->rw.slba;
++		e->nlb_zero = c->rw.length;
++		e->control = c->rw.control;
++	} else {
++		struct nvme_request *nreq = (void *)((__u64)(unsigned long)rq +
++					     bpf_core_type_size(struct request));
++		struct nvme_command *c = BPF_CORE_READ(nreq, cmd);
++
++		e->status = BPF_CORE_READ(nreq, status);
++		e->retries = BPF_CORE_READ(nreq, retries);
++		e->opcode = BPF_CORE_READ(c, rw.opcode);
++		e->slba = BPF_CORE_READ(c, rw.slba);
++		e->nlb_zero = BPF_CORE_READ(c, rw.length);
++		e->control = BPF_CORE_READ(c, rw.control);
++	}
++	bpf_ringbuf_submit(e, BPF_RB_NO_WAKEUP);
++	return 0;
++}
++
++SEC("tp_btf/nvme_complete_rq")
++int BPF_PROG(nvme_bin_cast, struct request *rq)
++{
++	return bin_complete(rq, true);
++}
++
++SEC("tp_btf/nvme_complete_rq")
++int BPF_PROG(nvme_bin_probe, struct request *rq)
++{
++	return bin_complete(rq, false);
++}
++
+ char _license[] SEC("license") = "GPL";
+diff --git a/nvme_tp_monitor.c b/nvme_tp_monitor.c
+index 7161499..b7a74f3 100644
+--- a/nvme_tp_monitor.c
++++ b/nvme_tp_monitor.c
+@@ -23,6 +23,9 @@
+ #include "nvme_tp_monitor.skel.h"
+ #include "sd_notify.h"
+ #include "jsonl_put.h"
++#include "bincap_write.h"
++#include <fcntl.h>
++#include <dirent.h>
+ 
+ #define EV_CMD 0
+ #define EV_CMP 1
+@@ -323,6 +326,10 @@ static struct nvme_tp_monitor_bpf *open_summary(unsigned dev, int cast)
+ 	bpf_program__set_autoload(skel->progs.nvme_complete, false);
+ 	bpf_program__set_autoload(skel->progs.nvme_sum_cast, cast);
+ 	bpf_program__set_autoload(skel->progs.nvme_sum_probe, !cast);
++	bpf_program__set_autoload(skel->progs.nvme_bin_setup, false);
++	bpf_program__set_autoload(skel->progs.nvme_bin_cast, false);
++	bpf_program__set_autoload(skel->progs.nvme_bin_probe, false);
++	bpf_map__set_autocreate(skel->maps.bin_starts, false);
+ 	bpf_map__set_autocreate(skel->maps.events, false);
+ 	bpf_map__set_autocreate(skel->maps.inflight, false);
+ 	if (cast)
+@@ -499,6 +506,178 @@ static int run_summary(int dur)
+ 	return 0;
+ }
+ 
++static int sysfs_u32(const char *disk, const char *attr, unsigned *v)
++{
++	char path[256];
++	FILE *file;
++	int ok;
++
++	if (snprintf(path, sizeof(path), "/sys/class/block/%s/%s", disk, attr) >=
++	    (int)sizeof(path))
++		return -ENAMETOOLONG;
++	file = fopen(path, "r");
++	if (!file)
++		return -errno;
++	ok = fscanf(file, "%u", v) == 1;
++	fclose(file);
++	return ok ? 0 : -EINVAL;
++}
++
++/* The hardware queues of a disk and the most tags one of them has. */
++static int discover_tags(const char *disk, unsigned *queues, unsigned *depth)
++{
++	char path[256];
++	struct dirent *de;
++	DIR *dir;
++
++	if (snprintf(path, sizeof(path), "/sys/class/block/%s/mq", disk) >=
++	    (int)sizeof(path))
++		return -ENAMETOOLONG;
++	dir = opendir(path);
++	if (!dir)
++		return -errno;
++	*queues = *depth = 0;
++	while ((de = readdir(dir))) {
++		char attr[64];
++		unsigned q, tags;
++
++		if (sscanf(de->d_name, "%u", &q) != 1)
++			continue;
++		snprintf(attr, sizeof(attr), "mq/%u/nr_tags", q);
++		if (sysfs_u32(disk, attr, &tags))
++			continue;
++		if (q + 1 > *queues)
++			*queues = q + 1;
++		if (tags > *depth)
++			*depth = tags;
++	}
++	closedir(dir);
++	return *queues && *depth ? 0 : -ENOENT;
++}
++
++static struct nvme_tp_monitor_bpf *open_binary(unsigned dev, unsigned queues,
++						unsigned depth, int cast)
++{
++	struct nvme_tp_monitor_bpf *skel = nvme_tp_monitor_bpf__open();
++	libbpf_print_fn_t old = NULL;
++	int error;
++
++	if (!skel)
++		return NULL;
++	skel->rodata->targ_dev = dev;
++	skel->rodata->bin_depth = depth;
++	bpf_map__set_max_entries(skel->maps.bin_starts, queues * depth);
++	bpf_program__set_autoload(skel->progs.nvme_setup, false);
++	bpf_program__set_autoload(skel->progs.nvme_complete, false);
++	bpf_program__set_autoload(skel->progs.nvme_sum_cast, false);
++	bpf_program__set_autoload(skel->progs.nvme_sum_probe, false);
++	bpf_program__set_autoload(skel->progs.nvme_bin_cast, cast);
++	bpf_program__set_autoload(skel->progs.nvme_bin_probe, !cast);
++	bpf_map__set_autocreate(skel->maps.inflight, false);
++	bpf_map__set_autocreate(skel->maps.summary, false);
++	if (cast)
++		old = libbpf_set_print(quiet_print);
++	error = nvme_tp_monitor_bpf__load(skel);
++	if (cast)
++		libbpf_set_print(old);
++	if (error) {
++		nvme_tp_monitor_bpf__destroy(skel);
++		return NULL;
++	}
++	return skel;
++}
++
++static int run_binary(int dur, const char *path)
++{
++	static struct bincap_out bin;
++	struct bincap_header h = {
++		.record_bytes = sizeof(struct bincap_nvme),
++		.kind = BINCAP_NVME,
++		.lba_bytes = lba_size,
++		.lba_from_sysfs = !strcmp(lba_source, "sysfs"),
++	};
++	const struct timespec nap = { .tv_nsec = BINCAP_PERIOD_NS };
++	struct bpf_prog_info info = {};
++	__u32 info_len = sizeof(info);
++	struct nvme_tp_monitor_bpf *skel;
++	unsigned queues = 0, depth = 0;
++	int cast = 1, error, fd;
++	time_t t0;
++
++	if (discover_dev(disk_filter, &h.dev) ||
++	    sysfs_u32(disk_filter, "nsid", &h.nsid) ||
++	    discover_tags(disk_filter, &queues, &depth)) {
++		fprintf(stderr,
++			"--binary needs an NVMe namespace with a device number "
++			"and hardware queues in sysfs\n");
++		return 2;
++	}
++	strncpy(h.disk, disk_filter, sizeof(h.disk) - 1);
++	fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
++	if (fd < 0) {
++		perror(path);
++		return 1;
++	}
++	skel = open_binary(h.dev, queues, depth, cast);
++	if (!skel) {
++		cast = 0;
++		skel = open_binary(h.dev, queues, depth, cast);
++	}
++	if (!skel || nvme_tp_monitor_bpf__attach(skel)) {
++		fprintf(stderr, "load/attach failed (need root + nvme tracepoints in BTF)\n");
++		nvme_tp_monitor_bpf__destroy(skel);
++		return 1;
++	}
++	h.status_cast = cast;
++	error = bincap_open(&bin, fd, bpf_map__fd(skel->maps.events),
++			    bpf_map__max_entries(skel->maps.events), &h);
++	if (error) {
++		fprintf(stderr, "%s: %s\n", path, strerror(-error));
++		nvme_tp_monitor_bpf__destroy(skel);
++		return 1;
++	}
++
++	signal(SIGINT, on_sig); signal(SIGTERM, on_sig);
++	fprintf(stderr, "nvme_tp_monitor: attached (binary, lba=%u, disk=%s, status=%s)\n",
++		lba_size, disk_filter, cast ? "cast" : "helper");
++	if (sd_notify_ready("nvme_tp_monitor", "attached: binary, disk=%s",
++			    disk_filter)) {
++		nvme_tp_monitor_bpf__destroy(skel);
++		return 1;
++	}
++	t0 = time(NULL);
++	while (!stop && !error) {
++		if (bincap_drain(&bin) < 0)
++			error = 1;
++		if (dur && difftime(time(NULL), t0) >= dur)
++			break;
++		nanosleep(&nap, NULL);
++	}
++	sd_notify_stopping("nvme_tp_monitor");
++	/* what was submitted since the last read */
++	nvme_tp_monitor_bpf__detach(skel);
++	if (bincap_drain(&bin) < 0)
++		error = 1;
++	if (bpf_obj_get_info_by_fd(bpf_program__fd(cast ? skel->progs.nvme_bin_cast :
++							   skel->progs.nvme_bin_probe),
++				   &info, &info_len))
++		error = 1;
++	if (bincap_close(&bin, skel->bss->dropped, skel->bss->bin_unpaired,
++			 info.recursion_misses) || close(fd))
++		error = 1;
++	fprintf(stderr,
++		"nvme_tp_monitor: done, records=%llu ringbuf drops=%llu "
++		"missed=%llu\n", bin.records,
++		(unsigned long long)skel->bss->dropped,
++		(unsigned long long)info.recursion_misses);
++	nvme_tp_monitor_bpf__destroy(skel);
++	if (error) {
++		fprintf(stderr, "cannot write %s\n", path);
++		return 1;
++	}
++	return 0;
++}
++
+ static void emit_anchor(void)
+ {
+ 	struct timespec mono, real;
+@@ -515,7 +694,7 @@ static void emit_anchor(void)
+ int main(int argc, char **argv)
+ {
+ 	int dur = 0, summary = 0;
+-	const char *jsonl = NULL;
++	const char *jsonl = NULL, *binary = NULL;
+ 
+ 	for (int i = 1; i < argc; i++) {
+ 		if (!strcmp(argv[i], "--dur") && i+1 < argc) dur = atoi(argv[++i]);
+@@ -537,16 +716,23 @@ int main(int argc, char **argv)
+ 		}
+ 		else if (!strcmp(argv[i], "--disk") && i+1 < argc) disk_filter = argv[++i];
+ 		else if (!strcmp(argv[i], "--summary")) summary = 1;
++		else if (!strcmp(argv[i], "--binary") && i+1 < argc) binary = argv[++i];
+ 		else if (!strcmp(argv[i], "--help")) {
+ 			fprintf(stderr,
+ 				"usage: %s [--dur S] [--jsonl PATH] "
+ 				"[--lba-size N] [--disk nvme1n1] [--summary]\n"
++				"       %s [--dur S] --binary PATH --disk nvme1n1 "
++				"[--lba-size N]\n"
+ 				"       --disk discovers the LBA size from sysfs; "
+ 				"otherwise --lba-size is required\n"
+ 				"       --summary prints counts and a latency "
+ 				"histogram per opcode class\n"
+ 				"       at exit and no record per command; "
+-				"it takes no LBA size\n", argv[0]);
++				"it takes no LBA size\n"
++				"       --binary writes a record of 32 bytes per "
++				"command, for\n"
++				"       analyzers/bincap_decode.py\n",
++				argv[0], argv[0]);
+ 			return 0;
+ 		} else { fprintf(stderr, "unknown arg %s\n", argv[i]); return 2; }
+ 	}
+@@ -583,6 +769,15 @@ int main(int argc, char **argv)
+ 		lba_source = "sysfs";
+ 	}
+ 
++	if (binary) {
++		if (summary || jsonl || !disk_filter) {
++			fprintf(stderr,
++				"--binary takes --disk, and neither --summary nor --jsonl\n");
++			return 2;
++		}
++		return run_binary(dur, binary);
++	}
++
+ 	out = stdout;
+ 	if (jsonl) { out = fopen(jsonl, "w"); if (!out) { perror("fopen"); return 1; } }
+ 
+@@ -608,6 +803,10 @@ int main(int argc, char **argv)
+ 	}
+ 	bpf_program__set_autoload(skel->progs.nvme_sum_cast, false);
+ 	bpf_program__set_autoload(skel->progs.nvme_sum_probe, false);
++	bpf_program__set_autoload(skel->progs.nvme_bin_setup, false);
++	bpf_program__set_autoload(skel->progs.nvme_bin_cast, false);
++	bpf_program__set_autoload(skel->progs.nvme_bin_probe, false);
++	bpf_map__set_autocreate(skel->maps.bin_starts, false);
+ 	bpf_map__set_autocreate(skel->maps.summary, false);
+ 	if (nvme_tp_monitor_bpf__load(skel) || nvme_tp_monitor_bpf__attach(skel)) {
+ 		fprintf(stderr, "load/attach failed (need root + nvme tracepoints in BTF)\n");
+diff --git a/tests/test_bincap_decode.py b/tests/test_bincap_decode.py
+new file mode 100644
+index 0000000..5ab8d31
+--- /dev/null
++++ b/tests/test_bincap_decode.py
+@@ -0,0 +1,247 @@
++# SPDX-License-Identifier: Apache-2.0
++import contextlib
++import importlib.util
++import io
++import json
++import struct
++import tempfile
++import unittest
++from pathlib import Path
++
++ROOT = Path(__file__).resolve().parents[1]
++MODULE_PATH = ROOT / "analyzers" / "bincap_decode.py"
++SPEC = importlib.util.spec_from_file_location("bincap_decode", MODULE_PATH)
++MODULE = importlib.util.module_from_spec(SPEC)
++SPEC.loader.exec_module(MODULE)
++
++
++def header(order="<", *, kind=1, record_bytes=32, version=1, lba=512,
++           pid=0):
++    return struct.pack(
++        order + MODULE.HEADER, b"ebpfbcap", version, 128, record_bytes, 64,
++        0x01020304, kind, 1000, 5000, lba, 1, 259 << 20, 1, b"nvme0n1", pid,
++        1)
++
++
++def trailer(order="<", *, records, dropped=0, unpaired=0, missed=0):
++    return struct.pack(order + MODULE.TRAILER, b"ebpfbend", 9000, 13000,
++                       records, dropped, unpaired, missed)
++
++
++def nvme(order="<", *, ts, slba=0, lat=100, nlb_zero=7, control=0, status=0,
++         opcode=2, retries=0, hwq=1, cid=5):
++    return struct.pack(order + MODULE.NVME, ts, slba, lat, nlb_zero, control,
++                       status, opcode, retries, hwq, cid)
++
++
++def iou(*, ts, user_data=1, offset=0, size=4096, lat=100, res=4096, tid=7,
++        iovcnt=1, opcode=22, flags=MODULE.IOU_VALID):
++    return struct.pack("<" + MODULE.IOU, ts, user_data, offset, size, lat,
++                       res, tid, iovcnt, opcode, flags)
++
++
++def iou_task(*, tid=7, pid=6, cgroup_id=42, comm=b"fio"):
++    return struct.pack("<" + MODULE.IOU_TASK, cgroup_id, comm, pid, tid,
++                       MODULE.IOU_TASK_FLAG)
++
++
++class DecodeTest(unittest.TestCase):
++    def setUp(self):
++        self.dir = tempfile.TemporaryDirectory()
++        self.addCleanup(self.dir.cleanup)
++
++    def capture(self, data: bytes):
++        path = Path(self.dir.name) / "capture.bin"
++        path.write_bytes(data)
++        cap = MODULE.Capture(str(path))
++        self.addCleanup(cap.close)
++        return cap
++
++    def lines(self, action, cap, *args):
++        out = io.StringIO()
++        with contextlib.redirect_stderr(io.StringIO()):
++            action(cap, out, *args)
++        return [json.loads(line) for line in out.getvalue().splitlines()]
++
++    def test_latency_encoding(self):
++        self.assertEqual(MODULE.lat_ns(0), 0)
++        self.assertEqual(MODULE.lat_ns(0x7FFFFFFF), 0x7FFFFFFF)
++        self.assertEqual(MODULE.lat_ns(0x80000000 | 3), 3 << 10)
++        self.assertIsNone(MODULE.lat_ns(0xFFFFFFFF))
++
++    def test_nvme_stream_orders_by_setup_and_completion(self):
++        # the second record was set up first: 150 before 400
++        cap = self.capture(
++            header()
++            + nvme(ts=500, slba=8, lat=100, opcode=2, cid=1)
++            + nvme(ts=450, slba=16, lat=300, opcode=1, control=1 << 14,
++                   status=2, retries=1, cid=2)
++            + nvme(ts=600, slba=(4 << 32) | 2, lat=50, opcode=9, cid=3)
++            + nvme(ts=700, slba=99, lat=10, opcode=0, cid=4)
++            + nvme(ts=800, lat=0xFFFFFFFF, cid=5)
++            + trailer(records=5, dropped=2, unpaired=1, missed=1))
++        rows = self.lines(MODULE.nvme_stream, cap)
++        self.assertEqual(rows[0], {
++            "event_type": "capture_meta", "schema_version": 1,
++            "emitter": "nvme_tp_monitor", "lba_bytes": 512,
++            "lba_source": "sysfs", "disk_filter": True, "disk": "nvme0n1"})
++        self.assertEqual(rows[1], {"event_type": "clock_anchor",
++                                   "monotonic_ns": 1000,
++                                   "realtime_ns": 5000})
++        events = [(r["event_type"], r["kseq"], r["ts"]) for r in rows[2:-2]]
++        self.assertEqual(events, [
++            ("nvme_cmd", 0, 150), ("nvme_cmd", 1, 400), ("nvme_cmp", 0, 450),
++            ("nvme_cmp", 1, 500), ("nvme_cmd", 2, 550), ("nvme_cmp", 2, 600),
++            ("nvme_cmd", 3, 690), ("nvme_cmp", 3, 700)])
++        self.assertEqual(rows[2], {
++            "event_type": "nvme_cmd", "disk": "nvme0n1", "nsid": 1, "seq": 0,
++            "kseq": 0, "nvme_opcode": 1, "op_name": "write",
++            "geom": "range", "slba": 16, "nlb": 8, "bytes": 4096,
++            "data_len": 4096, "control": 1 << 14, "fua": True, "hwq": 1,
++            "cid": 2, "ts": 150})
++        self.assertEqual(rows[4], {
++            "event_type": "nvme_cmp", "disk": "nvme0n1", "nsid": 1,
++            "kseq": 0, "status": 2, "retries": 1, "lat_ns": 300, "hwq": 1,
++            "cid": 2, "ts": 450})
++        dsm = rows[6]
++        self.assertEqual((dsm["geom"], dsm["slba"], dsm["nlb"],
++                          dsm["data_len"], dsm["dsm_ranges"],
++                          dsm["dsm_attr"], dsm["deallocate"]),
++                         ("dsm", 0, 0, 48, 3, 4, True))
++        flush = rows[8]
++        self.assertEqual((flush["geom"], flush["slba"], flush["nlb"]),
++                         ("none", 0, 0))
++        self.assertNotIn("control", flush)
++        self.assertEqual(rows[-1], {"event_type": "drops", "dropped": 3,
++                                    "inflight_fail": 1, "commands_seen": 7})
++
++    def test_nvme_summary(self):
++        cap = self.capture(
++            header(lba=4096)
++            + nvme(ts=500, lat=1000, opcode=2, nlb_zero=0)
++            + nvme(ts=600, lat=1024, opcode=2, nlb_zero=1, status=1)
++            + nvme(ts=700, lat=0x80000000 | (1 << 21), opcode=1)
++            + nvme(ts=800, lat=0xFFFFFFFF, opcode=0)
++            + nvme(ts=900, lat=0, opcode=8)
++            + trailer(records=5, dropped=2))
++        rows = self.lines(MODULE.nvme_summary, cap)
++        self.assertEqual(rows[0]["mode"], "summary")
++        self.assertEqual(rows[0]["status_read"], "cast")
++        by_class = {r["op_class"]: r for r in rows
++                    if r["event_type"] == "nvme_summary"}
++        self.assertEqual(list(by_class),
++                         ["read", "write", "flush", "dsm", "other"])
++        read = by_class["read"]
++        self.assertEqual((read["count"], read["bytes"], read["errors"],
++                          read["lat_count"], read["lat_sum_ns"]),
++                         (2, 3 * 4096, 1, 2, 2024))
++        self.assertEqual(len(read["lat_log2_ns"]), 36)
++        self.assertEqual((read["lat_log2_ns"][9], read["lat_log2_ns"][10]),
++                         (1, 1))
++        # 2^31 ns in the coarse form, in the slot of 2^31
++        self.assertEqual(by_class["write"]["lat_log2_ns"][31], 1)
++        self.assertEqual(by_class["flush"]["unstamped"], 1)
++        self.assertEqual(by_class["flush"]["lat_count"], 0)
++        # write zeroes names a range and moves no data
++        self.assertEqual((by_class["other"]["count"],
++                          by_class["other"]["bytes"],
++                          by_class["other"]["lat_log2_ns"][0]), (1, 0, 1))
++        self.assertEqual(rows[-1], {"event_type": "drops", "dropped": 2,
++                                    "inflight_fail": 0, "commands_seen": 5})
++
++    def test_big_endian_capture(self):
++        cap = self.capture(header(">") + nvme(">", ts=500, slba=8)
++                           + trailer(">", records=1))
++        rows = self.lines(MODULE.nvme_stream, cap)
++        self.assertEqual((rows[2]["slba"], rows[2]["ts"]), (8, 400))
++
++    def test_refuses_what_it_does_not_know(self):
++        for data, message in (
++                (b"x" * 200, "not a binary capture"),
++                (header(version=2), "version 2"),
++                (header(kind=9), "unknown kind"),
++                (header(record_bytes=40), "records of 40 bytes"),
++                (header(lba=1000), "LBA size"),
++                (header() + nvme(ts=1) + trailer(records=2), "trailer says"),
++        ):
++            with self.subTest(message=message):
++                with self.assertRaisesRegex(MODULE.CaptureError, message):
++                    self.capture(data)
++        swapped = bytearray(header())
++        swapped[16:20] = b"\x00\x00\x00\x00"
++        with self.assertRaisesRegex(MODULE.CaptureError, "byte order"):
++            self.capture(bytes(swapped))
++
++    def test_capture_without_trailer(self):
++        cap = self.capture(header() + nvme(ts=500) + nvme(ts=600)[:10])
++        self.assertIsNone(cap.trailer)
++        self.assertEqual((cap.count, cap.partial), (1, 10))
++        rows = self.lines(MODULE.nvme_stream, cap)
++        self.assertEqual(rows[-1]["commands_seen"], 1)
++
++    def test_iouring_stream(self):
++        cap = self.capture(
++            header(kind=2, record_bytes=48, pid=6)
++            + iou_task(tid=7, pid=6, comm=b"fio")
++            + iou(ts=500, user_data=11, offset=8192, lat=100)
++            + iou(ts=450, user_data=12, offset=512, size=3000, lat=300,
++                  res=-5, opcode=2, iovcnt=3, flags=MODULE.IOU_SQPOLL)
++            + iou_task(tid=7, pid=6, comm=b"renamed")
++            + iou(ts=900, user_data=13, lat=0xFFFFFFFF, res=0,
++                  flags=MODULE.IOU_VALID | MODULE.IOU_NOCQE)
++            + iou(ts=950, user_data=14, tid=99)
++            + trailer(records=6, dropped=4))
++        rows = self.lines(MODULE.iou_stream, cap)
++        self.assertEqual(
++            [(r["event_type"], r["user_data"], r["ts"]) for r in rows[:-1]],
++            [("intent", 12, 150), ("intent", 11, 400),
++             ("completion", 12, 450), ("completion", 11, 500),
++             ("intent", 14, 850), ("intent", 13, 900),
++             ("completion", 14, 950)])
++        self.assertEqual(rows[0], {
++            "event_type": "intent", "user_data": 12, "pid": 6, "tid": 7,
++            "opcode": 2, "op_name": "WRITEV", "ddir": "write",
++            "offset": 512, "requested_bytes": 3000,
++            "requested_bytes_valid": False, "requested_bytes_lower": 3000,
++            "iovcnt": 3, "sqpoll": True, "req": "0x3", "ctx": "0x0",
++            "cgroup_id": 42, "comm": "fio", "ts": 150})
++        self.assertEqual(rows[2], {
++            "event_type": "completion", "user_data": 12, "pid": 6,
++            "opcode": 2, "op_name": "WRITEV", "ddir": "write",
++            "offset": 512, "requested_bytes": 3000, "cqe_res": -5,
++            "latency_ns": 300, "req": "0x3", "ts": 450})
++        # the task record in force when the request was written
++        self.assertEqual(rows[5]["comm"], "renamed")
++        # a thread no task record names
++        self.assertEqual((rows[4]["pid"], rows[4]["comm"]), (0, ""))
++        self.assertEqual(rows[-1], {"dropped": 4})
++
++    def test_iouring_summary(self):
++        cap = self.capture(
++            header(kind=2, record_bytes=48, pid=6)
++            + iou_task()
++            + iou(ts=500, offset=8192, size=4096, lat=1000, res=4096)
++            + iou(ts=600, offset=(1 << 64) - 1, size=512, lat=3, res=-11)
++            + iou(ts=700, offset=4096, size=0, lat=1, res=0, opcode=23)
++            + iou(ts=900, offset=512, size=8192, lat=0xFFFFFFFF,
++                  flags=MODULE.IOU_VALID | MODULE.IOU_NOCQE)
++            + trailer(records=5))
++        rows = self.lines(MODULE.iou_summary, cap)
++        read = rows[0]
++        self.assertEqual((read["op_name"], read["pid"], read["elapsed_ns"],
++                          read["requests"], read["requested_bytes"],
++                          read["untimed"], read["completions"],
++                          read["completed_bytes"], read["errors"]),
++                         ("READ", 6, 8000, 3, 4096 + 512 + 8192, 1, 2, 4096,
++                          1))
++        self.assertEqual(len(read["latency_ns_log2"]), 64)
++        self.assertEqual((read["latency_ns_log2"][9],
++                          read["latency_ns_log2"][1]), (1, 1))
++        self.assertEqual([r["op_name"] for r in rows[:-1]],
++                         ["READ", "WRITE", "READV", "WRITEV", "READ_FIXED",
++                          "WRITE_FIXED"])
++        self.assertEqual(rows[-1]["event_type"], "summary_end")
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/tools/reproduce/stream-overhead/README.md b/tools/reproduce/stream-overhead/README.md
+index 2dff9c4..8dc02da 100644
+--- a/tools/reproduce/stream-overhead/README.md
++++ b/tools/reproduce/stream-overhead/README.md
+@@ -1,8 +1,10 @@
+ # What the event stream costs per command
+ 
+ `bench.sh` runs fio's 4k random read with io_uring on one NVMe namespace
+-with no monitor, with the stream of `nvme_tp_monitor` and with the stream
+-of `iouring_monitor`, and prints what each stream cost the run. The
++with no monitor and with each mode of `nvme_tp_monitor` and of
++`iouring_monitor`: the stream as JSON Lines (`nvme_tp`, `iouring`), the
++binary capture of `--binary` (`nvme_tp_bin`, `iouring_bin`) and the
++summary (`nvme_tp_sum`, `iouring_sum`). It prints what each cost the run. The
+ workload is synthetic: one block size, one queue depth, reads only, as
+ many requests as the CPUs can issue. The summary modes have their own
+ recipes, `nvme-tp-overhead` and `iouring-monitor-overhead`, which also
+@@ -41,9 +43,13 @@ the statistics off.
+   with fio when fio has a job on every CPU. It attributes nothing.
+ - `bytes/I/O` and `lines/I/O` are the size and the line count of the
+   JSON Lines written, over fio's `total_ios`. Fewer than two lines per
+-  I/O means records were dropped.
++  I/O means records were dropped. For a binary capture the count is of
++  records, one per I/O, less its header and trailer; a summary writes
++  nothing per I/O.
+ - `drops/run` is the monitor's own count of the records that found the
+-  ring buffer full, from the last line it writes.
++  ring buffer full, from the last line it writes or, for a binary
++  capture, from what it says on standard error. The completions the
++  kernel did not run a program for are the `misses` of the first table.
+ - `CPU ms` is the user and system time of the monitor's process when fio
+   ends, from `/proc/PID/stat`, and `CPU ns/I/O` that time over fio's
+   `total_ios`. It holds the formatting and the `write()` into `SINK`;
+diff --git a/tools/reproduce/stream-overhead/bench.sh b/tools/reproduce/stream-overhead/bench.sh
+index 57764c0..e58f5de 100755
+--- a/tools/reproduce/stream-overhead/bench.sh
++++ b/tools/reproduce/stream-overhead/bench.sh
+@@ -2,11 +2,12 @@
+ # SPDX-License-Identifier: Apache-2.0
+ #
+ # What the event stream of nvme_tp_monitor and of iouring_monitor costs
+-# per command: fio's 4k random read with io_uring on one NVMe namespace
+-# with no monitor and with each stream, and for each run the IOPS, the
+-# bytes and lines written, the records dropped, the CPU time of the
+-# monitor's process and the run time of its BPF programs.  README.md
+-# says what each number does and does not tell.
++# per command, as JSON Lines and as a binary capture, beside the summary:
++# fio's 4k random read with io_uring on one NVMe namespace with no monitor
++# and with each mode, and for each run the IOPS, the bytes and lines or
++# records written, the records dropped, the CPU time of the monitor's
++# process and the run time of its BPF programs.  README.md says what each
++# number does and does not tell.
+ #
+ #   sudo tools/reproduce/stream-overhead/bench.sh /dev/nvme1n1
+ #
+@@ -21,11 +22,13 @@
+ #   CPUS      CPUs fio is pinned to              (the first JOBS online)
+ #   SINK      where a stream is written          (a file under OUT,
+ #             removed after each run; /dev/null leaves the writing out)
++#   ARMS      the modes to run, after none       (nvme_tp nvme_tp_bin
++#             nvme_tp_sum iouring iouring_bin iouring_sum)
+ #   OUT       directory for the logs             (a new one under $TMPDIR)
+ set -euo pipefail
+ 
+ usage() {
+-	sed -n '3,24p' "$0" | sed 's/^# \{0,1\}//' >&2
++	sed -n '3,27p' "$0" | sed 's/^# \{0,1\}//' >&2
+ 	exit 2
+ }
+ 
+@@ -36,6 +39,7 @@ RUNTIME=${RUNTIME:-10}
+ REPS=${REPS:-3}
+ JOBS=${JOBS:-4}
+ IODEPTH=${IODEPTH:-64}
++ARMS=${ARMS:-nvme_tp nvme_tp_bin nvme_tp_sum iouring iouring_bin iouring_sum}
+ 
+ die() { echo "bench: $*" >&2; exit 1; }
+ note() { echo "bench: $*" >&2; }
+@@ -93,9 +97,9 @@ cleanup() {
+ trap cleanup EXIT
+ trap 'exit 130' INT TERM
+ 
+-# run PASS ARM TAG: one fio run under ARM (none, nvme_tp, iouring); a
+-# line of cost.tsv, and with the statistics on a line of progs.tsv for
+-# each program that ran.
++# run PASS ARM TAG: one fio run under ARM (none or one of ARMS); a line
++# of cost.tsv, and with the statistics on a line of progs.tsv for each
++# program that ran.
+ run() {
+ 	local pass=$1 arm=$2 tag=$3 before i ios iops
+ 	local bytes=0 lines=0 drops=0 cpu_ms=0 switches=0
+@@ -103,8 +107,14 @@ run() {
+ 	[[ $SINK == /dev/null ]] || rm -f "$SINK"
+ 	before=$(bpftool -j prog show | jq -c '[.[].id]')
+ 	case $arm in
++	none) ;;
+ 	nvme_tp) "$BIN/nvme_tp_monitor" --disk "$disk" --jsonl "$SINK" 2>"$OUT/$tag.err" & ;;
++	nvme_tp_bin) "$BIN/nvme_tp_monitor" --disk "$disk" --binary "$SINK" 2>"$OUT/$tag.err" & ;;
++	nvme_tp_sum) "$BIN/nvme_tp_monitor" --disk "$disk" --summary --jsonl "$SINK" 2>"$OUT/$tag.err" & ;;
+ 	iouring) "$BIN/iouring_monitor" --jsonl "$SINK" 2>"$OUT/$tag.err" & ;;
++	iouring_bin) "$BIN/iouring_monitor" --binary "$SINK" 2>"$OUT/$tag.err" & ;;
++	iouring_sum) "$BIN/iouring_monitor" --summary --jsonl "$SINK" 2>"$OUT/$tag.err" & ;;
++	*) die "no arm $arm" ;;
+ 	esac
+ 	if [[ $arm != none ]]; then
+ 		mon_pid=$!
+@@ -139,14 +149,21 @@ run() {
+ 		kill -TERM "$mon_pid"
+ 		wait "$mon_pid" || note "$arm exited $?"
+ 		mon_pid=
++		# a binary capture and the stream of iouring_monitor say on
++		# stderr what they dropped
++		drops=$(sed -n 's/.*ringbuf drops=\([0-9]*\).*/\1/p' "$OUT/$tag.err")
+ 		if [[ $SINK != /dev/null ]]; then
+ 			bytes=$(stat -c %s "$SINK")
+-			lines=$(wc -l <"$SINK")
+-			drops=$(tail -n 1 "$SINK" | jq -r .dropped)
+-		else
+-			drops=$(sed -n 's/.*ringbuf drops=\([0-9]*\).*/\1/p' "$OUT/$tag.err")
+-			drops=${drops:--}
++			case $arm in
++			nvme_tp_bin) lines=$(((bytes - 192) / 32)) ;;
++			iouring_bin) lines=$(((bytes - 192) / 48)) ;;
++			*sum) bytes=0 ;;
++			*) lines=$(wc -l <"$SINK") ;;
++			esac
++			[[ -n $drops || $arm == *sum ]] ||
++				drops=$(tail -n 1 "$SINK" | jq -r .dropped)
+ 		fi
++		drops=${drops:-0}
+ 	fi
+ 	[[ $pass == stats ]] ||
+ 		printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$arm" "$ios" "$iops" \
+@@ -161,12 +178,12 @@ note "$dev, ${RUNTIME}s runs, $JOBS jobs on CPUs $fio_cpus, iodepth $IODEPTH, lo
+ # The statistics add two clock reads to every program run, so the runs
+ # that are timed by them give no other number.
+ sysctl -q kernel.bpf_stats_enabled=1
+-for arm in nvme_tp iouring; do
++for arm in $ARMS; do
+ 	run stats "$arm" "stats-$arm"
+ done
+ sysctl -q kernel.bpf_stats_enabled=0
+ for ((rep = 1; rep <= REPS; rep++)); do
+-	for arm in none nvme_tp iouring; do
++	for arm in none $ARMS; do
+ 		run cost "$arm" "cost-$arm-$rep"
+ 	done
+ done
+@@ -174,23 +191,23 @@ done
+ echo
+ echo "program run time, kernel.bpf_stats_enabled=1"
+ awk -F'\t' '
+-	BEGIN { printf "%-8s %-16s %12s %9s %9s %7s\n",
++	BEGIN { printf "%-11s %-16s %12s %9s %9s %7s\n",
+ 		"arm", "program", "runs", "ns/run", "runs/I/O", "misses" }
+-	{ printf "%-8s %-16s %12d %9.1f %9.3f %7d\n", $1, $2, $3, $4 / $3,
++	{ printf "%-11s %-16s %12d %9.1f %9.3f %7d\n", $1, $2, $3, $4 / $3,
+ 		$3 / $5, $6 }' "$OUT/progs.tsv"
+ echo
+ echo "means of $REPS runs, bpf_stats off; the monitor's CPU time is its process's, per I/O of fio"
+-awk -F'\t' '
++awk -F'\t' -v arms="none $ARMS" '
+ 	{ n[$1]++; ios[$1] += $2; iops[$1] += $3; bytes[$1] += $4
+ 	  lines[$1] += $5; drops[$1] += $6; cpu[$1] += $7; sw[$1] += $8 }
+ 	END {
+-		printf "%-8s %9s %8s %11s %11s %10s %9s %11s %9s\n", "arm", "IOPS",
++		printf "%-11s %9s %8s %11s %11s %10s %9s %11s %9s\n", "arm", "IOPS",
+ 			"change", "bytes/I/O", "lines/I/O", "drops/run", "CPU ms",
+ 			"CPU ns/I/O", "switches"
+-		split("none nvme_tp iouring", arms, " ")
+-		for (a = 1; a <= 3; a++) {
+-			k = arms[a]
+-			printf "%-8s %9.0f %+7.1f%% %11.1f %11.2f %10.0f %9.0f %11.0f %9.0f\n",
++		count = split(arms, arm, " ")
++		for (a = 1; a <= count; a++) {
++			k = arm[a]
++			printf "%-11s %9.0f %+7.1f%% %11.1f %11.2f %10.0f %9.0f %11.0f %9.0f\n",
+ 				k, iops[k] / n[k],
+ 				(iops[k] / n[k] - iops["none"] / n["none"]) * 100 /
+ 					(iops["none"] / n["none"]),
+-- 
+2.53.0
+

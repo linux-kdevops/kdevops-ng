@@ -74,8 +74,9 @@ stdenv.mkDerivation (finalAttrs: {
   };
 
   # Commits not yet in the repository: the arm64 build of
-  # syscall_monitor, and the --summary mode of nvme_tp_monitor and
-  # iouring_monitor with the recipes that measure what each costs.
+  # syscall_monitor, and for nvme_tp_monitor and iouring_monitor the
+  # --summary mode, its --align, the binary capture and the recipes
+  # that measure what each costs.
   patches = lib.filesystem.listFilesRecursive ./patches;
 
   nativeBuildInputs = [

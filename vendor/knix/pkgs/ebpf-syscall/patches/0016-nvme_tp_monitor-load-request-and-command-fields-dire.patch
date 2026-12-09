@@ -1,0 +1,112 @@
+From a7192b424fb6fb445365ba5a37857d997aab9c00 Mon Sep 17 00:00:00 2001
+From: Daniel Gomez <da.gomez@samsung.com>
+Date: Tue, 8 Dec 2026 09:28:41 +0100
+Subject: [PATCH 16/30] nvme_tp_monitor: load request and command fields
+ directly
+
+The arguments of a tp_btf program are BTF pointers, and the verifier
+lets a program load through them and through what they point to.  The
+stream's programs read each field with BPF_CORE_READ() all the same,
+which is a call of bpf_probe_read_kernel() per pointer hop: 17 helper
+calls per nvme_setup_cmd and 10 per nvme_complete_rq, counting the
+clock, the map and the ring buffer.
+
+Load the fields of the request, its queue and the command directly, as
+the summary programs already do.  That leaves 5 calls and 7.  The
+status and the retries of the completion stay with BPF_CORE_READ():
+they are in the driver's private data behind the request, which has no
+BTF type to load through.
+
+Measured, synthetic: fio 3.43, 4k random read with io_uring, 4 jobs at
+iodepth 64 pinned one per CPU, 10 s, on an nvme-loop namespace over
+null_blk in a QEMU/KVM guest with 4 vCPUs on a Ryzen 7 PRO 8700GE,
+Debian's 6.18.15 kernel, the stream written to tmpfs.  Means of 4 runs,
+and of 2 more with kernel.bpf_stats_enabled=1 for the ns per run.
+Another guest ran a benchmark on the same host throughout, so
+differences of a few percent in IOPS are within the noise.
+
+                          before     after
+  nvme_setup, ns/run         707       523
+  nvme_complete, ns/run      564       523
+  fio IOPS                549420    581581
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Signed-off-by: Daniel Gomez <da.gomez@samsung.com>
+---
+ nvme_tp_monitor.bpf.c | 24 ++++++++++++------------
+ 1 file changed, 12 insertions(+), 12 deletions(-)
+
+diff --git a/nvme_tp_monitor.bpf.c b/nvme_tp_monitor.bpf.c
+index 1b7c303..923dd35 100644
+--- a/nvme_tp_monitor.bpf.c
++++ b/nvme_tp_monitor.bpf.c
+@@ -152,7 +152,7 @@ int BPF_PROG(nvme_setup, struct request *req, struct nvme_command *cmd)
+ 		return 0;   /* tp_btf args are _or_null — verifier requires the check */
+ 
+ 	char disk[16] = {};
+-	struct gendisk *d = BPF_CORE_READ(req, q, disk);
++	struct gendisk *d = req->q->disk;
+ 	if (d)
+ 		bpf_probe_read_kernel_str(disk, sizeof(disk), d->disk_name);
+ 	/* in-kernel disk filter: a request that never enters the inflight map
+@@ -172,7 +172,7 @@ int BPF_PROG(nvme_setup, struct request *req, struct nvme_command *cmd)
+ 	struct inflight_val val = {};
+ 	val.ts = now;
+ 	val.kseq = __sync_fetch_and_add(&next_kseq, 1);
+-	val.nsid = BPF_CORE_READ(cmd, common.nsid);
++	val.nsid = cmd->common.nsid;
+ 	__builtin_memcpy(val.disk, disk, sizeof(val.disk));
+ 	if (bpf_map_update_elem(&inflight, &key, &val, BPF_ANY))
+ 		__sync_fetch_and_add(&inflight_fail, 1);
+@@ -184,7 +184,7 @@ int BPF_PROG(nvme_setup, struct request *req, struct nvme_command *cmd)
+ 	}
+ 	e->ev_type = EV_CMD;
+ 	e->ts = now;
+-	e->nvme_opcode = BPF_CORE_READ(cmd, common.opcode);
++	e->nvme_opcode = cmd->common.opcode;
+ 	e->nsid = val.nsid;
+ 	e->kseq = val.kseq;
+ 	e->slba = 0;
+@@ -201,21 +201,21 @@ int BPF_PROG(nvme_setup, struct request *req, struct nvme_command *cmd)
+ 	case NVME_OP_WRITE_ZEROES:
+ 	case NVME_OP_VERIFY:
+ 	case NVME_OP_ZONE_APPEND:
+-		e->slba = BPF_CORE_READ(cmd, rw.slba);
+-		e->nlb_zero = BPF_CORE_READ(cmd, rw.length);
+-		e->control = BPF_CORE_READ(cmd, rw.control);
++		e->slba = cmd->rw.slba;
++		e->nlb_zero = cmd->rw.length;
++		e->control = cmd->rw.control;
+ 		e->geom = GEOM_RANGE;
+ 		break;
+ 	case NVME_OP_DSM:
+-		e->dsm_nr = BPF_CORE_READ(cmd, dsm.nr);
+-		e->dsm_attr = BPF_CORE_READ(cmd, dsm.attributes);
++		e->dsm_nr = cmd->dsm.nr;
++		e->dsm_attr = cmd->dsm.attributes;
+ 		e->geom = GEOM_DSM;
+ 		break;
+ 	default:
+ 		break;
+ 	}
+-	e->hwq = BPF_CORE_READ(req, mq_hctx, queue_num);
+-	e->cid = BPF_CORE_READ(req, tag);
++	e->hwq = req->mq_hctx->queue_num;
++	e->cid = req->tag;
+ 	__builtin_memcpy(e->disk, disk, sizeof(e->disk));
+ 	bpf_ringbuf_submit(e, 0);
+ 	return 0;
+@@ -244,8 +244,8 @@ int BPF_PROG(nvme_complete, struct request *req)
+ 	e->kseq = v->kseq;
+ 	e->nsid = v->nsid;
+ 	__builtin_memcpy(e->disk, v->disk, sizeof(e->disk));
+-	e->hwq = BPF_CORE_READ(req, mq_hctx, queue_num);
+-	e->cid = BPF_CORE_READ(req, tag);
++	e->hwq = req->mq_hctx->queue_num;
++	e->cid = req->tag;
+ 	/* struct nvme_request is the driver pdu directly after the request;
+ 	 * go via a scalar address (trusted-ptr arithmetic is prohibited) with a
+ 	 * CO-RE-relocated struct size. */
+-- 
+2.53.0
+

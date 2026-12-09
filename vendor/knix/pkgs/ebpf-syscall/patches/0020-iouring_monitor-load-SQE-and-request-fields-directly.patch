@@ -1,0 +1,61 @@
+From 0b6ec7b2a1fb895f94b9f99347e0f4cffeb62743 Mon Sep 17 00:00:00 2001
+From: Daniel Gomez <da.gomez@samsung.com>
+Date: Tue, 8 Dec 2026 09:35:38 +0100
+Subject: [PATCH 20/30] iouring_monitor: load SQE and request fields directly
+
+The arguments of an fexit program are BTF pointers, which a program may
+load through.  The prep programs read the five fields of the SQE and
+the ring's flags with BPF_CORE_READ(), a bpf_probe_read_kernel() call
+for each pointer hop: 14 helper calls per read or write request.  Load
+them directly, which leaves 7.
+
+Measured, synthetic: fio 3.43, 4k random read with io_uring, 4 jobs at
+iodepth 64 pinned one per CPU, 10 s, on an nvme-loop namespace over
+null_blk in a QEMU/KVM guest with 4 vCPUs on a Ryzen 7 PRO 8700GE,
+Debian's 6.18.15 kernel, the stream written to tmpfs.  Means of 4 runs,
+and of 2 more with kernel.bpf_stats_enabled=1 for the ns per run.
+Another guest ran a benchmark on the same host throughout, so
+differences of a few percent in IOPS are within the noise.
+
+                          before     after
+  prep_read, ns/run          631       461
+  on_complete, ns/run        415       411
+  fio IOPS                722855    748594
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Signed-off-by: Daniel Gomez <da.gomez@samsung.com>
+---
+ iouring_monitor.bpf.c | 15 ++++++++-------
+ 1 file changed, 8 insertions(+), 7 deletions(-)
+
+diff --git a/iouring_monitor.bpf.c b/iouring_monitor.bpf.c
+index 45dc3b0..4dd12d3 100644
+--- a/iouring_monitor.bpf.c
++++ b/iouring_monitor.bpf.c
+@@ -112,15 +112,16 @@ static __always_inline int handle_intent(struct io_kiocb *req,
+ 	if (targ_pid && tgid != targ_pid)
+ 		return 0;
+ 
+-	__u8  opcode = BPF_CORE_READ(sqe, opcode);
+-	__u64 off    = BPF_CORE_READ(sqe, off);
+-	__u32 len    = BPF_CORE_READ(sqe, len);
+-	__u64 udata  = BPF_CORE_READ(sqe, user_data);
+-	__u64 addr   = BPF_CORE_READ(sqe, addr);
++	/* fexit hands the arguments over with their types: plain loads */
++	__u8  opcode = sqe->opcode;
++	__u64 off    = sqe->off;
++	__u32 len    = sqe->len;
++	__u64 udata  = sqe->user_data;
++	__u64 addr   = sqe->addr;
+ 
+ 	/* SQPOLL? read ring ctx flags (best-effort) */
+-	struct io_ring_ctx *rctx = BPF_CORE_READ(req, ctx);
+-	__u32 rflags = rctx ? BPF_CORE_READ(rctx, flags) : 0;
++	struct io_ring_ctx *rctx = req->ctx;
++	__u32 rflags = rctx ? rctx->flags : 0;
+ 	__u8  sqpoll = (rflags & IORING_SETUP_SQPOLL) ? 1 : 0;
+ 
+ 	__u64 requested = 0, lower = 0;
+-- 
+2.53.0
+

@@ -1,0 +1,306 @@
+From eb18bb0d8ce0c911a31cb249a50100999fedee95 Mon Sep 17 00:00:00 2001
+From: Daniel Gomez <da.gomez@samsung.com>
+Date: Tue, 8 Dec 2026 09:32:54 +0100
+Subject: [PATCH 17/30] nvme_tp_monitor: filter by device number, with no name
+ in a record
+
+With --disk the setup program copied the disk's name with
+bpf_probe_read_kernel_str() and compared it to the option byte by byte,
+for every command of every disk, and then both records of a command
+carried the 16 bytes of the name the loader had been given.
+
+Compare the disk's device number instead, as the summary programs do:
+the loader reads it from sysfs.  A record of a capture of one device
+number has no name, and the loader prints the option's.  That is 56 and
+48 bytes for a command and its completion in the ring buffer, 120 with
+the two headers, where it was 152.  Filtering in the kernel on what is
+cheap to compare is what Tanel Poder's xcapture does [1].
+
+A disk with no device number keeps the old path, and so does a capture
+of every disk, where the name is the only thing that tells the records
+apart: the hidden path device of a multipath namespace, nvme0c0n1, has
+no dev attribute in sysfs.  The loader tells the two record sizes
+apart.  The output does not change.
+
+Measured, synthetic: fio 3.43, 4k random read with io_uring, 4 jobs at
+iodepth 64 pinned one per CPU, 10 s, on an nvme-loop namespace over
+null_blk in a QEMU/KVM guest with 4 vCPUs on a Ryzen 7 PRO 8700GE,
+Debian's 6.18.15 kernel, the stream written to tmpfs.  Means of 4 runs,
+and of 2 more with kernel.bpf_stats_enabled=1 for the ns per run.
+Another guest ran a benchmark on the same host throughout, so
+differences of a few percent in IOPS are within the noise.
+
+                          before     after
+  nvme_setup, ns/run         523       468
+  nvme_complete, ns/run      523       513
+  fio IOPS                581581    594906
+
+[1] https://tanelpoder.com/posts/xcapture-v3-alpha-ebpf-performance-analysis-with-duckdb/
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Signed-off-by: Daniel Gomez <da.gomez@samsung.com>
+---
+ nvme_tp_monitor.bpf.c | 78 +++++++++++++++++++++++++++++++------------
+ nvme_tp_monitor.c     | 40 ++++++++++++++++++----
+ 2 files changed, 90 insertions(+), 28 deletions(-)
+
+diff --git a/nvme_tp_monitor.bpf.c b/nvme_tp_monitor.bpf.c
+index 923dd35..b8a35dd 100644
+--- a/nvme_tp_monitor.bpf.c
++++ b/nvme_tp_monitor.bpf.c
+@@ -97,7 +97,6 @@ struct tp_cmd_event {
+ 	__u8  nvme_opcode;
+ 	__u8  geom;         /* GEOM_* */
+ 	__u16 control;      /* rw.control, CPU order; valid when geom == GEOM_RANGE */
+-	char  disk[16];     /* req->q->disk->disk_name, e.g. nvme1n1 */
+ 	__u64 kseq;         /* per-capture command number assigned at setup */
+ 	__u32 dsm_nr;       /* zero-based descriptor count; valid for GEOM_DSM */
+ 	__u32 dsm_attr;     /* DSM attributes; bit 2 is deallocate */
+@@ -114,13 +113,26 @@ struct tp_cmp_event {
+ 	__u32 nsid;
+ 	__u8  retries;      /* nvme_request.retries at completion */
+ 	__u8  _pad[3];
+-	char  disk[16];
++};
++
++/* A record names its disk, e.g. nvme1n1 from req->q->disk->disk_name,
++ * only when the capture is not of one device number: with targ_dev set
++ * every record is of the disk the loader was given.  The loader tells
++ * the two apart by the record's size. */
++struct tp_cmd_named {
++	struct tp_cmd_event ev;
++	char disk[16];
++};
++
++struct tp_cmp_named {
++	struct tp_cmp_event ev;
++	char disk[16];
+ };
+ 
+ /* What the setup probe keeps for the completion probe.  Carrying the
+  * command number, namespace and disk across lets a completion name its
+  * own setup record, so a consumer does not pair by (hwq, cid), a key
+- * the driver reuses. */
++ * the driver reuses.  The disk is empty with targ_dev set. */
+ struct inflight_val {
+ 	__u64 ts;
+ 	__u64 kseq;
+@@ -143,27 +155,38 @@ struct {
+ __u64 dropped;
+ __u64 inflight_fail;    /* setups that could not be remembered: no completion follows */
+ __u64 next_kseq;
+-volatile const char targ_disk[16];   /* empty = capture all disks */
++/* --disk as the kernel's dev_t, major << 20 | minor; 0 = see targ_disk */
++const volatile __u32 targ_dev;
++/* --disk by name, for a disk with no device number; empty = every disk */
++volatile const char targ_disk[16];
+ 
+ SEC("tp_btf/nvme_setup_cmd")
+ int BPF_PROG(nvme_setup, struct request *req, struct nvme_command *cmd)
+ {
++	struct tp_cmd_event *e;
++	char disk[16] = {};
++
+ 	if (!req || !cmd)
+ 		return 0;   /* tp_btf args are _or_null — verifier requires the check */
+ 
+-	char disk[16] = {};
+-	struct gendisk *d = req->q->disk;
+-	if (d)
+-		bpf_probe_read_kernel_str(disk, sizeof(disk), d->disk_name);
+ 	/* in-kernel disk filter: a request that never enters the inflight map
+ 	 * emits neither cmd nor cmp — foreign disks (the OS drive) cannot leak
+ 	 * into either stream or pollute latency distributions. */
+-	if (targ_disk[0]) {
+-		for (int i = 0; i < 16; i++) {
+-			if (targ_disk[i] != disk[i])
+-				return 0;
+-			if (!targ_disk[i])
+-				break;
++	struct gendisk *d = req->q->disk;
++	if (targ_dev) {
++		/* the admin queue has no disk */
++		if (!d || ((__u32)d->major << 20 | (__u32)d->first_minor) != targ_dev)
++			return 0;
++	} else {
++		if (d)
++			bpf_probe_read_kernel_str(disk, sizeof(disk), d->disk_name);
++		if (targ_disk[0]) {
++			for (int i = 0; i < 16; i++) {
++				if (targ_disk[i] != disk[i])
++					return 0;
++				if (!targ_disk[i])
++					break;
++			}
+ 		}
+ 	}
+ 
+@@ -177,7 +200,15 @@ int BPF_PROG(nvme_setup, struct request *req, struct nvme_command *cmd)
+ 	if (bpf_map_update_elem(&inflight, &key, &val, BPF_ANY))
+ 		__sync_fetch_and_add(&inflight_fail, 1);
+ 
+-	struct tp_cmd_event *e = bpf_ringbuf_reserve(&events, sizeof(*e), 0);
++	if (targ_dev) {
++		e = bpf_ringbuf_reserve(&events, sizeof(*e), 0);
++	} else {
++		struct tp_cmd_named *n = bpf_ringbuf_reserve(&events, sizeof(*n), 0);
++
++		if (n)
++			__builtin_memcpy(n->disk, disk, sizeof(n->disk));
++		e = (void *)n;
++	}
+ 	if (!e) {
+ 		__sync_fetch_and_add(&dropped, 1);
+ 		return 0;
+@@ -216,7 +247,6 @@ int BPF_PROG(nvme_setup, struct request *req, struct nvme_command *cmd)
+ 	}
+ 	e->hwq = req->mq_hctx->queue_num;
+ 	e->cid = req->tag;
+-	__builtin_memcpy(e->disk, disk, sizeof(e->disk));
+ 	bpf_ringbuf_submit(e, 0);
+ 	return 0;
+ }
+@@ -224,6 +254,8 @@ int BPF_PROG(nvme_setup, struct request *req, struct nvme_command *cmd)
+ SEC("tp_btf/nvme_complete_rq")
+ int BPF_PROG(nvme_complete, struct request *req)
+ {
++	struct tp_cmp_event *e;
++
+ 	if (!req)
+ 		return 0;
+ 	__u64 key = (__u64)(unsigned long)req;
+@@ -232,7 +264,15 @@ int BPF_PROG(nvme_complete, struct request *req)
+ 		return 0;
+ 	__u64 now = bpf_ktime_get_ns();
+ 
+-	struct tp_cmp_event *e = bpf_ringbuf_reserve(&events, sizeof(*e), 0);
++	if (targ_dev) {
++		e = bpf_ringbuf_reserve(&events, sizeof(*e), 0);
++	} else {
++		struct tp_cmp_named *n = bpf_ringbuf_reserve(&events, sizeof(*n), 0);
++
++		if (n)
++			__builtin_memcpy(n->disk, v->disk, sizeof(n->disk));
++		e = (void *)n;
++	}
+ 	if (!e) {
+ 		__sync_fetch_and_add(&dropped, 1);
+ 		bpf_map_delete_elem(&inflight, &key);
+@@ -243,7 +283,6 @@ int BPF_PROG(nvme_complete, struct request *req)
+ 	e->lat_ns = now - v->ts;
+ 	e->kseq = v->kseq;
+ 	e->nsid = v->nsid;
+-	__builtin_memcpy(e->disk, v->disk, sizeof(e->disk));
+ 	e->hwq = req->mq_hctx->queue_num;
+ 	e->cid = req->tag;
+ 	/* struct nvme_request is the driver pdu directly after the request;
+@@ -288,9 +327,6 @@ struct {
+ 	__type(value, struct summary_val);
+ } summary SEC(".maps");
+ 
+-/* --disk as the kernel's dev_t, major << 20 | minor; 0 = every disk */
+-const volatile __u32 targ_dev;
+-
+ extern void *bpf_rdonly_cast(const void *obj__ign, __u32 btf_id__k) __ksym __weak;
+ 
+ static __always_inline __u32 log2_u64(__u64 v)
+diff --git a/nvme_tp_monitor.c b/nvme_tp_monitor.c
+index da2206b..7d5b56f 100644
+--- a/nvme_tp_monitor.c
++++ b/nvme_tp_monitor.c
+@@ -38,7 +38,6 @@ struct tp_cmd_event {
+ 	unsigned char nvme_opcode;
+ 	unsigned char geom;
+ 	unsigned short control;
+-	char disk[16];
+ 	unsigned long long kseq;
+ 	unsigned int dsm_nr;
+ 	unsigned int dsm_attr;
+@@ -66,6 +65,17 @@ struct tp_cmp_event {
+ 	unsigned int nsid;
+ 	unsigned char retries;
+ 	unsigned char _pad[3];
++};
++
++/* A record carries its disk's name unless the capture is of one device
++ * number, which the kernel side then compares; see its struct. */
++struct tp_cmd_named {
++	struct tp_cmd_event ev;
++	char disk[16];
++};
++
++struct tp_cmp_named {
++	struct tp_cmp_event ev;
+ 	char disk[16];
+ };
+ 
+@@ -139,6 +149,7 @@ static unsigned long long data_len_of(const struct tp_cmd_event *e,
+ /* No line reaches 600 bytes: under 300 of names and punctuation, a disk
+  * name of 16, an opcode name of 12 and 13 numbers of at most 20 digits. */
+ #define LINE_MAX_BYTES 1024
++#define DISK_NAME_BYTES 16
+ 
+ static int handle_event(void *ctx, void *data, size_t sz)
+ {
+@@ -151,8 +162,13 @@ static int handle_event(void *ctx, void *data, size_t sz)
+ 
+ 	if (ev_type == EV_CMD && sz >= sizeof(struct tp_cmd_event)) {
+ 		const struct tp_cmd_event *e = data;
+-		if (disk_filter && strncmp(e->disk, disk_filter, sizeof(e->disk)))
+-			return 0;
++		const char *disk = disk_filter;
++
++		if (sz >= sizeof(struct tp_cmd_named)) {
++			disk = ((const struct tp_cmd_named *)data)->disk;
++			if (disk_filter && strncmp(disk, disk_filter, DISK_NAME_BYTES))
++				return 0;
++		}
+ 		/* nlb and bytes describe the LBA range and are zero when the
+ 		 * command has none; data_len is the host data transferred. */
+ 		unsigned long long nlb = e->geom == GEOM_RANGE ?
+@@ -160,7 +176,7 @@ static int handle_event(void *ctx, void *data, size_t sz)
+ 		unsigned long long range_bytes = nlb * lba_size;
+ 
+ 		p = PUT(p, "{\"event_type\":\"nvme_cmd\",\"disk\":\"");
+-		p = put_str(p, e->disk, sizeof(e->disk));
++		p = put_str(p, disk, DISK_NAME_BYTES);
+ 		p = PUT(p, "\",\"nsid\":");
+ 		p = put_u64(p, e->nsid);
+ 		p = PUT(p, ",\"seq\":");
+@@ -207,11 +223,14 @@ static int handle_event(void *ctx, void *data, size_t sz)
+ 		p = PUT(p, "}\n");
+ 	} else if (ev_type == EV_CMP && sz >= sizeof(struct tp_cmp_event)) {
+ 		const struct tp_cmp_event *e = data;
++		const char *disk = sz >= sizeof(struct tp_cmp_named) ?
++			((const struct tp_cmp_named *)data)->disk : disk_filter;
++
+ 		/* kseq names the setup record this completion belongs to; pair
+ 		 * by it.  hwq and cid stay for older consumers, but the driver
+ 		 * reuses that pair. */
+ 		p = PUT(p, "{\"event_type\":\"nvme_cmp\",\"disk\":\"");
+-		p = put_str(p, e->disk, sizeof(e->disk));
++		p = put_str(p, disk, DISK_NAME_BYTES);
+ 		p = PUT(p, "\",\"nsid\":");
+ 		p = put_u64(p, e->nsid);
+ 		p = PUT(p, ",\"kseq\":");
+@@ -571,8 +590,15 @@ int main(int argc, char **argv)
+ 	struct nvme_tp_monitor_bpf *skel = nvme_tp_monitor_bpf__open();
+ 	if (!skel) { fprintf(stderr, "open failed\n"); return 1; }
+ 	if (disk_filter) {
+-		strncpy((char *)skel->rodata->targ_disk, disk_filter,
+-			sizeof(skel->rodata->targ_disk) - 1);
++		unsigned dev;
++
++		/* A disk without a device number, as the hidden path of a
++		 * multipath namespace, is compared by name. */
++		if (!discover_dev(disk_filter, &dev))
++			skel->rodata->targ_dev = dev;
++		else
++			strncpy((char *)skel->rodata->targ_disk, disk_filter,
++				sizeof(skel->rodata->targ_disk) - 1);
+ 	}
+ 	bpf_program__set_autoload(skel->progs.nvme_sum_cast, false);
+ 	bpf_program__set_autoload(skel->progs.nvme_sum_probe, false);
+-- 
+2.53.0
+

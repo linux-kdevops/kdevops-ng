@@ -1,0 +1,147 @@
+From ee06eb9b894ee4617ab075095652f2fc6ceec374 Mon Sep 17 00:00:00 2001
+From: Daniel Gomez <da.gomez@samsung.com>
+Date: Tue, 8 Dec 2026 09:35:56 +0100
+Subject: [PATCH 23/30] iouring_monitor: read the ring on a timer, with no
+ wakeup per record
+
+The stream's programs wake the reader from nearly every record, as
+those of nvme_tp_monitor did.  Submit with BPF_RB_NO_WAKEUP and read
+the ring with ring_buffer__consume() 1 ms after a read that found
+records and 10 ms after one that found none, as that monitor does now.
+The 8 MiB of the ring hold 10 ms of records up to 3 million requests a
+second.  The summary mode does not use the ring.
+
+Measured, synthetic: fio 3.43, 4k random read with io_uring, 4 jobs at
+iodepth 64 pinned one per CPU, 10 s, on an nvme-loop namespace over
+null_blk in a QEMU/KVM guest with 4 vCPUs on a Ryzen 7 PRO 8700GE,
+Debian's 6.18.15 kernel, the stream written to tmpfs.  Means of 4 runs,
+and of 2 more with kernel.bpf_stats_enabled=1 for the ns per run, in
+another boot of the guest than the numbers of the changes before this
+one.  Another guest ran a benchmark on the same host throughout.
+
+                                  before     after
+  prep_read, ns/run                  366       303
+  iou_complete, ns/run               296       231
+  monitor, CPU ns/I/O                644       480
+  monitor, context switches/run    45981     12814
+  runs that dropped records       2 of 4    0 of 4
+  fio IOPS                        758227    697056
+
+The programs, the monitor's CPU time and the drops go down and the IOPS
+go down with them, by 8%, which nothing measured here explains.  The
+monitor taking a CPU from fio is not it: in another boot, with 3 fio
+jobs and a CPU left to the monitor, the runs gave 723380 before,
+dropping 856516 records a run, and 684073 after, dropping 170540.  The
+two runs of the table that dropped before this change lost 142226 and
+71553 records of 15 million.  A period of 10 ms whatever the read found
+gave fewer IOPS still, 649018 in a third boot where this gave 721316.
+
+With no monitor the runs of the table gave 822168 IOPS and with the
+stream as it was before these changes 605130, dropping records in
+every run: it cost 26.4% of them and costs 15.2% now.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Signed-off-by: Daniel Gomez <da.gomez@samsung.com>
+---
+ iouring_monitor.bpf.c | 11 +++++++++--
+ iouring_monitor.c     | 18 +++++++++++++++++-
+ man/iouring_monitor.1 |  6 ++++++
+ 3 files changed, 32 insertions(+), 3 deletions(-)
+
+diff --git a/iouring_monitor.bpf.c b/iouring_monitor.bpf.c
+index b0f2c58..5a03def 100644
+--- a/iouring_monitor.bpf.c
++++ b/iouring_monitor.bpf.c
+@@ -71,6 +71,13 @@ struct iou_inflight {
+ 	__u8  valid;
+ };
+ 
++/*
++ * Records are submitted with BPF_RB_NO_WAKEUP: the loader reads the ring
++ * on a timer. Left to itself the kernel wakes the reader from each submit
++ * that finds the ring read up to that record, so a reader that keeps up
++ * is woken, and the submitting CPU interrupted, each time it has emptied
++ * the ring. See Documentation/bpf/ringbuf.rst.
++ */
+ struct {
+ 	__uint(type, BPF_MAP_TYPE_RINGBUF);
+ 	__uint(max_entries, 8 * 1024 * 1024);
+@@ -201,7 +208,7 @@ static __always_inline int handle_intent(struct io_kiocb *req,
+ 	e->requested_bytes_lower = lower;
+ 	e->cgroup_id = bpf_get_current_cgroup_id();
+ 	bpf_get_current_comm(&e->comm, sizeof(e->comm));
+-	bpf_ringbuf_submit(e, 0);
++	bpf_ringbuf_submit(e, BPF_RB_NO_WAKEUP);
+ 	return 0;
+ }
+ 
+@@ -260,7 +267,7 @@ static __always_inline int handle_complete(__u64 reqp, int res)
+ 	e->requested_bytes = fl->requested;
+ 	e->requested_bytes_lower = fl->lower;
+ 	e->latency_ns = ts - fl->submit_ns;
+-	bpf_ringbuf_submit(e, 0);
++	bpf_ringbuf_submit(e, BPF_RB_NO_WAKEUP);
+ 
+ 	bpf_map_delete_elem(&inflight, &reqp);
+ 	return 0;
+diff --git a/iouring_monitor.c b/iouring_monitor.c
+index 9a85e34..bf050f3 100644
+--- a/iouring_monitor.c
++++ b/iouring_monitor.c
+@@ -87,6 +87,14 @@ static const char *opname(unsigned int op)
+  * comm of 16, an opcode name of 11, the words of three fields and 12
+  * numbers of at most 20 digits. */
+ #define LINE_MAX_BYTES 1024
++/*
++ * The ring is read this long after a read that found records, and ten
++ * times as long after one that found none. Its 8 MiB hold the 10 ms an
++ * idle reader can be late up to 800 MB/s, which is 3 million requests a
++ * second at the 256 bytes an intent and its completion take.
++ */
++#define READ_PERIOD_NS 1000000L
++#define IDLE_PERIOD_NS (10 * READ_PERIOD_NS)
+ 
+ static int handle_event(void *ctx, void *data, size_t sz)
+ {
+@@ -412,12 +420,20 @@ int main(int argc, char **argv)
+ 
+ 	time_t start = time(NULL);
+ 	while (!stop) {
+-		int n = ring_buffer__poll(rb, 200 /* ms */);
++		/* The programs do not wake a reader; see the events map. */
++		int n = ring_buffer__consume(rb);
++		const struct timespec nap = {
++			.tv_nsec = n > 0 ? READ_PERIOD_NS : IDLE_PERIOD_NS,
++		};
+ 		if (n < 0 && n != -EINTR) { fprintf(stderr, "poll err %d\n", n); break; }
+ 		if (dur && difftime(time(NULL), start) >= dur) break;
++		nanosleep(&nap, NULL);
+ 	}
+ 
+ 	sd_notify_stopping("iouring_monitor");
++	/* what was submitted since the last read */
++	iouring_monitor_bpf__detach(skel);
++	ring_buffer__consume(rb);
+ 
+ 	/* report drops */
+ 	unsigned long long drops = 0, v;
+diff --git a/man/iouring_monitor.1 b/man/iouring_monitor.1
+index 3d009bf..ae9b833 100644
+--- a/man/iouring_monitor.1
++++ b/man/iouring_monitor.1
+@@ -17,6 +17,12 @@ does not trace
+ It can restrict process-scoped events to one process and writes a final drop
+ record so consumers can reject an incomplete capture.
+ .PP
++The programs of the event stream do not wake the tool.  It reads the ring
++buffer a millisecond after a read that found records and 10 milliseconds
++after one that found none, so a record is written up to that long after
++its event, and a tool with nothing to read still wakes a hundred times a
++second.
++.PP
+ With
+ .B \-\-summary
+ it writes no record per event.  The kernel counts requests and completions
+-- 
+2.53.0
+

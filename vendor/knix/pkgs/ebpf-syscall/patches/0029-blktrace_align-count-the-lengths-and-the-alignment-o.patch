@@ -1,0 +1,154 @@
+From 837e733e25f05deaa3e2b2170453ab41bd18d06c Mon Sep 17 00:00:00 2001
+From: Daniel Gomez <da.gomez@samsung.com>
+Date: Wed, 9 Dec 2026 09:14:11 +0100
+Subject: [PATCH 29/30] blktrace_align: count the lengths and the alignment of
+ each length
+
+As bincap_decode.py --align now does for a binary capture: size_log2 in
+each blktrace_alignment line, and a blktrace_size_alignment line for
+each device, operation and exact length, with its count and both_log2.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Signed-off-by: Daniel Gomez <da.gomez@samsung.com>
+---
+ analyzers/blktrace_align.py  | 53 ++++++++++++++++++++++++++++--------
+ tests/test_blktrace_align.py |  8 +++++-
+ 2 files changed, 49 insertions(+), 12 deletions(-)
+
+diff --git a/analyzers/blktrace_align.py b/analyzers/blktrace_align.py
+index 9726399..870f41c 100755
+--- a/analyzers/blktrace_align.py
++++ b/analyzers/blktrace_align.py
+@@ -14,7 +14,8 @@ divides a request's first byte, its length, and both.  The last is the
+ alignment blkalgn reports from block_rq_issue (libbpf-tools/blkalgn.c,
+ Copyright (c) 2024 Samsung, by Daniel Gomez), and the method is taken
+ from it.  D, the default, is that event: a request sent to the driver.
+-Q is a bio queued, before any merge or split.
++Q is a bio queued, before any merge or split.  The lengths are counted
++too, by power of two and each with the alignment of its requests.
+ """
+ from __future__ import annotations
+ 
+@@ -106,8 +107,14 @@ def traces(path: str):
+         yield (action & 0xFFFF, action >> TC_SHIFT, device, sector, length)
+ 
+ 
++def size_slot(value: int) -> int:
++    """floor(log2(value)) of a length that is not zero."""
++    return min(value.bit_length() - 1, ALIGN_SLOTS - 1)
++
++
+ def collect(paths, action: int):
+-    """{(device, class): [count, start slots, length slots, both slots]}"""
++    """{(device, class): [count, start slots, length slots, both slots,
++    size slots, {bytes: [count, both slots]}]}"""
+     result: dict[tuple[int, str], list] = {}
+     for path in paths:
+         for act, category, device, sector, length in traces(path):
+@@ -120,12 +127,19 @@ def collect(paths, action: int):
+             if entry is None:
+                 entry = result[(device, cls)] = [
+                     0, [0] * ALIGN_SLOTS, [0] * ALIGN_SLOTS,
+-                    [0] * ALIGN_SLOTS]
++                    [0] * ALIGN_SLOTS, [0] * ALIGN_SLOTS, {}]
+             start = sector << 9
++            both = align_slot(start | length)
+             entry[0] += 1
+             entry[1][align_slot(start)] += 1
+             entry[2][align_slot(length)] += 1
+-            entry[3][align_slot(start | length)] += 1
++            entry[3][both] += 1
++            entry[4][size_slot(length)] += 1
++            size = entry[5].get(length)
++            if size is None:
++                size = entry[5][length] = [0, [0] * ALIGN_SLOTS]
++            size[0] += 1
++            size[1][both] += 1
+     return result
+ 
+ 
+@@ -133,7 +147,7 @@ def hist_json(slots) -> str:
+     return "[" + ",".join(map(str, slots)) + "]"
+ 
+ 
+-def table(title: str, count: int, start, length, both, out) -> None:
++def table(title: str, count: int, start, length, both, sizes, out) -> None:
+     out.write(f"{title}: {count} requests\n")
+     out.write(f"  {'bytes':>12} {'start':>12} {'length':>12} {'both':>12}\n")
+     for slot in range(ALIGN_SLOTS):
+@@ -141,6 +155,11 @@ def table(title: str, count: int, start, length, both, out) -> None:
+             label = f"{1 << slot}" + ("+" if slot == ALIGN_SLOTS - 1 else "")
+             out.write(f"  {label:>12} {start[slot]:>12} {length[slot]:>12} "
+                       f"{both[slot]:>12}\n")
++    out.write(f"  {'size':>12} {'requests':>12}  both\n")
++    for size in sorted(sizes):
++        parts = " ".join(f"{1 << slot}:{n}"
++                         for slot, n in enumerate(sizes[size][1]) if n)
++        out.write(f"  {size:>12} {sizes[size][0]:>12}  {parts}\n")
+ 
+ 
+ def main(argv=None) -> int:
+@@ -166,22 +185,34 @@ def main(argv=None) -> int:
+         return 1
+     out = sys.stdout
+     first = min(gran.bit_length() - 1, ALIGN_SLOTS - 1)
+-    for (device, cls) in sorted(
+-            result, key=lambda k: (k[0], CLASSES.index(k[1]))):
+-        count, start, length, both = result[(device, cls)]
++    order = sorted(result, key=lambda k: (k[0], CLASSES.index(k[1])))
++    for (device, cls) in order:
++        count, start, length, both, size, sizes = result[(device, cls)]
+         dev = f"{device >> MINORBITS},{device & ((1 << MINORBITS) - 1)}"
+         if args.table:
+             table(f"{dev} {args.action} {cls}", count, start, length, both,
+-                  out)
++                  sizes, out)
+             continue
+         out.write(
+             '{"event_type":"blktrace_alignment","dev":"%s","action":"%s",'
+             '"op_class":"%s","count":%d,"granularity":%d,'
+             '"start_aligned":%d,"len_aligned":%d,"both_aligned":%d,'
+-            '"start_log2":%s,"len_log2":%s,"both_log2":%s}\n'
++            '"start_log2":%s,"len_log2":%s,"both_log2":%s,"size_log2":%s,'
++            '"sizes":%d,"size_overflow":0}\n'
+             % (dev, args.action, cls, count, gran, sum(start[first:]),
+                sum(length[first:]), sum(both[first:]), hist_json(start),
+-               hist_json(length), hist_json(both)))
++               hist_json(length), hist_json(both), hist_json(size),
++               len(sizes)))
++    for (device, cls) in order if not args.table else ():
++        sizes = result[(device, cls)][5]
++        dev = f"{device >> MINORBITS},{device & ((1 << MINORBITS) - 1)}"
++        for size in sorted(sizes):
++            out.write(
++                '{"event_type":"blktrace_size_alignment","dev":"%s",'
++                '"action":"%s","op_class":"%s","bytes":%d,"count":%d,'
++                '"both_log2":%s}\n'
++                % (dev, args.action, cls, size, sizes[size][0],
++                   hist_json(sizes[size][1])))
+     return 0
+ 
+ 
+diff --git a/tests/test_blktrace_align.py b/tests/test_blktrace_align.py
+index ae21d7f..986f1fc 100644
+--- a/tests/test_blktrace_align.py
++++ b/tests/test_blktrace_align.py
+@@ -55,8 +55,14 @@ class BlktraceAlignTest(unittest.TestCase):
+         result = MODULE.collect([cpu0, cpu1], MODULE.TA["D"])
+         self.assertEqual(sorted(cls for _, cls in result),
+                          ["discard", "read", "write"])
+-        count, start, length, both = result[(DEV, "read")]
++        count, start, length, both, size, sizes = result[(DEV, "read")]
+         self.assertEqual(count, 3)
++        self.assertEqual((size[12], size[13]), (2, 1))
++        self.assertEqual(sorted(sizes), [4096, 8192])
++        self.assertEqual((sizes[4096][0], sizes[4096][1][12],
++                          sizes[4096][1][9], sizes[8192][1][13]),
++                         (2, 1, 1, 1))
++        self.assertEqual(result[(DEV, "write")][4][10], 1)     # 1536
+         self.assertEqual((start[12], start[9], start[31]), (1, 1, 1))
+         self.assertEqual((length[12], length[13]), (2, 1))
+         self.assertEqual((both[12], both[9], both[13]), (1, 1, 1))
+-- 
+2.53.0
+
