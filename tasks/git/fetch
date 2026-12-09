@@ -7,11 +7,14 @@
 ## added at it:
 ##
 ##   tasks/git/fetch --directory ~/linux
-##
-## It runs no unit and leaves no record: git writes the repository of
-## DIR, which is not the tree's build/ that a unit may write.
-. "$(dirname "$0")/../common/task"
-: "${directory:?}"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --directory ] || [ $# -lt 2 ] || [ "${3---}" != -- ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+directory=$2
+shift 2
+[ $# -eq 0 ] || shift
 
-transcript
-git -C "$directory" fetch --all "${arguments[@]}"
+PS4='$ ' && set -o xtrace
+git -C "$directory" fetch --all "$@"

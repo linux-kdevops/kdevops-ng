@@ -4,7 +4,7 @@
 # samples of two shapes apart.
 tasks/libguestfs/blktests
 tasks/libguestfs/files/blktests/units/*
-tasks/libguestfs/files/images/*
+tasks/libguestfs/files/images/*/*
 tasks/libguestfs/files/profiles/*/blktests
 tasks/libguestfs/files/profiles/*/fio
 tasks/libguestfs/files/sysusers/blktests.conf

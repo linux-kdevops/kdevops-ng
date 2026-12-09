@@ -9,8 +9,13 @@
 ##
 ##   tasks/knix/machine --machine fio-mam-series --directory ~/linux \
 ##       --closure guest
-. "$(dirname "$0")/../common/task"
-: "${machine:?} ${directory:?} ${closure:?}"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --machine ] || [ "${3-}" != --directory ] ||
+	[ "${5-}" != --closure ] || [ $# -ne 6 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+machine=$2 directory=$4 closure=$6
 directory=$(realpath "$directory")
 # sed reads &, | and \ in a replacement. Bash reads & in its own only
 # from 5.2, so sed escapes them.
@@ -21,9 +26,11 @@ families=$(realpath "$(dirname "$0")/../qemu-system")/files/families
 family=${machine%%-*}
 cmdline=$(sed --quiet "/^[^#]/p" "$families/$family/cmdline" 2>/dev/null || true)
 state=${XDG_STATE_HOME:-$HOME/.local/state}/knix/$closure
-. "$(dirname "$0")/../common/machine"
+config=${XDG_CONFIG_HOME:-$HOME/.config}/qemu/systemd
+# From the name, so two tasks at once take no number twice.
+cid=$((16#$(printf '%s' "$machine" | sha256sum | cut --characters=1-7) + 3))
 
-transcript
+PS4='$ ' && set -o xtrace
 # The store path, not the link: a later build moves the link.
 system=$(readlink --verbose "$state/closure")
 mkdir --parents --verbose "$config" "$state/machines"

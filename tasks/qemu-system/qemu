@@ -10,12 +10,17 @@
 ##
 ##   tasks/qemu-system/qemu --machine blktests-nvme-tcp-series \
 ##       --directory ~/qemu
-. "$(dirname "$0")/../common/task"
-: "${machine:?} ${directory:?}"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --machine ] || [ "${3-}" != --directory ] ||
+	[ $# -ne 4 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+machine=$2 directory=$4
 binary=$(realpath "$directory")/build/qemu-system-$(uname --machine)
 config=${XDG_CONFIG_HOME:-$HOME/.config}/qemu/systemd/$machine.qemu.d
 
-transcript
+PS4='$ ' && set -o xtrace
 mkdir --parents --verbose "$config"
 printf '[VM]\nQEMUBinary=%s\n' "$binary" | tee "$config/20-qemu.conf.new"
 mv --force --verbose "$config/20-qemu.conf.new" "$config/20-qemu.conf"

@@ -49,6 +49,19 @@ params:
         description: >-
           The PCI address of a device of the host the machine takes
           through VFIO, or none.
+      NVMET_TRTYPES:
+        type: string
+        default: ""
+        description: >-
+          The transports of blktests' nvme tests in a machine of the
+          blktests family, as blktests reads them. Empty runs all four.
+      HOST_OPTIONS:
+        type: string
+        default: ""
+        description: >-
+          The config of the section a machine of the fstests family
+          runs, a file of the machine as fstests reads it:
+          /etc/fstests/nfs_v42.config. The machine runs nothing without.
 
 steps:
   - id: qemu_system_family
@@ -68,7 +81,7 @@ steps:
       skipped: true
 
   - id: qemu_system_drop_in
-    run: tasks/qemu-system/drop-in --machine "${machine}" --file ${drop_in}
+    run: tasks/qemu-system/drop-in --machine "${machine}" --file "${drop_in}"
     preconditions:
       - condition: "${drop_in}"
         expected: "re:^(/dev/null)?$"
@@ -98,3 +111,29 @@ steps:
       tasks/libguestfs/overlay
       --file ${steps.qemu_system_state_directory.outputs.directory}/work.qcow2
       --backing ~/.local/state/machines/${disk}-${distribution}/work.qcow2
+
+  # The unit of a group reads blktests' variables from this file, and
+  # the overlay made anew holds none.
+  - id: libguestfs_write
+    run: >-
+      tasks/libguestfs/write
+      --add ${steps.qemu_system_state_directory.outputs.directory}/work.qcow2
+      --write "/etc/blktests/environment:NVMET_TRTYPES=${NVMET_TRTYPES}"
+    preconditions:
+      - condition: "${family}/${NVMET_TRTYPES}"
+        expected: "re:^blktests/.+$"
+    continue_on:
+      skipped: true
+
+  # The units of a run read fstests' HOST_OPTIONS from this file, and
+  # the overlay made anew holds none.
+  - id: libguestfs_write_fstests
+    run: >-
+      tasks/libguestfs/write
+      --add ${steps.qemu_system_state_directory.outputs.directory}/work.qcow2
+      --write "/etc/fstests/environment:HOST_OPTIONS=${HOST_OPTIONS}"
+    preconditions:
+      - condition: "${family}/${HOST_OPTIONS}"
+        expected: "re:^fstests/.+$"
+    continue_on:
+      skipped: true

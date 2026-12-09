@@ -6,13 +6,15 @@
 ## included:
 ##
 ##   tasks/kernel/mrproper --directory ~/linux
-##
-## Its tool's output goes to stdout and stderr in
-## build/logs/kernel-mrproper/ of DIR.
-. "$(dirname "$0")/../common/task"
-. "$(dirname "$0")/../common/kbuild"
-. "$(dirname "$0")/../common/unit"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --directory ] || [ $# -lt 2 ] || [ "${3---}" != -- ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+directory=$(realpath "$2")
+shift 2
+[ $# -eq 0 ] || shift
 
-transcript
-"${unit[@]}" "${make[@]}" mrproper "${arguments[@]}"
-rm --force --verbose "$build/.config.name"
+PS4='$ ' && set -o xtrace
+make --directory="$directory" O=build mrproper "$@"
+rm --force --verbose "$directory"/build/.config.{name,fragments}

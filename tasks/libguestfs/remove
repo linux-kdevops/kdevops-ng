@@ -7,10 +7,14 @@
 ##
 ##   tasks/libguestfs/remove \
 ##       --directory ~/.local/state/machines/blktests-debian-14
-. "$(dirname "$0")/../common/task"
-: "${directory:?}"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --directory ] || [ $# -ne 2 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+directory=$2
 
-transcript
+PS4='$ ' && set -o xtrace
 # An overlay that was cut leaves work.qcow2.new, and rmdir fails on it.
 rm --force --verbose "$directory"/work.qcow2 "$directory"/*.new
 rm --recursive --force --verbose "$directory/layers"

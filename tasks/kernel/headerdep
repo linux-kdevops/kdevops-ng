@@ -7,17 +7,17 @@
 ## what it finds and exits 0:
 ##
 ##   tasks/kernel/headerdep --directory ~/linux --file include/linux/init.h
-##
-## Its tool's output goes to stdout and stderr in
-## build/logs/kernel-headerdep/FILE/ of DIR.
-. "$(dirname "$0")/../common/task"
-: "${file:?}"
-check=headerdep
-. "$(dirname "$0")/../common/kbuild"
-. "$(dirname "$0")/../common/checks"
-# headerdep.pl reports on its standard output.
-outputs=(stdout stderr)
-. "$(dirname "$0")/../common/unit"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --directory ] || [ "${3-}" != --file ] || [ $# -lt 4 ] ||
+	[ "${5---}" != -- ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+directory=$(realpath "$2") file=$4
+shift 4
+[ $# -eq 0 ] || shift
 
-transcript
-"${unit[@]}" scripts/headerdep.pl -I include "$file" "${arguments[@]}"
+PS4='$ ' && set -o xtrace
+# The script is the tree's, which names it from its top.
+cd "$directory"
+scripts/headerdep.pl -I include "$file" "$@"

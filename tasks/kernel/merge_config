@@ -8,33 +8,42 @@
 ##   tasks/kernel/merge_config --directory ~/linux --profile xfs-filesystem
 ##   tasks/kernel/merge_config --directory ~/linux \
 ##       --profile block-layer+nvm-express-driver
-##
-## Its tool's output goes to stdout and stderr in
-## build/logs/kernel-merge_config/ of DIR.
-. "$(dirname "$0")/../common/task"
-: "${profile:?}"
-. "$(dirname "$0")/../common/kbuild"
-# commands.json lists no argv for merge_config.sh, so --output names the
-# record.
-record=(--command "scripts/kconfig/merge_config.sh -n -O build"
-	--arguments-file build/.config.fragments "${config[@]}"
-	--output=merge_config.sh.json)
-. "$(dirname "$0")/../common/unit"
-
-files=$(dirname "$0")/files
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --directory ] || [ "${3-}" != --profile ] || [ $# -lt 4 ] ||
+	[ "${5---}" != -- ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+directory=$2 profile=$4
+shift 4
+[ $# -eq 0 ] || shift
+files=$(realpath "$(dirname "$0")")/files
 configs=$(realpath "$(dirname "$0")/../../vendor/kfragments/kernel/configs")
 arch=${ARCH:-$(uname --machine | sed 's/aarch64/arm64/;s/riscv64/riscv/')}
 IFS=+ read -r -a names <<<"$profile"
 lists=$(sed '/^#/d' "${names[@]/#/$files/profiles/}" && echo core/localversion.config)
-mapfile -t fragments < <(grep --fixed-strings --line-regexp --file=<(echo "$lists") "$files/fragments")
+# grep below takes what it finds and says nothing of a name it does not.
+if unknown=$(grep --fixed-strings --line-regexp --invert-match --file="$files/fragments" <<<"$lists"); then
+	echo "not in $files/fragments: $unknown" >&2
+	exit 1
+fi
+# A process substitution would hide grep's failure.
+selected=$(grep --fixed-strings --line-regexp --file=<(echo "$lists") "$files/fragments")
+mapfile -t fragments <<<"$selected"
 fragments=("${fragments[@]//\$\{ARCH\}/$arch}")
 fragments=("${fragments[@]/#/build/kfragments/}")
 
-transcript
+PS4='$ ' && set -o xtrace
+# merge_config.sh is a script of the tree, which names it from its top.
+cd "$directory"
+mkdir --parents --verbose build
 # The link keeps this host's paths out of the log and the record.
-ln --symbolic --force --no-dereference --verbose "$configs" "$build/kfragments"
-echo "$profile" | tee "$build/.config.name"
-printf '%s\n' "${fragments[@]}" | tee "$build/.config.fragments"
+ln --symbolic --force --no-dereference --verbose "$configs" build/kfragments
+# A run that fails would leave the names of another configuration.
+rm --force --verbose build/.config.{name,fragments}
 # No -y, though kfragments recommends it with a builtin/ fragment: a
 # builtin fragment wins by coming after the one it overrides.
-"${unit[@]}" scripts/kconfig/merge_config.sh -n -O build "${arguments[@]}" "${fragments[@]}"
+scripts/kconfig/merge_config.sh -n -O build "$@" "${fragments[@]}"
+# A record names the configuration by these files.
+echo "$profile" | tee build/.config.name
+printf '%s\n' "${fragments[@]}" | tee build/.config.fragments

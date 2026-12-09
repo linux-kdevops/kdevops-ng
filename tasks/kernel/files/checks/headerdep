@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+--command
+scripts/headerdep.pl -I include {file}
+--output
+headerdep.pl/{file}.json
+--skip
+No rule to make target '[^']*'[.]  Stop[.]$

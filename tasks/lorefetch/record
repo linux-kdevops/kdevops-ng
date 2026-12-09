@@ -1,20 +1,24 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/lorefetch/record --directory DIR --profile NAME
+## Usage: tasks/lorefetch/record --directory DIR --maildir DIR
 ##
-## File as records the series that tasks/lorefetch/fetch fetched for
-## the kernel profile NAME and the Linux tree DIR:
+## File as records the series that tasks/lorefetch/fetch fetched into
+## the maildir, for the Linux tree DIR:
 ##
-##   tasks/lorefetch/record --directory ~/linux --profile nvm-express-driver
-##
-## Its tool's output goes to stdout and stderr in
-## build/logs/lorefetch-record/ of DIR.
-. "$(dirname "$0")/../common/task"
-. "$(dirname "$0")/../common/lore"
-settings=(--property=ReadOnlyPaths="$directory"
-	--property=StateDirectory=krecords)
-. "$(dirname "$0")/../common/unit"
+##   tasks/lorefetch/record --directory ~/linux \
+##       --maildir ~/.local/state/lore/nvm-express-driver
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --directory ] || [ "${3-}" != --maildir ] || [ $# -ne 4 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+directory=$(realpath "$2") maildir=$4
+tasks=$(realpath "$(dirname "$0")/..")
+query=$(<"$directory/build/logs/lorefetch-fetch/query")
 
-transcript
-"${unit[@]}" krecord lore --maildir "$maildir" --query "$query" \
-	--tools build/logs/lorefetch-fetch/tools "${producer[@]}"
+PS4='$ ' && set -o xtrace
+# krecord reads the tree's commit from the tree.
+cd "$directory"
+krecord lore --maildir "$maildir" --query "$query" \
+	--tools build/logs/lorefetch-fetch/tools \
+	--producer kdevops-ng --producer-tree "$tasks"

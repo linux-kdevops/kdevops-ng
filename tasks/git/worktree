@@ -8,13 +8,15 @@
 ##
 ##   tasks/git/worktree --directory ~/linux --path ~/wt/series \
 ##       --commit-ish HEAD
-##
-## It runs no unit and leaves no record: git writes the repository of
-## DIR, which is not the tree's build/ that a unit may write.
-. "$(dirname "$0")/../common/task"
-: "${directory:?} ${path:?} ${commit_ish:?}"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --directory ] || [ "${3-}" != --path ] ||
+	[ "${5-}" != --commit-ish ] || [ $# -ne 6 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+directory=$2 path=$4 commit_ish=$6
 
-transcript
+PS4='$ ' && set -o xtrace
 # git writes PATH/.git first and then checks the files out, so a run cut
 # in between leaves a PATH that looks done. The checkout is made at
 # PATH.new and moved last; a rerun takes a cut one away.

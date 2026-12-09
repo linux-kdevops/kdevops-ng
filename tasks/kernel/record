@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/kernel/record --directory DIR --check NAME --unit DIR [-- ARGUMENT...]
+##
+## File the record of a run of the check NAME of tasks/kernel in the
+## Linux tree in DIR, which tasks/systemd/run left in the directory --unit
+## names. ARGUMENT is what the check looked at, as krecord run takes it:
+## --file FILE, --range RANGE, or nothing for a check of the whole tree:
+##
+##   tasks/kernel/record --directory ~/linux --check sparse \
+##       --unit ~/linux/build/logs/kernel-sparse/init/main.o -- \
+##       --file init/main.o
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --directory ] || [ "${3-}" != --check ] ||
+	[ "${5-}" != --unit ] || [ $# -lt 6 ] || [ "${7---}" != -- ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+directory=$2 check=$4 unit=$(realpath "$6")
+shift 6
+[ $# -eq 0 ] || shift
+files=$(realpath "$(dirname "$0")")/files
+tasks=$(realpath "$(dirname "$0")/..")
+if [[ $check == */* ]] || [ ! -f "$files/checks/$check" ]; then
+	echo "$0: $check is no check of tasks/kernel" >&2
+	exit 2
+fi
+lines=$(sed '/^#/d' "$files/checks/$check")
+mapfile -t record <<<"$lines"
+outputs=(--output-file "$unit/stderr")
+! grep --quiet --line-regexp --fixed-strings "$check" "$files/stdout" ||
+	outputs=(--output-file "$unit/stdout" "${outputs[@]}")
+
+PS4='$ ' && set -o xtrace
+# krecord reads the tree's commit and its .config from the tree.
+cd "$directory"
+krecord run --unit "$unit/stderr" "${outputs[@]}" \
+	--producer kdevops-ng --producer-tree "$tasks" "${record[@]}" "$@"
+# The record is written of a run that failed too, and its status then
+# ends the workflow here.
+status=$(sed --quiet 's/^unit: EXIT_STATUS=//p' "$unit/stderr" | tail --lines=1)
+[[ $status =~ ^[0-9]+$ ]] || status=1
+exit "$status"

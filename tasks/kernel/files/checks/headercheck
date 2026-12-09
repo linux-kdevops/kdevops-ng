@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+--command
+make HEADER_CHECK={file} headercheck
+--config
+build/.config
+--configuration-file
+build/.config.name
+--output
+headercheck/{file}.json
+--skip
+No rule to make target '[^']*'[.]  Stop[.]$

@@ -25,17 +25,65 @@ params:
 
 steps:
   - id: kernel_merge_config
-    run: tasks/kernel/merge_config --directory ${directory} --profile "${profile}"
+    run: >-
+      tasks/systemd/run
+      --directory ${directory}/build/logs/kernel-merge_config
+      --property=ReadOnlyPaths=${directory}
+      --property=ReadWritePaths=${directory}/build
+      --setenv=LLVM=${LLVM} --
+      tasks/kernel/merge_config --directory ${directory} --profile "${profile}"
+    continue_on:
+      failed: true
+
+  - id: krecords_merge_config
+    run: >-
+      tasks/krecords/run --directory ${directory}
+      --unit ${directory}/build/logs/kernel-merge_config --
+      --command "scripts/kconfig/merge_config.sh -n -O build"
+      --arguments-file build/.config.fragments --config build/.config
+      --configuration-file build/.config.name --output=merge_config.sh.json
 
   - id: kernel_build
-    run: tasks/kernel/build --directory ${directory}
+    run: >-
+      tasks/systemd/run
+      --directory ${directory}/build/logs/kernel-build
+      --property=ReadOnlyPaths=${directory}
+      --property=ReadWritePaths=${directory}/build
+      --setenv=LLVM=${LLVM} --
+      tasks/kernel/build --directory ${directory}
+    continue_on:
+      failed: true
+
+  - id: krecords_build
+    run: >-
+      tasks/krecords/run --directory ${directory}
+      --unit ${directory}/build/logs/kernel-build --
+      --command make --config build/.config
+      --configuration-file build/.config.name
 
   - id: kernel_modules_install
-    run: tasks/kernel/modules_install --directory ${directory}
+    run: >-
+      tasks/systemd/run
+      --directory ${directory}/build/logs/kernel-modules_install
+      --property=ReadOnlyPaths=${directory}
+      --property=ReadWritePaths=${directory}/build
+      --setenv=LLVM=${LLVM} --
+      tasks/kernel/modules_install --directory ${directory}
 
   - id: dracut_initrd
-    run: tasks/dracut/initrd --directory ${directory}
+    run: >-
+      tasks/systemd/run
+      --directory ${directory}/build/logs/dracut-initrd
+      --property=ReadOnlyPaths=${directory}
+      --property=ReadWritePaths=${directory}/build --
+      tasks/dracut/initrd --directory ${directory}
 
   # For the editor of whoever works on the tree.
   - id: kernel_compile_commands
-    run: tasks/kernel/compile_commands --directory ${directory}
+    run: >-
+      tasks/systemd/run
+      --directory ${directory}/build/logs/kernel-compile_commands
+      --property=ReadOnlyPaths=${directory}
+      --property=ReadWritePaths=${directory}/build
+      --setenv=LLVM=${LLVM} --
+      tasks/kernel/compile_commands --directory ${directory}

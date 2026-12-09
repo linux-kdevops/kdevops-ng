@@ -6,14 +6,19 @@
 ## store, and none of the host's. Only a host with Nix runs it:
 ##
 ##   tasks/nix/develop
-. "$(dirname "$0")/../common/task"
+set -o errexit -o nounset -o pipefail
+if [ "${1---}" != -- ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+[ $# -eq 0 ] || shift
 checkout=$(realpath "$(dirname "$0")/../..")
 
-transcript
+PS4='$ ' && set -o xtrace
 # --rcfile would read the host's /etc/bashrc first, and --norc reads no
 # file, so the shell reads its own at the first prompt.
 exec nix develop "$checkout" --ignore-env --keep-env-var HOME \
 	--keep-env-var XDG_RUNTIME_DIR --keep-env-var DBUS_SESSION_BUS_ADDRESS \
 	--keep-env-var XDG_STATE_HOME --keep-env-var NIX_SSL_CERT_FILE \
-	--keep-env-var TERM "${arguments[@]}" --command \
+	--keep-env-var TERM "$@" --command \
 	env PROMPT_COMMAND=". '$checkout/tasks/nix/files/bashrc'" bash --norc

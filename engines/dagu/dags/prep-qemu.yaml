@@ -4,6 +4,10 @@ description: >-
   the series' worktree, and have machines run it: no check and no test
   (docs/engines/dagu.rst).
 working_dir: ../../..
+# A workflow that this one runs gets an input as it is written here, and
+# Dagu expands the home in a variable of its own.
+env:
+  - B4: ${HOME}/.local/state/b4
 type: chain
 params:
   schema:
@@ -36,13 +40,13 @@ steps:
   - id: git_worktree
     run: >-
       tasks/git/worktree --directory ${directory}
-      --path ~/.local/state/b4/${steps.b4_prep.outputs.change_id}/series
+      --path ${B4}/${steps.b4_prep.outputs.change_id}/series
       --commit-ish "${steps.b4_prep.outputs.end_commit}"
 
   - id: git_switch
     run: >-
       tasks/git/switch
-      --directory ~/.local/state/b4/${steps.b4_prep.outputs.change_id}/series
+      --directory ${B4}/${steps.b4_prep.outputs.change_id}/series
       --start-point "${steps.b4_prep.outputs.end_commit}"
 
   - id: qemu
@@ -50,7 +54,7 @@ steps:
     with:
       dag: qemu
       params:
-        directory: ~/.local/state/b4/${steps.b4_prep.outputs.change_id}/series
+        directory: ${B4}/${steps.b4_prep.outputs.change_id}/series
         target_list: ${target_list}
 
   - id: each_machine
@@ -62,4 +66,4 @@ steps:
         - id: qemu_system_qemu
           run: >-
             tasks/qemu-system/qemu --machine "${foreach.machine}"
-            --directory ~/.local/state/b4/${steps.b4_prep.outputs.change_id}/series
+            --directory ${B4}/${steps.b4_prep.outputs.change_id}/series

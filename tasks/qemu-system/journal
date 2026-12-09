@@ -5,8 +5,14 @@
 ## Show the console of the machine NAME since it last started:
 ##
 ##   tasks/qemu-system/journal --machine guest
-. "$(dirname "$0")/../common/task"
-: "${machine:?}"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --machine ] || [ $# -lt 2 ] || [ "${3---}" != -- ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+machine=$2
+shift 2
+[ $# -eq 0 ] || shift
 
-transcript
-journalctl --no-pager --user-unit="qemu-system@$machine.service" --invocation=0 "${arguments[@]}"
+PS4='$ ' && set -o xtrace
+journalctl --no-pager --user-unit="qemu-system@$machine.service" --invocation=0 "$@"

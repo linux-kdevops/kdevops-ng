@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+sha512sum
+--check
+--ignore-missing
+SHA512SUMS

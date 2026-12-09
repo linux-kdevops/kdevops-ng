@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# Usage: tools FILE LIST
+#
+# Write to FILE the build of each tool that LIST names, as this
+# machine's PATH has it.
+set -o errexit -o nounset -o pipefail
+file=$1 list=$2
+id=$(sed --quiet 's/^ID="\?\([^"]*\)"\?$/\1/p' /etc/os-release)
+fail() {
+	echo "$0: $*" >&2
+	exit 1
+}
+package() {
+	if command -v dpkg-query >/dev/null; then
+		owner=$(dpkg-query --search "$1" 2>/dev/null | cut --delimiter=: --fields=1)
+		[ -z "$owner" ] ||
+			dpkg-query --show --showformat='${Package} ${Version}' "${owner%%,*}"
+	elif command -v rpm >/dev/null; then
+		rpm --query --file "$1" --queryformat '%{NAME} %{VERSION}-%{RELEASE}' 2>/dev/null
+	fi
+}
+: >"$file.new"
+sed '/^#/d; /^$/d' "$list" | while read -r name option; do
+	optional=
+	case $name in -*) optional=yes name=${name#-} ;; esac
+	found=$(type -P "$name") || {
+		[ -n "$optional" ] || fail "$name is not on PATH"
+		continue
+	}
+	path=$(readlink --canonicalize "$found")
+	install=$(dirname "$(dirname "$path")")
+	url=
+	if [ -f "$install/version" ]; then
+		build=$(<"$install/version")
+		[ ! -f "$install/url" ] || url=$(<"$install/url")
+	elif [[ $path == /nix/store/* ]]; then
+		build=$(cut --delimiter=/ --fields=1-4 <<<"$path")
+	else
+		# A package names its file by the path before or after the
+		# merge of /usr.
+		owned=$(package "$path") || owned=
+		[ -n "$owned" ] || owned=$(package "$found") || owned=
+		[ -n "$owned" ] ||
+			fail "$path is of no install, no store and no package of $id"
+		build=$id:$owned
+	fi
+	printed=
+	if [ "${option:-}" != none ]; then
+		printed=$("$found" "${option:---version}" 2>&1 </dev/null | sed --quiet 1p) ||
+			fail "$found ${option:---version} failed"
+	fi
+	printf '%s\t%s\t%s\t%s\n' "$name" "$build" "$url" "$printed" >>"$file.new"
+done
+mv --force "$file.new" "$file"

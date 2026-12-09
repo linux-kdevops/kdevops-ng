@@ -10,15 +10,19 @@
 ##
 ##   tasks/qemu-system/processors --machine fio-knix-limits-base \
 ##       --address 0000:41:00.0
-. "$(dirname "$0")/../common/task"
-: "${machine:?} ${address:?}"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --machine ] || [ "${3-}" != --address ] || [ $# -ne 4 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+machine=$2 address=$4
 files=$(realpath "$(dirname "$0")")/files
 config=${XDG_CONFIG_HOME:-$HOME/.config}/qemu/systemd/$machine.qemu.d
 list=$(<"/sys/bus/pci/devices/$address/local_cpulist")
 # nproc counts the processors it may run on.
 processors=$(taskset --cpu-list "$list" nproc)
 
-transcript
+PS4='$ ' && set -o xtrace
 mkdir --parents --verbose "$config"
 cp --verbose "$files/processors.conf" "$config/40-processors.conf.new"
 sed --in-place "s/@processors@/$processors/; s/@list@/$list/" "$config/40-processors.conf.new"

@@ -7,21 +7,37 @@
 ## the task succeeds where the compiler ran:
 ##
 ##   tasks/kernel/w1 --directory ~/linux --file init/main.o
-##
-## Its tool's output goes to stdout and stderr in
-## build/logs/kernel-w1/OBJECT/ of DIR.
-. "$(dirname "$0")/../common/task"
-: "${file:?}"
-check=w1
-. "$(dirname "$0")/../common/kbuild"
-. "$(dirname "$0")/../common/checks"
-. "$(dirname "$0")/../common/unit"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --directory ] || [ "${3-}" != --file ] || [ $# -lt 4 ] ||
+	[ "${5---}" != -- ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+directory=$(realpath "$2") file=$4
+shift 4
+[ $# -eq 0 ] || shift
+timestamp=$(git -C "$directory" log --max-count=1 --format=%cI)
+make=(
+	make --directory="$directory" O=build --jobs="$(nproc)"
+	KBUILD_BUILD_TIMESTAMP="$timestamp"
+	KBUILD_BUILD_USER=kdevops-ng KBUILD_BUILD_HOST=kdevops-ng
+	KBUILD_BUILD_VERSION=1 KCFLAGS="-fdebug-prefix-map=$directory/="
+	KAFLAGS="-fdebug-prefix-map=$directory/="
+	KRUSTFLAGS="--remap-path-prefix=$directory/="
+)
+printed=$(mktemp --directory)
+exec {stdout}<>"$printed/out" {stderr}<>"$printed/err"
+rm --recursive "$printed"
+# make's line for a target the tree lacks, which krecord files as a skip.
+absent="No rule to make target '[^']*'[.]  Stop[.]$"
 
-transcript
-# The compiler ran where make exited 0 or it printed a diagnostic (U7).
+PS4='$ ' && set -o xtrace
 status=0
-"${unit[@]}" "${make[@]}" W=1e "$file" "${arguments[@]}" || status=$?
+{ "${make[@]}" W=1e "$file" "$@" 2>&1 >&3 |
+	tee "/dev/fd/$stderr" >&2; } 3>&1 | tee "/dev/fd/$stdout" || status=$?
+echo "tool: EXIT_STATUS=$status" >&2
+# The compiler ran where make exited 0 or it printed a diagnostic.
 [ "$status" -eq 0 ] ||
-	grep --quiet --extended-regexp '^[^ :]+:[0-9]+:[0-9]+: (warning|error):' "$log/stderr" ||
-	grep --quiet "$absent" "$log/stderr" ||
+	grep --quiet --extended-regexp '^[^ :]+:[0-9]+:[0-9]+: (warning|error):' "/dev/fd/$stderr" ||
+	grep --quiet "$absent" "/dev/fd/$stderr" ||
 	exit "$status"

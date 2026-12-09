@@ -2,7 +2,7 @@
 # The files that make a machine of the family, from the top of the
 # checkout: tasks/qemu-system/shape hashes them, and a workflow makes a
 # machine again where one changed.
-tasks/libguestfs/files/images/*
+tasks/libguestfs/files/images/*/*
 tasks/libguestfs/files/profiles/*/pynfs
 tasks/libguestfs/files/pynfs/exports
 tasks/libguestfs/files/pynfs/nfs.conf

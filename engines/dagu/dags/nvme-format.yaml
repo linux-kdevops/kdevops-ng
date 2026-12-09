@@ -8,14 +8,13 @@ type: chain
 params:
   schema:
     type: object
-    required: [machine, directory, device, lbaf]
+    required: [machine, device, lbaf]
     additionalProperties: false
     properties:
       machine:
         type: string
         pattern: "^[a-z0-9-]+$"
         description: "The machine, a guest: on this host root formats."
-      directory: {type: string, description: The Linux tree whose kernel it boots.}
       device: {type: string, description: The namespace to format.}
       lbaf:
         type: integer
@@ -39,6 +38,6 @@ steps:
       interval_sec: 2
 
   - id: nvme_format
-    run: >-
-      tasks/nvme/format --directory ${directory} --host "${machine}"
-      --device "${device}" --lbaf ${lbaf}
+    run: tasks/nvme/format --device "${device}" --lbaf ${lbaf}
+    nodes:
+      labels: machine=${machine}

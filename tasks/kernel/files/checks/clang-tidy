@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+--command
+make clang-tidy
+--config
+build/.config
+--configuration-file
+build/.config.name
+--output=make/clang-tidy.json
+--tool
+clang-tidy
+--skip
+No rule to make target '[^']*'[.]  Stop[.]$

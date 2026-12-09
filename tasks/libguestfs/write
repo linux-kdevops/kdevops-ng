@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/libguestfs/write --add FILE --write FILE:CONTENT [-- ARGUMENT...]
+##
+## Write a file in FILE, the disk of a stopped guest, as virt-customize's
+## --write does. The transports of blktests' nvme tests, which the unit
+## of a group reads from /etc/blktests/environment:
+##
+##   tasks/libguestfs/write \
+##       --add ~/.local/state/qemu-system/blktests-nvme-tcp/work.qcow2 \
+##       --write /etc/blktests/environment:NVMET_TRTYPES=tcp
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --add ] || [ "${3-}" != --write ] || [ $# -lt 4 ] || [ "${5---}" != -- ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+add=$2 write=$4
+shift 4
+[ $# -eq 0 ] || shift
+
+PS4='$ ' && set -o xtrace
+virt-customize --format qcow2 --add "$add" --write "$write" "$@"

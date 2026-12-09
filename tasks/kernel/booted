@@ -8,13 +8,17 @@
 ## It fails where the host runs neither:
 ##
 ##   tasks/kernel/booted --base ~/base --series ~/series
-. "$(dirname "$0")/../common/task"
-: "${base:?} ${series:?}"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --base ] || [ "${3-}" != --series ] || [ $# -ne 4 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+base=$2 series=$4
 running=$(uname --kernel-release)
 base_release=$(<"$base/build/include/config/kernel.release")
 series_release=$(<"$series/build/include/config/kernel.release")
 
-transcript
+PS4='$ ' && set -o xtrace
 # Each tree's release names its commit, so the two differ.
 case $running in
 "$base_release") printf 'booted=base\nnext=series\n' ;;

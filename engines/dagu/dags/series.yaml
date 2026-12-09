@@ -119,11 +119,26 @@ steps:
 
   - id: b4_mbox
     run: >-
-      engines/dagu/facts base_commit -- tasks/b4/mbox
-      --directory ~/.local/state/b4/${msgid}/series
-      --msgid "${msgid}" --project linux
+      engines/dagu/facts base_commit -- tasks/systemd/run
+      --directory ${HOME}/.local/state/b4/${msgid}/series/build/logs/b4-mbox
+      --property=ReadOnlyPaths=${HOME}/.local/state/b4/${msgid}/series
+      --property=ReadWritePaths=${HOME}/.local/state/b4/${msgid}/series/build
+      --property=CacheDirectory=b4 --
+      tasks/b4/mbox --directory ${HOME}/.local/state/b4/${msgid}/series --msgid "${msgid}"
     outputs:
       - name: base_commit
+    continue_on:
+      failed: true
+
+  # A series has no commit until it applies, so its record lies under
+  # the Message-ID.
+  - id: krecords_mbox
+    run: >-
+      tasks/krecords/run --directory ${HOME}/.local/state/b4/${msgid}/series
+      --unit ${HOME}/.local/state/b4/${msgid}/series/build/logs/b4-mbox --
+      --project linux --command "b4 mbox"
+      --message-id-file build/logs/b4-mbox/message-id
+      --mbox build/logs/b4-mbox/thread.mbx --output=b4/mbox.json
 
   # The base comes first: b4 applies a series whose base the tree lacks
   # on one it guesses, and git refuses a worktree at it.
@@ -133,13 +148,36 @@ steps:
       --path ~/.local/state/b4/${msgid}/base
       --commit-ish "${steps.b4_mbox.outputs.base_commit}"
 
+  - id: git_common_dir
+    run: >-
+      engines/dagu/facts directory -- tasks/git/common-dir
+      --directory ${directory}
+    outputs:
+      - name: directory
+
+  # git am writes the worktree and the Git directory it shares, and b4
+  # its cache and its data in your home.
   - id: b4_shazam
     run: >-
-      engines/dagu/facts commit -- tasks/b4/shazam
-      --directory ~/.local/state/b4/${msgid}/series
-      --msgid "${msgid}" --project linux
+      engines/dagu/facts commit -- tasks/systemd/run
+      --directory ${HOME}/.local/state/b4/${msgid}/series/build/logs/b4-shazam
+      --property=ReadWritePaths=${HOME}/.local/state/b4/${msgid}/series
+      --property=ReadWritePaths=${steps.git_common_dir.outputs.directory}
+      --property=CacheDirectory=b4
+      --property=ReadWritePaths=-${HOME}/.local/share/b4 --
+      tasks/b4/shazam --directory ${HOME}/.local/state/b4/${msgid}/series --msgid "${msgid}"
     outputs:
       - name: commit
+    continue_on:
+      failed: true
+
+  - id: krecords_shazam
+    run: >-
+      tasks/krecords/run --directory ${HOME}/.local/state/b4/${msgid}/series
+      --unit ${HOME}/.local/state/b4/${msgid}/series/build/logs/b4-shazam --
+      --project linux --command "b4 shazam"
+      --message-id-file build/logs/b4-shazam/message-id
+      --output=b4/shazam.json
 
   - id: series_trees
     action: dag.run

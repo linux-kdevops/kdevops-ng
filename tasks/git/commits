@@ -6,11 +6,15 @@
 ## oldest first, and commits=N, how many they are:
 ##
 ##   tasks/git/commits --directory ~/linux --revision-range v7.3..
-##
-## It runs no unit and leaves no record: git reads the repository.
-. "$(dirname "$0")/../common/task"
-: "${directory:?} ${revision_range:?}"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --directory ] || [ "${3-}" != --revision-range ] ||
+	[ $# -ne 4 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+directory=$2 revision_range=$4
 
-transcript
+PS4='$ ' && set -o xtrace
 git -C "$directory" log --reverse --format=commit=%H "$revision_range"
-echo "commits=$(git -C "$directory" rev-list --count "$revision_range")"
+commits=$(git -C "$directory" rev-list --count "$revision_range")
+echo "commits=$commits"

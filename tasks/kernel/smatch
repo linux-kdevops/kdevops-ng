@@ -3,32 +3,43 @@
 ## Usage: tasks/kernel/smatch --directory DIR --file OBJECT [-- ARGUMENT...]
 ##
 ## Check the object file OBJECT of the Linux tree in DIR with smatch, as
-## kbuild's C=2 with its fatal checks, silent but for what smatch says.
-## What it says is the result, and the task succeeds where smatch ran:
+## kbuild's C=2 with its fatal checks. What it says is the result, and
+## the task succeeds where smatch ran:
 ##
 ##   tasks/kernel/smatch --directory ~/linux --file init/main.o
-##
-## Its tool's output goes to stdout and stderr in
-## build/logs/kernel-smatch/OBJECT/ of DIR.
-. "$(dirname "$0")/../common/task"
-: "${file:?}"
-check=smatch
-. "$(dirname "$0")/../common/kbuild"
-. "$(dirname "$0")/../common/checks"
-outputs=(stdout stderr)
-# kbuild tries the checker first, and where the trial prints an error it
-# warns, checks nothing and exits 0: a skip.
-dropped='^[^ ]*: C=2 specified, but .* is not available'
-record+=(--skip "$dropped")
-. "$(dirname "$0")/../common/unit"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --directory ] || [ "${3-}" != --file ] || [ $# -lt 4 ] ||
+	[ "${5---}" != -- ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+directory=$(realpath "$2") file=$4
+shift 4
+[ $# -eq 0 ] || shift
+timestamp=$(git -C "$directory" log --max-count=1 --format=%cI)
+make=(
+	make --directory="$directory" O=build --jobs="$(nproc)"
+	KBUILD_BUILD_TIMESTAMP="$timestamp"
+	KBUILD_BUILD_USER=kdevops-ng KBUILD_BUILD_HOST=kdevops-ng
+	KBUILD_BUILD_VERSION=1 KCFLAGS="-fdebug-prefix-map=$directory/="
+	KAFLAGS="-fdebug-prefix-map=$directory/="
+	KRUSTFLAGS="--remap-path-prefix=$directory/="
+)
+printed=$(mktemp --directory)
+exec {stdout}<>"$printed/out" {stderr}<>"$printed/err"
+rm --recursive "$printed"
+# make's line for a target the tree lacks, which krecord files as a skip.
+absent="No rule to make target '[^']*'[.]  Stop[.]$"
 
-transcript
-# smatch ran where it exited 0 or printed "FILE:LINE FUNC() warn:" or
-# "error:" for any file, which a compiler does not (U7).
+PS4='$ ' && set -o xtrace
 status=0
 # Not --silent: kbuild then sends smatch's standard output to /dev/null.
-"${unit[@]}" "${make[@]}" C=2 CHECK="smatch --project=kernel --fatal-checks" "$file" "${arguments[@]}" || status=$?
+{ "${make[@]}" C=2 CHECK="smatch --project=kernel --fatal-checks" "$file" "$@" 2>&1 >&3 |
+	tee "/dev/fd/$stderr" >&2; } 3>&1 | tee "/dev/fd/$stdout" || status=$?
+echo "tool: EXIT_STATUS=$status" >&2
+# smatch ran where it exited 0 or printed "FILE:LINE FUNC() warn:" or
+# "error:" for any file, which a compiler does not.
 [ "$status" -eq 0 ] ||
-	grep --quiet --extended-regexp "^[^ :]+:[0-9]+ .*(warn|error):" "$log/stdout" "$log/stderr" ||
-	grep --quiet "$absent" "$log/stderr" ||
+	grep --quiet --extended-regexp "^[^ :]+:[0-9]+ .*(warn|error):" "/dev/fd/$stdout" "/dev/fd/$stderr" ||
+	grep --quiet "$absent" "/dev/fd/$stderr" ||
 	exit "$status"

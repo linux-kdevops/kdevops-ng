@@ -2,17 +2,30 @@
 # SPDX-License-Identifier: copyleft-next-0.3.1
 ## Usage: tasks/libguestfs/resize --file FILE --size SIZE [-- ARGUMENT...]
 ##
-## Give FILE, the disk of a stopped guest, the size SIZE, as qemu-img takes it. The image's partitions
-## stay as they are: a profile of tasks/libguestfs/install grows the
-## root into the room.
+## Give FILE, the disk of a stopped guest, the size SIZE, as qemu-img
+## takes it. The image's partitions stay as they are: a profile of
+## tasks/libguestfs/install grows the root into the room.
 ##
 ##   tasks/libguestfs/resize \
 ##       --file ~/.local/state/qemu-system/disk-debian/work.qcow2 --size 10G
-. "$(dirname "$0")/../common/task"
-: "${file:?} ${size:?}"
-. "$(dirname "$0")/../common/layer"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --file ] || [ "${3-}" != --size ] || [ $# -lt 4 ] ||
+	[ "${5---}" != -- ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+file=$2 size=$4
+shift 4
+[ $# -eq 0 ] || shift
+disk=$(realpath --canonicalize-missing "$file")
+layers=$(dirname "$disk")/layers
+layer=resize
+# This layer's file and each later one's: the disk changes under them.
+later=$(sed --quiet "/^$layer\$/,\$p" "$(dirname "$0")/files/layers")
+mapfile -t stale <<<"$later"
+stale=("${stale[@]/#/$layers/}")
 
-transcript
+PS4='$ ' && set -o xtrace
 rm --force --verbose "${stale[@]}"
-qemu-img resize -f qcow2 "$disk" "$size" "${arguments[@]}"
+qemu-img resize -f qcow2 "$disk" "$size" "$@"
 cp --verbose /dev/null "$layers/$layer"

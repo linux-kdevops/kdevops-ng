@@ -8,12 +8,11 @@ type: chain
 params:
   schema:
     type: object
-    required: [profile]
+    required: [directory, profile]
     additionalProperties: false
     properties:
       directory:
         type: string
-        default: ~/linux
         description: The Linux tree whose MAINTAINERS names the entry's files.
       profile:
         type: string
@@ -21,7 +20,16 @@ params:
 
 steps:
   - id: lorefetch_fetch
-    run: tasks/lorefetch/fetch --directory ${directory} --profile "${profile}"
+    run: >-
+      tasks/systemd/run
+      --directory ${directory}/build/logs/lorefetch-fetch
+      --property=ReadOnlyPaths=${directory}
+      --property=ReadWritePaths=${directory}/build
+      --property=ReadWritePaths=${HOME}/.local/state --
+      tasks/lorefetch/fetch --directory ${directory} --profile "${profile}"
+      --maildir "${HOME}/.local/state/lore/${profile}"
 
   - id: lorefetch_record
-    run: tasks/lorefetch/record --directory ${directory} --profile "${profile}"
+    run: >-
+      tasks/lorefetch/record --directory ${directory}
+      --maildir "${HOME}/.local/state/lore/${profile}"

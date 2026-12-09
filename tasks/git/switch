@@ -6,11 +6,15 @@
 ## tasks/git/worktree added:
 ##
 ##   tasks/git/switch --directory ~/wt/series --start-point HEAD~1
-##
-## It runs no unit and leaves no record: git writes the worktree's own
-## files, which is not the tree's build/ that a unit may write.
-. "$(dirname "$0")/../common/task"
-: "${directory:?} ${start_point:?}"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --directory ] || [ "${3-}" != --start-point ] ||
+	[ $# -lt 4 ] || [ "${5---}" != -- ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+directory=$2 start_point=$4
+shift 4
+[ $# -eq 0 ] || shift
 
-transcript
-git -C "$directory" switch --detach "$start_point" "${arguments[@]}"
+PS4='$ ' && set -o xtrace
+git -C "$directory" switch --detach "$start_point" "$@"

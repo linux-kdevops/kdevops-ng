@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/git/common-dir --directory DIR
+##
+## Print directory=PATH, the Git directory that the tree in DIR shares
+## with its worktrees, which a commit in any of them writes:
+##
+##   tasks/git/common-dir --directory ~/linux
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --directory ] || [ $# -ne 2 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+directory=$2
+
+PS4='$ ' && set -o xtrace
+common=$(git -C "$directory" rev-parse --path-format=absolute --git-common-dir)
+echo "directory=$common"

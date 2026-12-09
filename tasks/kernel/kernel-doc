@@ -7,19 +7,22 @@
 ## error. They are the result, and the task succeeds where kernel-doc ran:
 ##
 ##   tasks/kernel/kernel-doc --directory ~/linux --file init/main.c
-##
-## Its tool's output goes to stdout and stderr in
-## build/logs/kernel-kernel-doc/FILE/ of DIR.
-. "$(dirname "$0")/../common/task"
-: "${file:?}"
-check="kernel-doc"
-. "$(dirname "$0")/../common/kbuild"
-. "$(dirname "$0")/../common/checks"
-. "$(dirname "$0")/../common/unit"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --directory ] || [ "${3-}" != --file ] || [ $# -lt 4 ] ||
+	[ "${5---}" != -- ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+directory=$(realpath "$2") file=$4
+shift 4
+[ $# -eq 0 ] || shift
 
-transcript
+PS4='$ ' && set -o xtrace
+# The script is the tree's, which names it from its top.
+cd "$directory"
 # kernel-doc exits 3 for the warnings --werror makes errors, and 1 or 2
-# for a failure of its own (U7).
+# for a failure of its own.
 status=0
-"${unit[@]}" scripts/kernel-doc --none --wall --werror "$file" "${arguments[@]}" || status=$?
+scripts/kernel-doc --none --wall --werror "$file" "$@" || status=$?
+echo "tool: EXIT_STATUS=$status" >&2
 [ "$status" -eq 0 ] || [ "$status" -eq 3 ] || exit "$status"

@@ -6,20 +6,22 @@
 ## the tree's get_maintainer.pl on the patches of RANGE:
 ##
 ##   tasks/kernel/get_maintainer --directory ~/linux --range HEAD~3..
-##
-## Its tool's output goes to stdout and stderr in
-## build/logs/kernel-get_maintainer/ of DIR.
-. "$(dirname "$0")/../common/task"
-: "${range:?}"
-check=get_maintainer
-. "$(dirname "$0")/../common/kbuild"
-. "$(dirname "$0")/../common/checks"
-# get_maintainer.pl lists on its standard output.
-outputs=(stdout stderr)
-. "$(dirname "$0")/../common/unit"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --directory ] || [ "${3-}" != --range ] || [ $# -lt 4 ] ||
+	[ "${5---}" != -- ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+directory=$(realpath "$2") range=$4
+shift 4
+[ $# -eq 0 ] || shift
+patches=build/logs/kernel-get_maintainer/patches
 
-transcript
+PS4='$ ' && set -o xtrace
+# The script is the tree's, which names it from its top.
+cd "$directory"
 # A patch of an earlier, longer range would be read with this one's.
-rm --recursive --force --verbose "$log/patches"
-git format-patch --output-directory="$log/patches" "$range"
-"${unit[@]}" scripts/get_maintainer.pl "$log"/patches/*.patch "${arguments[@]}"
+# The standard output is the record's, so only the tool writes to it.
+rm --recursive --force "$patches"
+git format-patch --quiet --output-directory="$patches" "$range"
+scripts/get_maintainer.pl "$patches"/*.patch "$@"

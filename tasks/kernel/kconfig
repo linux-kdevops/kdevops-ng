@@ -6,16 +6,19 @@
 ## target TARGET:
 ##
 ##   tasks/kernel/kconfig --directory ~/linux --target tinyconfig
-##
-## Its tool's output goes to stdout and stderr in
-## build/logs/kernel-kconfig/ of DIR.
-. "$(dirname "$0")/../common/task"
-: "${target:?}"
-. "$(dirname "$0")/../common/kbuild"
-record=(--command "make {configuration}" "${config[@]}")
-. "$(dirname "$0")/../common/unit"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --directory ] || [ "${3-}" != --target ] || [ $# -lt 4 ] ||
+	[ "${5---}" != -- ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+directory=$2 target=$4
+shift 4
+[ $# -eq 0 ] || shift
 
-transcript
-rm --force --verbose "$build/.config"
-echo "$target" | tee "$build/.config.name"
-"${unit[@]}" "${make[@]}" "$target" "${arguments[@]}"
+PS4='$ ' && set -o xtrace
+# A run that fails would leave the names of another configuration.
+rm --force --verbose "$directory"/build/.config.{name,fragments}
+make --directory="$directory" O=build "$target" "$@"
+# A record names the configuration by this file.
+echo "$target" | tee "$directory/build/.config.name"

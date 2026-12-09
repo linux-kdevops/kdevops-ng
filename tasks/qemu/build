@@ -5,13 +5,14 @@
 ## Build the QEMU tree in DIR, in its build/, as it is configured there:
 ##
 ##   tasks/qemu/build --directory ~/qemu
-##
-## Its tool's output goes to stdout and stderr in
-## build/logs/qemu-build/ of DIR.
-. "$(dirname "$0")/../common/task"
-. "$(dirname "$0")/../common/qemu"
-record=(--project qemu --command make)
-. "$(dirname "$0")/../common/unit"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --directory ] || [ $# -lt 2 ] || [ "${3---}" != -- ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+directory=$(realpath "$2")
+shift 2
+[ $# -eq 0 ] || shift
 
-transcript
-"${unit[@]}" "${make[@]}" "${arguments[@]}"
+PS4='$ ' && set -o xtrace
+make --directory="$directory/build" --jobs="$(nproc)" "$@"

@@ -6,10 +6,14 @@
 ## holds a file of, as machine=NAME lines, and machines=N, their number:
 ##
 ##   tasks/qemu-system/machines --family blktests
-. "$(dirname "$0")/../common/task"
-: "${family:?}"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --family ] || [ $# -ne 2 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+family=$2
 config=${XDG_CONFIG_HOME:-$HOME/.config}/qemu/systemd
 
-transcript
+PS4='$ ' && set -o xtrace
 find "$config" -maxdepth 1 -name "$family-*.qemu" -printf 'machine=%f\n' |
 	sed 's/\.qemu$//' | sort | awk '{ print } END { print "machines=" NR }'

@@ -8,17 +8,29 @@
 ##
 ##   tasks/libguestfs/download_image \
 ##       --directory ~/.local/state/machines --distribution debian-13
-. "$(dirname "$0")/../common/task"
-: "${directory:?} ${distribution:?}"
-# shellcheck disable=SC2034 # the distribution's file reads it
-gpg=(gpg --homedir gnupg --batch --no-autostart)
-# It sets urls, the image first, and the import, verify and check
-# commands. An empty one runs nothing.
-# shellcheck source=tasks/libguestfs/files/images/debian-13
-. "$(dirname "$0")/files/images/$distribution"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --directory ] || [ "${3-}" != --distribution ] ||
+	[ $# -ne 4 ] || [ ! -d "$(dirname "$0")/files/images/$4" ] || [[ $4 == */* ]]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+directory=$2 distribution=$4
+images=$(realpath "$(dirname "$0")")/files/images/$distribution
+machine=$(uname --machine)
+arch=$(sed 's/x86_64/amd64/;s/aarch64/arm64/' <<<"$machine")
+# urls, the image first, and the import, verify and check commands, a
+# word to a line. An empty one runs nothing.
+urls=() import=() verify=() check=()
+for name in urls import verify check; do
+	words=$(sed --expression='/^#/d;/^$/d' --expression="s/@machine@/$machine/g" \
+		--expression="s/@arch@/$arch/g" "$images/$name")
+	[ -z "$words" ] || mapfile -t "$name" <<<"$words"
+done
+# An image that nothing checks is not kept.
+[ ${#check[@]} -gt 0 ]
 image=$(basename "${urls[0]}")
 
-transcript
+PS4='$ ' && set -o xtrace
 # The image is moved after its checks, so one in DIR passed them, and a
 # run cut before the link is made only makes the link.
 if [ ! -e "$directory/$image" ]; then

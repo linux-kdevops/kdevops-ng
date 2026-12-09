@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/krecords/run --directory DIR --unit DIR -- ARGUMENT...
+##
+## File the record of a run that tasks/systemd/run left in the directory
+## --unit names, of a command run in the tree in DIR. ARGUMENT is
+## krecord run's own, the command first:
+##
+##   tasks/krecords/run --directory ~/linux \
+##       --unit ~/linux/build/logs/kernel-build -- \
+##       --command make --config build/.config --configuration tinyconfig
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --directory ] || [ "${3-}" != --unit ] || [ "${5-}" != -- ] || [ $# -lt 7 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+directory=$2 unit=$(realpath "$4")/stderr tasks=$(realpath "$(dirname "$0")/..")
+shift 5
+
+PS4='$ ' && set -o xtrace
+cd "$directory"
+krecord run --unit "$unit" --output-file "$unit" \
+	--producer kdevops-ng --producer-tree "$tasks" "$@"
+# The record is written of a run that failed too, and its status then
+# ends the workflow here.
+status=$(sed --quiet 's/^unit: EXIT_STATUS=//p' "$unit" | tail --lines=1)
+[[ $status =~ ^[0-9]+$ ]] || status=1
+exit "$status"

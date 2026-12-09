@@ -7,11 +7,15 @@
 ## XDG_STATE_HOME or ~/.local/state. The machine need not be made:
 ##
 ##   tasks/qemu-system/state-directory --machine blktests-nvme-tcp-base
-. "$(dirname "$0")/../common/task"
-: "${machine:?}"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --machine ] || [ $# -ne 2 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+machine=$2
 # The unit's StateDirectory=, which systemd before 254 keeps under
 # ~/.config, where such a host sets XDG_STATE_HOME.
 state=${XDG_STATE_HOME:-$HOME/.local/state}/qemu-system/$machine
 
-transcript
+PS4='$ ' && set -o xtrace
 echo "directory=$state"

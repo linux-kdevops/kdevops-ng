@@ -31,9 +31,9 @@ steps:
       interval_sec: 2
 
   - id: kernel_install
-    run: >-
-      tasks/kernel/install --directory ${directory}
-      --host "${machine}"
+    run: tasks/kernel/install --directory ${directory}
+    nodes:
+      labels: machine=${machine}
 
   - id: qemu_system_restart
     run: tasks/qemu-system/restart --machine "${machine}"

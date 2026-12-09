@@ -1,25 +1,33 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/kernel/found --directory DIR --check NAME --file FILE
+## Usage: tasks/kernel/found --directory DIR --check NAME [-- ARGUMENT...]
 ##
 ## Say whether the records already hold the run that the check NAME of
-## tasks/kernel would make on FILE, the object, file or directory it takes,
-## in the Linux tree in DIR: krecord prints found=yes with the run, or
-## found=no. It needs build/.config and no build:
+## tasks/kernel would make in the Linux tree in DIR: krecord prints
+## found=yes with the run, or found=no. ARGUMENT is what the check looks
+## at, as krecord find takes it: --file FILE, --range RANGE, or nothing
+## for a check of the whole tree. It needs build/.config and no build:
 ##
-##   tasks/kernel/found --directory ~/linux --check sparse --file init/main.o
-##
-## Its tool's output goes to stdout and stderr in
-## build/logs/kernel-found/CHECK/FILE/ of DIR.
-. "$(dirname "$0")/../common/task"
-: "${check:?} ${file:?}"
-. "$(dirname "$0")/../common/kbuild"
-. "$(dirname "$0")/../common/checks"
-# The unit files no record of the search.
-find=("${record[@]}")
-unset record
-object=$check
-. "$(dirname "$0")/../common/unit"
+##   tasks/kernel/found --directory ~/linux --check sparse -- \
+##       --file init/main.o
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --directory ] || [ "${3-}" != --check ] || [ $# -lt 4 ] ||
+	[ "${5---}" != -- ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+directory=$2 check=$4
+shift 4
+[ $# -eq 0 ] || shift
+options=$(realpath "$(dirname "$0")")/files/checks/$check
+if [[ $check == */* ]] || [ ! -f "$options" ]; then
+	echo "$0: $check is no check of tasks/kernel" >&2
+	exit 2
+fi
+lines=$(sed '/^#/d' "$options")
+mapfile -t find <<<"$lines"
 
-transcript
-"${unit[@]}" krecord find "${find[@]}"
+PS4='$ ' && set -o xtrace
+# krecord reads the tree's commit and its .config from the tree.
+cd "$directory"
+krecord find "${find[@]}" "$@"

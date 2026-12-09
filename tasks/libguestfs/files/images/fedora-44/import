@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# Fedora signs the checksums inside their own file.
+gpg
+--homedir
+gnupg
+--batch
+--no-autostart
+--quiet
+--import
+/usr/share/distribution-gpg-keys/fedora/RPM-GPG-KEY-fedora-44-primary

@@ -2,20 +2,32 @@
 # SPDX-License-Identifier: copyleft-next-0.3.1
 ## Usage: tasks/libguestfs/disk --add FILE [-- ARGUMENT...]
 ##
-## Have FILE, the disk of a stopped guest, keep its kernels itself, as a bare-metal host does: the
-## modules are the disk's own and not the host's share, so
-## tasks/kernel/install installs a tree's kernel there:
+## Have FILE, the disk of a stopped guest, keep its kernels itself, as a
+## bare-metal host does: the modules are the disk's own and not the
+## host's share, so tasks/kernel/install installs a tree's kernel there:
 ##
 ##   tasks/libguestfs/disk \
 ##       --add ~/.local/state/qemu-system/disk-debian/work.qcow2
-. "$(dirname "$0")/../common/task"
-: "${add:?}"
-. "$(dirname "$0")/../common/layer"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --add ] || [ $# -lt 2 ] || [ "${3---}" != -- ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+add=$2
+shift 2
+[ $# -eq 0 ] || shift
+disk=$(realpath --canonicalize-missing "$add")
+layers=$(dirname "$disk")/layers
+layer=disk
+# This layer's file and each later one's: the disk changes under them.
+later=$(sed --quiet "/^$layer\$/,\$p" "$(dirname "$0")/files/layers")
+mapfile -t stale <<<"$later"
+stale=("${stale[@]/#/$layers/}")
 
-transcript
+PS4='$ ' && set -o xtrace
 rm --force --verbose "${stale[@]}"
 mkdir --parents --verbose "$layers"
 virt-customize --format qcow2 --add "$disk" \
 	--edit "/etc/fstab:\$_ = '' if m{^modules /usr/lib/modules }" \
-	"${arguments[@]}"
+	"$@"
 cp --verbose /dev/null "$layers/$layer"

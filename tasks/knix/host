@@ -8,11 +8,15 @@
 ## runs it:
 ##
 ##   tasks/knix/host --authorized-keys ~/.ssh/guests.pub
-. "$(dirname "$0")/../common/task"
-: "${authorized_keys:?}"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --authorized-keys ] || [ $# -ne 2 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+authorized_keys=$2
 host=${XDG_STATE_HOME:-$HOME/.local/state}/knix/host
 
-transcript
+PS4='$ ' && set -o xtrace
 rm --recursive --force --verbose "$host.new"
 mkdir --parents --verbose "$host.new"
 printf '%s\n' "$HOME" | tee "$host.new/home"

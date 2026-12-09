@@ -19,7 +19,35 @@ params:
 # own hardware: localmodconfig takes them from the kernel that runs.
 steps:
   - id: kernel_kconfig
-    run: tasks/kernel/kconfig --directory ${directory} --target localmodconfig
+    run: >-
+      tasks/systemd/run
+      --directory ${directory}/build/logs/kernel-kconfig
+      --property=ReadOnlyPaths=${directory}
+      --property=ReadWritePaths=${directory}/build --
+      tasks/kernel/kconfig --directory ${directory} --target localmodconfig
+    continue_on:
+      failed: true
+
+  - id: krecords_kconfig
+    run: >-
+      tasks/krecords/run --directory ${directory}
+      --unit ${directory}/build/logs/kernel-kconfig --
+      --command "make {configuration}" --config build/.config
+      --configuration-file build/.config.name
 
   - id: kernel_build
-    run: tasks/kernel/build --directory ${directory}
+    run: >-
+      tasks/systemd/run
+      --directory ${directory}/build/logs/kernel-build
+      --property=ReadOnlyPaths=${directory}
+      --property=ReadWritePaths=${directory}/build --
+      tasks/kernel/build --directory ${directory}
+    continue_on:
+      failed: true
+
+  - id: krecords_build
+    run: >-
+      tasks/krecords/run --directory ${directory}
+      --unit ${directory}/build/logs/kernel-build --
+      --command make --config build/.config
+      --configuration-file build/.config.name

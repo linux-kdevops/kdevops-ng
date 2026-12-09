@@ -21,12 +21,46 @@ params:
 
 steps:
   - id: qemu_subprojects
-    run: tasks/qemu/subprojects --directory ${directory}
+    run: >-
+      tasks/systemd/run
+      --directory ${directory}/build/logs/qemu-subprojects
+      --property=ReadOnlyPaths=${directory}
+      --property=ReadWritePaths=${directory}/build
+      --property=ReadWritePaths=${directory}/subprojects --
+      tasks/qemu/subprojects --directory ${directory}
 
+  # pip warns of a cache it cannot write in the unit's read-only home.
   - id: qemu_configure
     run: >-
+      tasks/systemd/run
+      --directory ${directory}/build/logs/qemu-configure
+      --property=ReadOnlyPaths=${directory}
+      --property=ReadWritePaths=${directory}/build
+      --setenv=PIP_NO_CACHE_DIR=1 --
       tasks/qemu/configure --directory ${directory}
       --target-list "${target_list}"
+    continue_on:
+      failed: true
+
+  - id: krecords_configure
+    run: >-
+      tasks/krecords/run --directory ${directory}
+      --unit ${directory}/build/logs/qemu-configure --
+      --project qemu --command "configure --target-list={configuration}"
+      --configuration-file build/.target-list
 
   - id: qemu_build
-    run: tasks/qemu/build --directory ${directory}
+    run: >-
+      tasks/systemd/run
+      --directory ${directory}/build/logs/qemu-build
+      --property=ReadOnlyPaths=${directory}
+      --property=ReadWritePaths=${directory}/build --
+      tasks/qemu/build --directory ${directory}
+    continue_on:
+      failed: true
+
+  - id: krecords_build
+    run: >-
+      tasks/krecords/run --directory ${directory}
+      --unit ${directory}/build/logs/qemu-build --
+      --project qemu --command make

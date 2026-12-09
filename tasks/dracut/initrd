@@ -3,21 +3,21 @@
 ## Usage: tasks/dracut/initrd --directory DIR [-- ARGUMENT...]
 ##
 ## Make build/initrd of the Linux tree in DIR with dracut, from the
-## modules tasks/kernel/modules_install put in build/mod-install/, for a
-## guest that boots the tree's kernel. The initrd mounts the guest's
-## root, and what the root's /etc/fstab marks x-initrd.mount:
+## modules that tasks/kernel/modules_install left:
 ##
 ##   tasks/dracut/initrd --directory ~/linux
-##
-## Its tool's output goes to stdout and stderr in
-## build/logs/dracut-initrd/ of DIR.
-. "$(dirname "$0")/../common/task"
-. "$(dirname "$0")/../common/kbuild"
-. "$(dirname "$0")/../common/unit"
-release=$(cat "$build/include/config/kernel.release")
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --directory ] || [ $# -lt 2 ] || [ "${3---}" != -- ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+directory=$2
+shift 2
+[ $# -eq 0 ] || shift
+release=$(<"$directory/build/include/config/kernel.release")
 
-transcript
-"${unit[@]}" dracut --force --no-hostonly --omit "i18n console-setup" --kver "$release" \
-	--kmoddir "build/mod-install/lib/modules/$release" build/initrd.new \
-	"${arguments[@]}"
+PS4='$ ' && set -o xtrace
+cd "$directory"
+dracut --force --no-hostonly --omit "i18n console-setup" --kver "$release" \
+	--kmoddir "build/mod-install/lib/modules/$release" build/initrd.new "$@"
 mv --force --verbose build/initrd.new build/initrd

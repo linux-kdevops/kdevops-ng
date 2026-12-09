@@ -7,16 +7,16 @@
 ## which reports what it finds and exits 0:
 ##
 ##   tasks/kernel/checkkconfigsymbols --directory ~/linux
-##
-## Its tool's output goes to stdout and stderr in
-## build/logs/kernel-checkkconfigsymbols/ of DIR.
-. "$(dirname "$0")/../common/task"
-check=checkkconfigsymbols
-. "$(dirname "$0")/../common/kbuild"
-. "$(dirname "$0")/../common/checks"
-# checkkconfigsymbols.py reports on its standard output.
-outputs=(stdout stderr)
-. "$(dirname "$0")/../common/unit"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --directory ] || [ $# -lt 2 ] || [ "${3---}" != -- ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+directory=$(realpath "$2")
+shift 2
+[ $# -eq 0 ] || shift
 
-transcript
-"${unit[@]}" scripts/checkkconfigsymbols.py "${arguments[@]}"
+PS4='$ ' && set -o xtrace
+# The script is the tree's, which names it from its top.
+cd "$directory"
+scripts/checkkconfigsymbols.py "$@"

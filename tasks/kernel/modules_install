@@ -2,27 +2,29 @@
 # SPDX-License-Identifier: copyleft-next-0.3.1
 ## Usage: tasks/kernel/modules_install --directory DIR [-- ARGUMENT...]
 ##
-## Install the modules the Linux tree in DIR built into its
-## build/mod-install/, stripped, for a guest to mount as its
-## /usr/lib/modules. The directory is replaced in one step, and the one
-## it replaced stays as build/mod-install.old until the next run:
+## Install the modules of the Linux tree in DIR, stripped, under
+## build/mod-install of it, which a guest mounts:
 ##
 ##   tasks/kernel/modules_install --directory ~/linux
-##
-## Its tool's output goes to stdout and stderr in
-## build/logs/kernel-modules_install/ of DIR.
-. "$(dirname "$0")/../common/task"
-. "$(dirname "$0")/../common/kbuild"
-. "$(dirname "$0")/../common/unit"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --directory ] || [ $# -lt 2 ] || [ "${3---}" != -- ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+directory=$(realpath "$2")
+shift 2
+[ $# -eq 0 ] || shift
+install=$directory/build/mod-install
 
-transcript
-rm --recursive --force --verbose build/mod-install.new build/mod-install.old
+PS4='$ ' && set -o xtrace
+rm --recursive --force --verbose "$install.new" "$install.old"
 # A relative INSTALL_MOD_PATH would lie under O=, one build/ too deep.
 # kbuild skips depmod where it does not find it, and Debian keeps it in
 # /usr/sbin, off a user's PATH.
-"${unit[@]}" env PATH="$PATH:/usr/sbin" "${make[@]}" modules_install \
-	INSTALL_MOD_PATH="$build/mod-install.new" INSTALL_MOD_STRIP=1 \
-	"${arguments[@]}"
-mkdir --parents --verbose build/mod-install
-mv --exchange --no-target-directory --verbose build/mod-install.new build/mod-install
-mv --no-target-directory --verbose build/mod-install.new build/mod-install.old
+PATH=$PATH:/usr/sbin make --directory="$directory" O=build \
+	--jobs="$(nproc)" modules_install INSTALL_MOD_PATH="$install.new" \
+	INSTALL_MOD_STRIP=1 "$@"
+# A running guest still holds the directory it mounted.
+mkdir --parents --verbose "$install"
+mv --exchange --no-target-directory --verbose "$install.new" "$install"
+mv --no-target-directory --verbose "$install.new" "$install.old"

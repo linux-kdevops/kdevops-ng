@@ -6,7 +6,7 @@
 let
   home = lib.fileContents "${host}/home";
   # A suite's install, with the commit and where to read it, the two
-  # files tasks/common/facts reads of it, as the disk's tasks write them.
+  # files tasks/krecords/files/facts reads of it, as the disk's tasks write them.
   suite =
     name: pkg: dir:
     let

@@ -1,26 +1,45 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/lorefetch/fetch --directory DIR --profile NAME
+## Usage: tasks/lorefetch/fetch --directory DIR --profile NAME --maildir DIR [-- ARGUMENT...]
 ##
 ## Fetch from lore.kernel.org, into a maildir, the mail of the patch
 ## series that change a file of the MAINTAINERS entry, in the Linux tree
 ## DIR, that the kernel profile NAME names:
 ##
-##   tasks/lorefetch/fetch --directory ~/linux --profile nvm-express-driver
-##
-## Its tool's output goes to stdout and stderr in
-## build/logs/lorefetch-fetch/ of DIR.
-. "$(dirname "$0")/../common/task"
-. "$(dirname "$0")/../common/lore"
-settings=(--property=ReadOnlyPaths="$directory"
-	--property=ReadWritePaths="$maildir")
-. "$(dirname "$0")/../common/unit"
-
+##   tasks/lorefetch/fetch --directory ~/linux \
+##       --profile nvm-express-driver \
+##       --maildir ~/.local/state/lore/nvm-express-driver
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --directory ] || [ "${3-}" != --profile ] ||
+	[ "${5-}" != --maildir ] || [ $# -lt 6 ] || [ "${7---}" != -- ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+directory=$(realpath "$2") profile=$4 maildir=$6
+shift 6
+[ $# -eq 0 ] || shift
 files=$(realpath "$(dirname "$0")")/files
-common=$(realpath "$(dirname "$0")/../common")
+tools=$(realpath "$(dirname "$0")/../krecords/files/tools")
+entry=$(sed --quiet '2s/^# MAINTAINERS: //p' \
+	"$(dirname "$0")/../kernel/files/profiles/$profile")
+: "${entry:?}"
+patterns=$(awk --assign entry="$entry" --file "$files/patterns.awk" "$directory/MAINTAINERS")
+terms=
+for pattern in $patterns; do
+	for match in $(cd "$directory" && compgen -G "$pattern"); do
+		terms+="${terms:+ OR }dfn:${match%/}"
+	done
+done
+: "${terms:?}"
+# A relative date: lorefetch resumes only while the query is the same.
+query="($terms) AND s:PATCH AND NOT s:Re AND NOT s:FAILED"
+query+=" AND NOT t:stable@vger.kernel.org AND d:30.days.ago.."
+kept=$directory/build/logs/lorefetch-fetch
 
-transcript
-mkdir --parents --verbose "$maildir"/{cur,new,tmp}
-"${unit[@]}" \
-	--property=ExecStartPre="$common/tools $directory/$log/tools $files/tools" \
-	lorefetch --query "$query" --maildir "$maildir"
+PS4='$ ' && set -o xtrace
+mkdir --parents --verbose "$maildir"/{cur,new,tmp} "$kept"
+# tasks/lorefetch/record files the mail under this query and these tools.
+echo "$query" | tee "$kept/query.new"
+mv --force --verbose "$kept/query.new" "$kept/query"
+"$tools" "$kept/tools" "$files/tools"
+lorefetch --query "$query" --maildir "$maildir" "$@"

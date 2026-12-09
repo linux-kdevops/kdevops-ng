@@ -8,11 +8,18 @@
 ## the family's lines:
 ##
 ##   tasks/qemu-system/machine-disk --machine disk-debian
-. "$(dirname "$0")/../common/task"
-. "$(dirname "$0")/../common/machine"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --machine ] || [ $# -ne 2 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+machine=$2
+config=${XDG_CONFIG_HOME:-$HOME/.config}/qemu/systemd
+# From the name, so two tasks at once take no number twice.
+cid=$((16#$(printf '%s' "$machine" | sha256sum | cut --characters=1-7) + 3))
 files=$(realpath "$(dirname "$0")")/files/families
 
-transcript
+PS4='$ ' && set -o xtrace
 mkdir --parents --verbose "$config"
 sed --expression="s|@cid@|$cid|" "$files/disk/template.qemu" |
 	tee "$config/$machine.qemu.new"

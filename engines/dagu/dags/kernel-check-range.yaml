@@ -21,19 +21,38 @@ params:
         description: "1 builds and checks with LLVM, as kbuild reads it."
 
 steps:
-  - id: kernel_found_range
+  - id: kernel_found
     run: >-
-      engines/dagu/facts found -- tasks/kernel/found-range
-      --directory ${directory} --check "${check}" --range "${range}"
+      engines/dagu/facts found -- tasks/kernel/found --directory ${directory}
+      --check "${check}" -- --range "${range}"
     outputs:
       - name: found
     # Where the records cannot be searched the check runs.
     continue_on:
       failed: true
 
+  # The record is written of a check that failed too.
   - id: kernel_check
-    run: tasks/kernel/${check} --directory ${directory} --${option} "${value}"
+    run: >-
+      tasks/systemd/run
+      --directory ${directory}/build/logs/kernel-${check}
+      --property=ReadOnlyPaths=${directory}
+      --property=ReadWritePaths=${directory}/build
+      --setenv=LLVM=${LLVM} --
+      tasks/kernel/${check} --directory ${directory} --${option} "${value}"
     preconditions:
-      - condition: "${steps.kernel_found_range.outputs.found}"
+      - condition: "${steps.kernel_found.outputs.found}"
+        expected: "yes"
+        negate: true
+    continue_on:
+      failed: true
+      skipped: true
+
+  - id: kernel_record
+    run: >-
+      tasks/kernel/record --directory ${directory} --check "${check}"
+      --unit ${directory}/build/logs/kernel-${check} -- --range "${range}"
+    preconditions:
+      - condition: "${steps.kernel_found.outputs.found}"
         expected: "yes"
         negate: true

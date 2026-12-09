@@ -10,13 +10,20 @@
 ##
 ##   tasks/nix/machine --machine guest-nix-minimal --closure minimal \
 ##       --authorized-keys ~/.ssh/guests.pub
-. "$(dirname "$0")/../common/task"
-: "${machine:?} ${closure:?} ${authorized_keys:?}"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --machine ] || [ "${3-}" != --closure ] ||
+	[ "${5-}" != --authorized-keys ] || [ $# -ne 6 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+machine=$2 closure=$4 authorized_keys=$6
 files=$(realpath "$(dirname "$0")")/files
 state=${XDG_STATE_HOME:-$HOME/.local/state}/nix/$closure
-. "$(dirname "$0")/../common/machine"
+config=${XDG_CONFIG_HOME:-$HOME/.config}/qemu/systemd
+# From the name, so two tasks at once take no number twice.
+cid=$((16#$(printf '%s' "$machine" | sha256sum | cut --characters=1-7) + 3))
 
-transcript
+PS4='$ ' && set -o xtrace
 # The store path, not the link: a later build moves the link.
 system=$(readlink --verbose "$state/closure")
 keys=$(base64 --wrap=0 "$authorized_keys")

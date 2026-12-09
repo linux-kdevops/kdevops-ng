@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+--command
+make checkstack
+--config
+build/.config
+--configuration-file
+build/.config.name
+--output=make/checkstack.json
+--skip
+No rule to make target '[^']*'[.]  Stop[.]$

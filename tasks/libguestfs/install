@@ -8,18 +8,31 @@
 ##   tasks/libguestfs/install \
 ##       --add ~/.local/state/qemu-system/guest/work.qcow2 \
 ##       --distribution debian-13 --profile block-layer+nvm-express-driver
-. "$(dirname "$0")/../common/task"
-: "${add:?} ${distribution:?} ${profile:?}"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --add ] || [ "${3-}" != --distribution ] ||
+	[ "${5-}" != --profile ] || [ $# -lt 6 ] || [ "${7---}" != -- ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+add=$2 distribution=$4 profile=$6
+shift 6
+[ $# -eq 0 ] || shift
 files=$(realpath "$(dirname "$0")/files/profiles/${distribution%%-*}")
 IFS=+ read -r -a names <<<"$profile"
-. "$(dirname "$0")/../common/layer"
+disk=$(realpath --canonicalize-missing "$add")
+layers=$(dirname "$disk")/layers
+layer=install
+# This layer's file and each later one's: the disk changes under them.
+later=$(sed --quiet "/^$layer\$/,\$p" "$(dirname "$0")/files/layers")
+mapfile -t stale <<<"$later"
+stale=("${stale[@]/#/$layers/}")
 commands=()
 for name in "${names[@]}"; do
 	commands+=(--commands-from-file "$files/$name")
 done
 
-transcript
+PS4='$ ' && set -o xtrace
 rm --force --verbose "${stale[@]}"
 mkdir --parents --verbose "$layers"
-virt-customize --format qcow2 --add "$disk" "${commands[@]}" "${arguments[@]}"
+virt-customize --format qcow2 --add "$disk" "${commands[@]}" "$@"
 cp --verbose /dev/null "$layers/$layer"

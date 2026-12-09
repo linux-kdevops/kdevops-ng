@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/systemd/run --directory DIR [OPTION...] -- TASK [ARGUMENT...]
+##
+## Run TASK as a unit of your service manager, or of root's where root
+## runs it, and keep in DIR what it printed, as stdout and stderr, with
+## what the run took after "unit: ". The task may write DIR and nothing
+## else under a home. OPTION is systemd-run's own, as --setenv=LLVM=1 or
+## one more path to write. A unit that --unit=NAME names and that still
+## runs is waited for:
+##
+##   tasks/systemd/run --directory ~/linux/build/logs/kernel-build \
+##       --property=ReadWritePaths=$HOME/linux/build -- \
+##       tasks/kernel/build --directory ~/linux
+set -o errexit -o nounset -o pipefail
+usage() { sed --quiet 's/^## \{0,1\}//p' "$0" >&2 && exit 2; }
+[ "${1-}" = --directory ] && [ $# -ge 4 ] || usage
+directory=$(realpath --canonicalize-missing "$2")
+shift 2
+options=() unit='' run='' status=0
+while [ $# -gt 0 ] && [ "$1" != -- ]; do
+	case $1 in
+	# systemd-run takes the last name, and this task acts on the first.
+	-u* | --un | --uni | --unit | --un=* | --uni=*) usage ;;
+	--unit=*) unit=${1#--unit=} ;;
+	*) options+=("$1") ;;
+	esac
+	shift
+done
+[ $# -ge 2 ] || usage
+shift
+task=$(realpath --no-symlinks "$1")
+: "${unit:=$(basename "$(dirname "$task")")-$(basename "$task")-$$.service}"
+# A user's manager makes no mount namespace without a user namespace,
+# and root in a machine under test keeps its capabilities.
+manager=(--user)
+sandbox=(--property=PrivateUsers=yes)
+[ "$EUID" -ne 0 ] || manager=() sandbox=()
+sandbox+=(--property=ProtectHome=read-only --property=ReadWritePaths="$directory")
+# The unit's cgroup is gone with the unit, so the unit prints its
+# counters as it stops. A manager that reloads meanwhile reads the line
+# again with each dollar sign doubled, so the line escapes none.
+stop="-/bin/sh -c 'cd /sys/fs/cgroup\$(sed --quiet s/^0:://p /proc/self/cgroup) && {
+echo; grep --with-filename --no-messages . cpu.stat cpu.pressure
+memory.peak memory.swap.peak memory.pressure memory.events io.pressure
+io.stat pids.peak; grep --with-filename --no-messages pgmajfault memory.stat;
+uname --machine | sed s/^/machine.arch:/;
+uname --kernel-release | sed s/^/machine.kernel:/;
+grep --count ^processor /proc/cpuinfo | sed s/^/machine.cpus:/;
+grep --max-count=1 \"^model name\" /proc/cpuinfo | sed s/^/machine.cpuinfo:/;
+grep MemTotal /proc/meminfo | sed s/^/machine.meminfo:/;
+lscpu | sed s/^/machine.lscpu:/;
+systemctl ${manager[*]} show --timestamp=unix --property=ExecStart
+--property=Environment --property=ExecMainStartTimestamp
+--property=ExecMainStartTimestampMonotonic
+--property=ExecMainExitTimestampMonotonic $unit;
+printenv EXIT_CODE | sed s/^/EXIT_CODE=/;
+printenv EXIT_STATUS | sed s/^/EXIT_STATUS=/; } |
+sed \"s/^/unit: /\" >&2'"
+# systemd-run leaves its unit running when a signal ends it, and a
+# signal that comes before it is started must start none.
+# shellcheck disable=SC2329 # the traps call it
+signalled() {
+	[ -n "$run" ] || exit "$1"
+	systemctl "${manager[@]}" stop "$unit" 2>/dev/null || kill "$run" 2>/dev/null || :
+}
+trap 'signalled 130' INT
+trap 'signalled 143' TERM
+trap 'signalled 129' HUP
+
+PS4='$ ' && set -o xtrace
+mkdir --parents --verbose "$directory" >&2
+state=deactivating
+# A unit that stops still writes its last lines, and a start of it would
+# run the task again.
+while [[ $state == deactivating ]]; do
+	# A record of this run must not read what an earlier one left.
+	if ! state=$(systemctl "${manager[@]}" show --property=ActiveState --value "$unit"); then
+		truncate --size=0 "$directory/stdout" "$directory/stderr"
+		exit 1
+	fi
+	[[ $state != deactivating ]] || sleep 0.1
+done
+joined=
+[[ $state != activating && $state != active && $state != reloading ]] || joined=yes
+[ -n "$joined" ] || truncate --size=0 "$directory/stdout" "$directory/stderr"
+# The unit writes the files itself, so it outlives a caller that is cut
+# off. A tail ends with the sleep, and the sleep with this task.
+setpriv --pdeathsig=KILL sleep infinity &
+alive=$!
+tail --follow --lines=+1 --sleep-interval=0.1 --pid=$alive "$directory/stdout" &
+tail --follow --lines=+1 --sleep-interval=0.1 --pid=$alive "$directory/stderr" >&2 &
+# A signal ends wait and not a command in the foreground.
+if [ -n "$joined" ]; then
+	systemctl "${manager[@]}" start --wait "$unit" &
+else
+	systemd-run "${manager[@]}" --unit="$unit" --wait --collect --quiet \
+		--same-dir --setenv=PATH --setenv=HOME --setenv=LC_ALL=C.UTF-8 \
+		--property=StandardOutput="append:$directory/stdout" \
+		--property=StandardError="append:$directory/stderr" \
+		--property=ExecStopPost="${stop//$'\n'/ }" \
+		"${sandbox[@]}" "${options[@]}" "$@" &
+fi
+run=$!
+wait "$run" || status=$?
+kill "$alive" && wait
+# systemctl says only that the unit failed, and fails for a unit that
+# ended first. The unit's last lines hold its exit status.
+if [ -n "$joined" ] && [ "$status" -le 128 ]; then
+	status=$(sed --quiet 's/^unit: EXIT_STATUS=//p' "$directory/stderr" | tail --lines=1)
+	[[ $status =~ ^[0-9]+$ ]] || status=255
+fi
+exit "$status"

@@ -8,12 +8,14 @@
 ## build:
 ##
 ##   tasks/kernel/sources --directory ~/linux
-##
-## Its tool's output goes to stdout and stderr in
-## build/logs/kernel-sources/ of DIR.
-. "$(dirname "$0")/../common/task"
-. "$(dirname "$0")/../common/kbuild"
-. "$(dirname "$0")/../common/unit"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --directory ] || [ $# -ne 2 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+directory=$(realpath "$2")
 
-transcript
-"${unit[@]}" krecord files "${config[@]}"
+PS4='$ ' && set -o xtrace
+# krecord reads the tree's commit and its .config from the tree.
+cd "$directory"
+krecord files --config build/.config --configuration-file build/.config.name

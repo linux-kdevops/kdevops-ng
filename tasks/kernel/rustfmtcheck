@@ -7,20 +7,26 @@
 ## task succeeds where rustfmt ran:
 ##
 ##   tasks/kernel/rustfmtcheck --directory ~/linux
-##
-## Its tool's output goes to stdout and stderr in
-## build/logs/kernel-rustfmtcheck/ of DIR.
-. "$(dirname "$0")/../common/task"
-check=rustfmtcheck
-. "$(dirname "$0")/../common/kbuild"
-. "$(dirname "$0")/../common/checks"
-# rustfmt prints what it would change on its standard output.
-outputs=(stdout stderr)
-. "$(dirname "$0")/../common/unit"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --directory ] || [ $# -lt 2 ] || [ "${3---}" != -- ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+directory=$(realpath "$2")
+shift 2
+[ $# -eq 0 ] || shift
+make=(make --directory="$directory" O=build --jobs="$(nproc)")
+printed=$(mktemp --directory)
+exec {stdout}<>"$printed/out" {stderr}<>"$printed/err"
+rm --recursive "$printed"
+# make's line for a target the tree lacks, which krecord files as a skip.
+absent="No rule to make target '[^']*'[.]  Stop[.]$"
 
-transcript
-# rustfmt ran where make exited 0 or it printed a difference (U7).
+PS4='$ ' && set -o xtrace
 status=0
-"${unit[@]}" "${make[@]}" rustfmtcheck "${arguments[@]}" || status=$?
-[ "$status" -eq 0 ] || grep --quiet '^Diff in ' "$log/stdout" ||
-	grep --quiet "$absent" "$log/stderr" || exit "$status"
+{ "${make[@]}" rustfmtcheck "$@" 2>&1 >&3 |
+	tee "/dev/fd/$stderr" >&2; } 3>&1 | tee "/dev/fd/$stdout" || status=$?
+echo "tool: EXIT_STATUS=$status" >&2
+# rustfmt ran where make exited 0 or it printed a difference.
+[ "$status" -eq 0 ] || grep --quiet '^Diff in ' "/dev/fd/$stdout" ||
+	grep --quiet "$absent" "/dev/fd/$stderr" || exit "$status"

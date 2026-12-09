@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# Usage: done FILE UNIT [--user]
+#
+# The ExecStopPost= of a suite's unit UNIT: write to FILE what the
+# manager shows of a run that ended having run.
+set -o errexit -o nounset -o pipefail
+file=$1 unit=$2
+shift 2
+[ "$SERVICE_RESULT" = success ] || exit 0
+systemctl "$@" show --timestamp=unix --property=ExecStartPre \
+	--property=ExecStart "$unit" >"$file.new"
+# A task on the host takes the file's presence for a run that ended.
+mv --force "$file.new" "$file"

@@ -9,13 +9,15 @@
 ##
 ##   tasks/kernel/rust-analyzer-from --directory ~/linux \
 ##       --tree ~/linux-built
-. "$(dirname "$0")/../common/task"
-: "${directory:?} ${tree:?}"
-directory=$(realpath "$directory")
-tree=$(realpath "$tree")
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --directory ] || [ "${3-}" != --tree ] || [ $# -ne 4 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+directory=$(realpath "$2") tree=$(realpath "$4")
 files=$(realpath "$(dirname "$0")")/files
 
-transcript
+PS4='$ ' && set -o xtrace
 mkdir --parents --verbose "$directory/build"
 jq --arg tree "$tree" --arg directory "$directory" \
 	--from-file "$files/rust-project.jq" "$tree/build/rust-project.json" \

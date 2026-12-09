@@ -107,7 +107,7 @@ steps:
         LLVM: ${LLVM}
         check: check-uapi
         option: past-ref
-        range: ${range}
+        range: ${past_ref}..
         value: ${past_ref}
     preconditions:
       - condition: "${range}"

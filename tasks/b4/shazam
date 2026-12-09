@@ -1,42 +1,38 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/b4/shazam --directory DIR --msgid ID --project NAME [-- ARGUMENT...]
+## Usage: tasks/b4/shazam --directory DIR --msgid ID [-- ARGUMENT...]
 ##
 ## Apply the series posted as ID, whose thread tasks/b4/mbox kept, on
-## its base in the worktree DIR of the project NAME, linux or qemu, as
-## the branch b4/ plus the Message-ID without its domain:
+## its base in the worktree DIR, as the branch b4/ plus the Message-ID
+## without its domain, and print commit=COMMIT, its last commit:
 ##
 ##   tasks/b4/shazam --directory ~/wt/qemu \
-##       --msgid 20260101-topic-v1-0-0123456789ab@example.org \
-##       --project qemu
-##
-## Its tool's output goes to stdout and stderr in
-## build/logs/b4-shazam/ of DIR.
-. "$(dirname "$0")/../common/task"
-: "${directory:?} ${msgid:?} ${project:?}"
-directory=$(realpath "$directory")
-# b4's cache and data follow these when set.
-variables=(XDG_CACHE_HOME XDG_DATA_HOME)
-# git am writes the worktree and its common git directory.
-settings=(--property=ReadWritePaths="$directory"
-	--property=ReadWritePaths="$(git -C "$directory" rev-parse --path-format=absolute --git-common-dir)"
-	--property=CacheDirectory=b4
-	--property=ReadWritePaths="-${XDG_DATA_HOME:-$HOME/.local/share}/b4")
-record=(--project "$project" --command "b4 shazam" --message-id-file build/logs/b4-shazam/message-id
-	--output=b4/shazam.json)
-. "$(dirname "$0")/../common/unit"
-# b4 would apply the latest revision it finds; pin the one posted as
+##       --msgid 20260101-topic-v1-0-0123456789ab@example.org
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --directory ] || [ "${3-}" != --msgid ] || [ $# -lt 4 ] ||
+	[ "${5---}" != -- ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+directory=$(realpath "$2") msgid=$4
+shift 4
+[ $# -eq 0 ] || shift
+# b4 would apply the latest revision it finds: pin the one posted as
 # the Message-ID, from the first subject of the thread.
 version=$(sed --quiet '/^Subject: \[/{s/^[^]]*\bv\([0-9]\+\)\b.*/\1/p;q}' \
 	"$directory/build/logs/b4-mbox/thread.mbx")
+kept=build/logs/b4-shazam
 
-transcript
-echo "$msgid" | tee "$log/message-id"
-"${unit[@]}" b4 --no-stdin --config b4.shazam-am-flags=--committer-date-is-author-date \
+PS4='$ ' && set -o xtrace
+# b4 applies in the worktree it runs in.
+cd "$directory"
+mkdir --parents --verbose "$kept"
+echo "$msgid" | tee "$kept/message-id"
+b4 --no-stdin --config b4.shazam-am-flags=--committer-date-is-author-date \
 	shazam --add-link --make-fetch-head \
-	--use-version "${version:-1}" "$msgid" \
-	"${arguments[@]}"
+	--use-version "${version:-1}" "$msgid" "$@"
 # The record needs a ref, so FETCH_HEAD becomes a branch, which a rerun
 # resets.
 git switch --force-create "b4/${msgid%@*}" FETCH_HEAD
-printf 'commit=%s\n' "$(git rev-parse HEAD)"
+commit=$(git rev-parse HEAD)
+echo "commit=$commit"

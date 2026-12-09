@@ -1,32 +1,30 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/b4/mbox --directory DIR --msgid ID --project NAME [-- ARGUMENT...]
+## Usage: tasks/b4/mbox --directory DIR --msgid ID [-- ARGUMENT...]
 ##
-## Keep the thread of the series posted as ID in the tree in DIR, of the
-## project NAME, linux or qemu, and print base_commit=COMMIT where the
-## series names its base:
+## Keep the thread of the series posted as ID in build/logs/b4-mbox/ of
+## the tree in DIR, and print base_commit=COMMIT where the series names
+## its base:
 ##
 ##   tasks/b4/mbox --directory ~/wt/qemu \
-##       --msgid 20260101-topic-v1-0-0123456789ab@example.org \
-##       --project qemu
-##
-## Its tool's output goes to stdout and stderr in build/logs/b4-mbox/ of
-## DIR.
-. "$(dirname "$0")/../common/task"
-: "${directory:?} ${msgid:?} ${project:?}"
-directory=$(realpath "$directory")
-# b4's cache follows it when set.
-variables=(XDG_CACHE_HOME)
-settings=(--property=ReadOnlyPaths="$directory" --property=CacheDirectory=b4)
+##       --msgid 20260101-topic-v1-0-0123456789ab@example.org
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --directory ] || [ "${3-}" != --msgid ] || [ $# -lt 4 ] ||
+	[ "${5---}" != -- ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+directory=$(realpath "$2") msgid=$4
+shift 4
+[ $# -eq 0 ] || shift
+kept=build/logs/b4-mbox
+
+PS4='$ ' && set -o xtrace
+# b4 reads the configuration of the tree it runs in.
+cd "$directory"
+mkdir --parents --verbose "$kept"
 # A series has no commit until it applies, so its record lies under the
 # Message-ID.
-record=(--project "$project" --command "b4 mbox" --message-id-file build/logs/b4-mbox/message-id
-	--mbox build/logs/b4-mbox/thread.mbx --output=b4/mbox.json)
-. "$(dirname "$0")/../common/unit"
-
-transcript
-echo "$msgid" | tee "$log/message-id"
-"${unit[@]}" b4 --no-stdin mbox --outdir "$log" --mbox-name thread.mbx \
-	"$msgid" \
-	"${arguments[@]}"
-sed --quiet '0,/^base-commit: /s//base_commit=/p' "$log/thread.mbx"
+echo "$msgid" | tee "$kept/message-id"
+b4 --no-stdin mbox --outdir "$kept" --mbox-name thread.mbx "$msgid" "$@"
+sed --quiet '0,/^base-commit: /s//base_commit=/p' "$kept/thread.mbx"

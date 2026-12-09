@@ -7,14 +7,15 @@
 ## start_commit=, end_commit= and change_id=:
 ##
 ##   tasks/b4/prep --directory ~/linux
-##
-## It runs no unit and leaves no record: b4 reads the branch and writes
-## nothing.
-. "$(dirname "$0")/../common/task"
-: "${directory:?}"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --directory ] || [ $# -ne 2 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+directory=$2
 files=$(realpath "$(dirname "$0")")/files
 
-transcript
+PS4='$ ' && set -o xtrace
 # shellcheck disable=SC2164 # errexit ends the task where cd fails
 cd "$directory"
 b4 --no-stdin prep --show-info |

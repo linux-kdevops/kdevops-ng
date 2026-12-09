@@ -8,11 +8,15 @@
 ## hangs needs, and a run again after a reset is a reset:
 ##
 ##   tasks/qemu-system/reset --machine blktests-nvme-tcp-series
-. "$(dirname "$0")/../common/task"
-: "${machine:?}"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --machine ] || [ $# -ne 2 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+machine=$2
 unit=qemu-system@$machine.service
 
-transcript
+PS4='$ ' && set -o xtrace
 # stop waits until the unit has ended, and is no failure for one that is
 # inactive. A unit that is not loaded has no kill.
 state=$(systemctl --user show --property=ActiveState --value "$unit")

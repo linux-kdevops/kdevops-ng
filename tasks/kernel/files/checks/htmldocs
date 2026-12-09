@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+--command
+make SPHINXDIRS={file} SPHINXOPTS=--fresh-env htmldocs
+--output
+make/htmldocs/{file}.json
+--tool
+sphinx-build
+--skip
+No rule to make target '[^']*'[.]  Stop[.]$

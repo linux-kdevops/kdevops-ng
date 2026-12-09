@@ -51,11 +51,40 @@ steps:
         - id: kernel_merge_config
           depends: [git_switch]
           run: >-
-            tasks/kernel/merge_config --directory ${series}
-            --profile "${profile}"
-        - id: kernel_build
+            tasks/systemd/run
+            --directory ${series}/build/logs/kernel-merge_config
+            --property=ReadOnlyPaths=${series}
+            --property=ReadWritePaths=${series}/build
+            --setenv=LLVM=${LLVM} --
+            tasks/kernel/merge_config --directory ${series} --profile "${profile}"
+          continue_on:
+            failed: true
+        - id: krecords_merge_config
           depends: [kernel_merge_config]
-          run: tasks/kernel/build --directory ${series}
+          run: >-
+            tasks/krecords/run --directory ${series}
+            --unit ${series}/build/logs/kernel-merge_config --
+            --command "scripts/kconfig/merge_config.sh -n -O build"
+            --arguments-file build/.config.fragments --config build/.config
+            --configuration-file build/.config.name --output=merge_config.sh.json
+        - id: kernel_build
+          depends: [krecords_merge_config]
+          run: >-
+            tasks/systemd/run
+            --directory ${series}/build/logs/kernel-build
+            --property=ReadOnlyPaths=${series}
+            --property=ReadWritePaths=${series}/build
+            --setenv=LLVM=${LLVM} --
+            tasks/kernel/build --directory ${series}
+          continue_on:
+            failed: true
+        - id: krecords_build
+          depends: [kernel_build]
+          run: >-
+            tasks/krecords/run --directory ${series}
+            --unit ${series}/build/logs/kernel-build --
+            --command make --config build/.config
+            --configuration-file build/.config.name
 
   - id: kernel
     action: dag.run

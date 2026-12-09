@@ -10,15 +10,20 @@
 ##
 ##   tasks/qemu-system/shape --family blktests --method disk \
 ##       --drop-in /dev/null
-. "$(dirname "$0")/../common/task"
-: "${family:?} ${method:?} ${drop_in:?}"
-[[ $method =~ ^(disk|knix)$ ]] || usage
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --family ] || [ "${3-}" != --method ] ||
+	[ "${5-}" != --drop-in ] || [ $# -ne 6 ] ||
+	[[ ! ${4-} =~ ^(disk|knix)$ ]]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+family=$2 method=$4 drop_in=$6
 top=$(realpath "$(dirname "$0")/../..")
 families=tasks/qemu-system/files/families
 # The order of a pattern's files on any host.
 LC_COLLATE=C
 
-transcript
+PS4='$ ' && set -o xtrace
 # shellcheck disable=SC2164 # errexit ends the task where cd fails
 cd "$top"
 if [ "$method" = disk ]; then

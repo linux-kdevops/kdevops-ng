@@ -23,15 +23,34 @@ steps:
   - id: kernel_found
     run: >-
       engines/dagu/facts found -- tasks/kernel/found --directory ${directory}
-      --check "${check}" --file "${file}"
+      --check "${check}" -- --file "${file}"
     outputs:
       - name: found
     # Where the records cannot be searched the check runs.
     continue_on:
       failed: true
 
+  # The record is written of a check that failed too.
   - id: kernel_check
-    run: tasks/kernel/${check} --directory ${directory} --${option} "${file}"
+    run: >-
+      tasks/systemd/run
+      --directory "${directory}/build/logs/kernel-${check}/${file}"
+      --property=ReadOnlyPaths=${directory}
+      --property=ReadWritePaths=${directory}/build
+      --setenv=LLVM=${LLVM} --
+      tasks/kernel/${check} --directory ${directory} --${option} "${file}"
+    preconditions:
+      - condition: "${steps.kernel_found.outputs.found}"
+        expected: "yes"
+        negate: true
+    continue_on:
+      failed: true
+      skipped: true
+
+  - id: kernel_record
+    run: >-
+      tasks/kernel/record --directory ${directory} --check "${check}"
+      --unit "${directory}/build/logs/kernel-${check}/${file}" -- --file "${file}"
     preconditions:
       - condition: "${steps.kernel_found.outputs.found}"
         expected: "yes"

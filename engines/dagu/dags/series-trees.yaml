@@ -5,6 +5,10 @@ description: >-
   the series too, and run the group of each machine on both kernels
   (docs/engines/dagu.rst).
 working_dir: ../../..
+# A workflow that this one runs gets an input as it is written here, and
+# Dagu expands the home in a variable of its own.
+env:
+  - B4: ${HOME}/.local/state/b4
 type: chain
 params:
   schema:
@@ -117,17 +121,17 @@ steps:
   - id: git_worktree_series
     run: >-
       tasks/git/worktree --directory ${directory}
-      --path ~/.local/state/b4/${id}/series --commit-ish "${commit}"
+      --path ${B4}/${id}/series --commit-ish "${commit}"
 
   - id: git_worktree_base
     run: >-
       tasks/git/worktree --directory ${directory}
-      --path ~/.local/state/b4/${id}/base --commit-ish "${base_commit}"
+      --path ${B4}/${id}/base --commit-ish "${base_commit}"
 
   # Before a step moves the worktree: krecord series reads its branch.
   - id: kernel_series
     run: >-
-      tasks/kernel/series --directory ~/.local/state/b4/${id}/series
+      tasks/kernel/series --directory ${B4}/${id}/series
       --range "${series_range}"
 
   - id: series_kernel
@@ -135,8 +139,8 @@ steps:
     with:
       dag: series-kernel
       params:
-        series: ~/.local/state/b4/${id}/series
-        base: ~/.local/state/b4/${id}/base
+        series: ${B4}/${id}/series
+        base: ${B4}/${id}/base
         base_commit: ${base_commit}
         start_commit: ${start_commit}
         commit: ${commit}
@@ -147,20 +151,20 @@ steps:
   - id: git_worktree_series_llvm
     run: >-
       tasks/git/worktree --directory ${directory}
-      --path ~/.local/state/b4/${id}/series-llvm --commit-ish "${commit}"
+      --path ${B4}/${id}/series-llvm --commit-ish "${commit}"
 
   - id: git_worktree_base_llvm
     run: >-
       tasks/git/worktree --directory ${directory}
-      --path ~/.local/state/b4/${id}/base-llvm --commit-ish "${base_commit}"
+      --path ${B4}/${id}/base-llvm --commit-ish "${base_commit}"
 
   - id: series_kernel_llvm
     action: dag.run
     with:
       dag: series-kernel
       params:
-        series: ~/.local/state/b4/${id}/series-llvm
-        base: ~/.local/state/b4/${id}/base-llvm
+        series: ${B4}/${id}/series-llvm
+        base: ${B4}/${id}/base-llvm
         base_commit: ${base_commit}
         start_commit: ${start_commit}
         commit: ${commit}
@@ -185,7 +189,7 @@ steps:
   - id: qemu_system_shape
     run: >-
       engines/dagu/facts shape -- tasks/qemu-system/shape --family blktests --method disk
-      --drop-in ${drop_in}
+      --drop-in "${drop_in}"
     outputs:
       - name: shape
 
@@ -205,8 +209,8 @@ steps:
               find: ${foreach.run.find}
               group: '["${foreach.run.find}"]'
               NVMET_TRTYPES: ${foreach.run.NVMET_TRTYPES}
-              series: ~/.local/state/b4/${id}/series
-              base: ~/.local/state/b4/${id}/base
+              series: ${B4}/${id}/series
+              base: ${B4}/${id}/base
               shape: ${steps.qemu_system_shape.outputs.shape}
               distribution: ${distribution}
               qemu: ${qemu}
@@ -231,7 +235,7 @@ steps:
   - id: qemu_system_shape_pynfs
     run: >-
       engines/dagu/facts shape -- tasks/qemu-system/shape --family pynfs --method disk
-      --drop-in ${drop_in}
+      --drop-in "${drop_in}"
     outputs:
       - name: shape
 
@@ -249,8 +253,8 @@ steps:
               family: pynfs
               find: ${foreach.run.find}
               group: '["all"]'
-              series: ~/.local/state/b4/${id}/series
-              base: ~/.local/state/b4/${id}/base
+              series: ${B4}/${id}/series
+              base: ${B4}/${id}/base
               shape: ${steps.qemu_system_shape_pynfs.outputs.shape}
               distribution: ${distribution}
               qemu: ${qemu}
@@ -275,7 +279,7 @@ steps:
   - id: qemu_system_shape_fstests
     run: >-
       engines/dagu/facts shape -- tasks/qemu-system/shape --family fstests --method disk
-      --drop-in ${drop_in}
+      --drop-in "${drop_in}"
     outputs:
       - name: shape
 
@@ -293,8 +297,8 @@ steps:
               family: fstests
               find: ${foreach.run.find}
               group: '["auto"]'
-              series: ~/.local/state/b4/${id}/series
-              base: ~/.local/state/b4/${id}/base
+              series: ${B4}/${id}/series
+              base: ${B4}/${id}/base
               shape: ${steps.qemu_system_shape_fstests.outputs.shape}
               distribution: ${distribution}
               qemu: ${qemu}

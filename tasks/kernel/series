@@ -6,19 +6,15 @@
 ## tree's records are of, with kresults' krecord series:
 ##
 ##   tasks/kernel/series --directory ~/linux --range v7.3..
-##
-## Its tool's output goes to stdout and stderr in
-## build/logs/kernel-series/ of DIR.
-. "$(dirname "$0")/../common/task"
-: "${range:?}"
-. "$(dirname "$0")/../common/kbuild"
-# krecord series writes the series beside the tree's records.
-settings+=(--property=StateDirectory=krecords)
-. "$(dirname "$0")/../common/unit"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --directory ] || [ "${3-}" != --range ] || [ $# -ne 4 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+directory=$(realpath "$2") range=$4
 
+PS4='$ ' && set -o xtrace
+cd "$directory"
 # A tree that came from no mail has no thread, and krecord series
 # leaves aside one whose patches are not the range's.
-mbox=build/logs/b4-mbox/thread.mbx
-
-transcript
-"${unit[@]}" krecord series --range "$range" --mbox "$mbox"
+krecord series --range "$range" --mbox build/logs/b4-mbox/thread.mbx

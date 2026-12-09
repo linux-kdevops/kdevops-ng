@@ -10,12 +10,16 @@
 ##
 ##   tasks/qemu-system/drop-in --machine blktests-nvme-series --file \
 ##       tasks/qemu-system/files/drop-ins/20-nvme-mam.conf
-. "$(dirname "$0")/../common/task"
-: "${machine:?} ${file:?}"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --machine ] || [ "${3-}" != --file ] || [ $# -ne 4 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+machine=$2 file=$4
 file=$(realpath "$file")
 config=${XDG_CONFIG_HOME:-$HOME/.config}/qemu/systemd/$machine.qemu.d
 
-transcript
+PS4='$ ' && set -o xtrace
 mkdir --parents --verbose "$config"
 cp --verbose "$file" "$config"
 systemctl --user start qemu-system-generator.service

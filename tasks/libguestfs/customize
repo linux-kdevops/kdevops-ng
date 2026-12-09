@@ -11,13 +11,27 @@
 ##   tasks/libguestfs/customize \
 ##       --add ~/.local/state/qemu-system/guest/work.qcow2 \
 ##       --hostname guest --ssh-inject root:file:$HOME/.ssh/guests.pub
-. "$(dirname "$0")/../common/task"
-: "${add:?} ${hostname:?} ${ssh_inject:?}"
-. "$(dirname "$0")/../common/layer"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --add ] || [ "${3-}" != --hostname ] ||
+	[ "${5-}" != --ssh-inject ] || [ $# -lt 6 ] ||
+	[ "${7---}" != -- ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+add=$2 hostname=$4 ssh_inject=$6
+shift 6
+[ $# -eq 0 ] || shift
+disk=$(realpath --canonicalize-missing "$add")
+layers=$(dirname "$disk")/layers
+layer=customize
+# This layer's file and each later one's: the disk changes under them.
+later=$(sed --quiet "/^$layer\$/,\$p" "$(dirname "$0")/files/layers")
+mapfile -t stale <<<"$later"
+stale=("${stale[@]/#/$layers/}")
 mark=x-kdevops-ng
 ssh=/root/.ssh
 # The suites built in the disk, for the guest's own libraries, at the
-# path a host's install of them has in the home (designs/guests.md, 5).
+# path a host's install of them has in the home.
 lib=/root/.local/lib
 network='[Match]
 Type=ether
@@ -31,7 +45,7 @@ resolve='[Resolve]
 MulticastDNS=yes
 '
 
-transcript
+PS4='$ ' && set -o xtrace
 rm --force --verbose "${stale[@]}"
 mkdir --parents --verbose "$layers"
 # The guest mounts its suites over it, and boots no further without it.
@@ -57,5 +71,5 @@ virt-customize --add "$disk" \
 	--append-line "/etc/fstab:$lib $HOME/.local/lib none bind,nosuid,nodev,$mark 0 0" \
 	--append-line "/etc/fstab:tmpfs $HOME/.config/systemd tmpfs ro,nosuid,nodev,mode=0555,$mark 0 0" \
 	--append-line "/etc/fstab:tmpfs $HOME/.local/share/systemd tmpfs ro,nosuid,nodev,mode=0555,$mark 0 0" \
-	"${arguments[@]}"
+	"$@"
 cp --verbose /dev/null "$layers/$layer"

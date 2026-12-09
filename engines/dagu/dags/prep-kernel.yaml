@@ -4,6 +4,10 @@ description: >-
   in the series' worktree, and have machines boot it: no check and no
   test (docs/engines/dagu.rst).
 working_dir: ../../..
+# A workflow that this one runs gets an input as it is written here, and
+# Dagu expands the home in a variable of its own.
+env:
+  - B4: ${HOME}/.local/state/b4
 type: chain
 params:
   schema:
@@ -64,20 +68,20 @@ steps:
   - id: git_worktree
     run: >-
       tasks/git/worktree --directory ${directory}
-      --path ~/.local/state/b4/${steps.b4_prep.outputs.change_id}/series
+      --path ${B4}/${steps.b4_prep.outputs.change_id}/series
       --commit-ish "${steps.b4_prep.outputs.end_commit}"
 
   - id: git_switch
     run: >-
       tasks/git/switch
-      --directory ~/.local/state/b4/${steps.b4_prep.outputs.change_id}/series
+      --directory ${B4}/${steps.b4_prep.outputs.change_id}/series
       --start-point "${steps.b4_prep.outputs.end_commit}"
 
   # The build's records, and a suite's after it, are of this series.
   - id: kernel_series
     run: >-
       tasks/kernel/series
-      --directory ~/.local/state/b4/${steps.b4_prep.outputs.change_id}/series
+      --directory ${B4}/${steps.b4_prep.outputs.change_id}/series
       --range "${steps.b4_prep.outputs.base_commit}..${steps.b4_prep.outputs.branch}"
 
   - id: kernel
@@ -85,13 +89,13 @@ steps:
     with:
       dag: kernel
       params:
-        directory: ~/.local/state/b4/${steps.b4_prep.outputs.change_id}/series
+        directory: ${B4}/${steps.b4_prep.outputs.change_id}/series
         profile: ${profile}
 
   - id: kernel_compile_commands_from
     run: >-
       tasks/kernel/compile_commands-from --directory ${directory}
-      --tree ~/.local/state/b4/${steps.b4_prep.outputs.change_id}/series
+      --tree ${B4}/${steps.b4_prep.outputs.change_id}/series
 
   # A machine of the disk family installs the build, and any other
   # names it for QEMU to load.
@@ -104,7 +108,7 @@ steps:
         - id: qemu_system_machine
           run: >-
             tasks/qemu-system/machine --machine "${foreach.machine}"
-            --directory ~/.local/state/b4/${steps.b4_prep.outputs.change_id}/series
+            --directory ${B4}/${steps.b4_prep.outputs.change_id}/series
             --distribution "${distribution}"
           preconditions:
             - condition: "${foreach.machine}"
@@ -118,7 +122,7 @@ steps:
             dag: kernel-install
             params:
               machine: ${foreach.machine}
-              directory: ~/.local/state/b4/${steps.b4_prep.outputs.change_id}/series
+              directory: ${B4}/${steps.b4_prep.outputs.change_id}/series
           preconditions:
             - condition: "${foreach.machine}"
               expected: "re:^disk-"

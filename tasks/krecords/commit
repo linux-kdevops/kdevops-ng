@@ -11,8 +11,12 @@
 ##
 ##   tasks/krecords/commit --path linux/v7.4/v7.4-rc3-230-g4405c18c95d2 \
 ##       --ran "blktests nvme"
-. "$(dirname "$0")/../common/task"
-: "${path:?} ${ran:?}"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --path ] || [ "${3-}" != --ran ] || [ $# -ne 4 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+path=$2 ran=$4
 
-transcript
+PS4='$ ' && set -o xtrace
 krecord commit --path "$path" --ran "$ran"

@@ -6,14 +6,18 @@
 ## ~/.local/lib/smatch with a link in ~/.local/bin:
 ##
 ##   tasks/smatch/install --directory ~/smatch
-##
-## Its tool's output goes to stdout and stderr in
-## build/logs/smatch-install/ of DIR.
-. "$(dirname "$0")/../common/task"
-. "$(dirname "$0")/../common/tool"
-. "$(dirname "$0")/../common/unit"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --directory ] || [ $# -lt 2 ] || [ "${3---}" != -- ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+directory=$(realpath "$2")
+shift 2
+[ $# -eq 0 ] || shift
+prefix=$HOME/.local/lib/smatch
+link=$HOME/.local/bin/smatch
 
-transcript
+PS4='$ ' && set -o xtrace
 mkdir --parents --verbose "$prefix" "$(dirname "$link")"
-"${unit[@]}" "${make[@]}" install "${arguments[@]}"
-ln --symbolic --force --no-dereference --verbose "$prefix/bin/$tool" "$link"
+make --directory="$directory" --jobs="$(nproc)" PREFIX="$prefix" install "$@"
+ln --symbolic --force --no-dereference --verbose "$prefix/bin/smatch" "$link"

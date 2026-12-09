@@ -151,10 +151,12 @@ steps:
 
   - id: kernel_rust_analyzer
     run: >-
-      tasks/kernel/rust-analyzer
-      --directory ~/.local/state/b4/${steps.b4_prep.outputs.change_id}/series-llvm
-    env:
-      - LLVM: "1"
+      tasks/systemd/run
+      --directory ${HOME}/.local/state/b4/${steps.b4_prep.outputs.change_id}/series-llvm/build/logs/kernel-rust-analyzer
+      --property=ReadOnlyPaths=${HOME}/.local/state/b4/${steps.b4_prep.outputs.change_id}/series-llvm
+      --property=ReadWritePaths=${HOME}/.local/state/b4/${steps.b4_prep.outputs.change_id}/series-llvm/build
+      --setenv=LLVM=1 --
+      tasks/kernel/rust-analyzer --directory ${HOME}/.local/state/b4/${steps.b4_prep.outputs.change_id}/series-llvm
     continue_on:
       failed: true
 

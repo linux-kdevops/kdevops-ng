@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+--command
+make rusttest
+--config
+build/.config
+--configuration-file
+build/.config.name
+--output=make/rusttest.json
+--tool
+rustc
+--skip
+No rule to make target '[^']*'[.]  Stop[.]$

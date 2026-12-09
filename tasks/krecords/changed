@@ -10,8 +10,12 @@
 ## takes all:
 ##
 ##   tasks/krecords/changed --since 0
-. "$(dirname "$0")/../common/task"
-: "${since:?}"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --since ] || [ $# -ne 2 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+since=$2
 
-transcript
+PS4='$ ' && set -o xtrace
 krecord changed --since "$since"

@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+--command
+scripts/get_maintainer.pl --self-test=sections,patterns
+--output=get_maintainer.pl/self-test.json
+--skip
+No rule to make target '[^']*'[.]  Stop[.]$

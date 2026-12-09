@@ -6,7 +6,7 @@ tasks/blktests/files/config
 tasks/blktests/files/fallback
 tasks/libguestfs/blktests
 tasks/libguestfs/files/blktests/units/*
-tasks/libguestfs/files/images/*
+tasks/libguestfs/files/images/*/*
 tasks/libguestfs/files/profiles/*/blktests
 tasks/libguestfs/files/sysusers/blktests.conf
 tasks/qemu-system/files/families/10-machine.conf

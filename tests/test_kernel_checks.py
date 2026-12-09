@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: copyleft-next-0.3.1
 """Test that a check of tasks/kernel ends well where its tool ran.
 
-A stand-in for systemd-run writes what the tool would print to the unit's
-two files and exits with its status, so each task judges lines a real run
-printed.
+A stand-in for make, and for each script of the tree that a task runs,
+prints what the tool would and exits with its status, so each task judges
+lines a real run printed.
 """
 
 import os
@@ -14,16 +14,13 @@ import unittest
 from pathlib import Path
 
 TASKS = Path(__file__).resolve().parents[1] / "tasks" / "kernel"
-# It takes the files from the properties a task gives the unit.
 STAND_IN = """#!/bin/sh
-for word; do
-	case $word in
-	--property=StandardOutput=append:*) printf %s "$FAKE_STDOUT" >"${word#*append:}" ;;
-	--property=StandardError=append:*) printf %s "$FAKE_STDERR" >"${word#*append:}" ;;
-	esac
-done
+printf %s "$FAKE_STDOUT"
+printf %s "$FAKE_STDERR" >&2
 exit "$FAKE_STATUS"
 """
+# The scripts of a Linux tree that a task runs from the tree's top.
+SCRIPTS = ("checkpatch.pl", "check-uapi.sh", "kernel-doc")
 DROPPED = (
     "/linux/Makefile:1292: C=2 specified, but sparse is not available or not"
     " up to date\n"
@@ -136,9 +133,11 @@ class KernelChecks(unittest.TestCase):
         self.tree.mkdir()
         programs = self.root / "bin"
         programs.mkdir()
-        stand_in = programs / "systemd-run"
-        stand_in.write_text(STAND_IN)
-        stand_in.chmod(stand_in.stat().st_mode | stat.S_IXUSR)
+        scripts = self.tree / "scripts"
+        scripts.mkdir()
+        for stand_in in (programs / "make", *(scripts / name for name in SCRIPTS)):
+            stand_in.write_text(STAND_IN)
+            stand_in.chmod(stand_in.stat().st_mode | stat.S_IXUSR)
         self.environ = {
             "PATH": f"{programs}:{os.environ['PATH']}",
             "HOME": str(self.root),
@@ -163,7 +162,22 @@ class KernelChecks(unittest.TestCase):
                     capture_output=True,
                     check=False,
                 )
-                self.assertEqual(done.returncode, wanted, done.stdout.decode())
+                said = done.stderr.decode()
+                self.assertEqual(done.returncode, wanted, said)
+                # The record takes the tool's status from a line of its own.
+                self.assertIn(f"tool: EXIT_STATUS={status}", said.splitlines())
+
+    def test_a_tree_whose_commit_git_cannot_read_is_not_built(self) -> None:
+        bare = self.root / "bare"
+        bare.mkdir()
+        done = subprocess.run(
+            ["bash", TASKS / "sparse", "--directory", bare, *OBJECT],
+            env=self.environ | {"FAKE_STATUS": "0", "FAKE_STDOUT": "made\n"},
+            capture_output=True,
+            check=False,
+        )
+        self.assertNotEqual(done.returncode, 0, done.stderr.decode())
+        self.assertNotIn(b"made", done.stdout)
 
 
 if __name__ == "__main__":

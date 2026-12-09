@@ -6,19 +6,32 @@
 ## NAME-.qemu.d of ~/.config/qemu/systemd, equal to the repository's:
 ##
 ##   tasks/qemu-system/family --family blktests
-. "$(dirname "$0")/../common/task"
-: "${family:?}"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --family ] || [ $# -ne 2 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+family=$2
 files=$(realpath "$(dirname "$0")")/files/families
 config=${XDG_CONFIG_HOME:-$HOME/.config}/qemu/systemd
+new=$config/$family-.qemu.d.$$
 
-transcript
+PS4='$ ' && set -o xtrace
 mkdir --parents --verbose "$config"
-rm --recursive --force --verbose "$config/$family-.qemu.d"
-mkdir --verbose "$config/$family-.qemu.d"
-cp --verbose "$files/10-machine.conf" "$config/$family-.qemu.d"
+rm --recursive --force --verbose "$new"
+mkdir --verbose "$new"
+cp --verbose "$files/10-machine.conf" "$new"
 # A family may have no lines of its own, and git keeps no empty directory.
 # Its own 10-machine.conf replaces the one every family shares.
 if [ -d "$files/$family/$family-.qemu.d" ]; then
-	cp --recursive --verbose "$files/$family/$family-.qemu.d/." "$config/$family-.qemu.d"
+	cp --recursive --verbose "$files/$family/$family-.qemu.d/." "$new"
+fi
+# Lines that are the same stay as they are: another machine of the
+# family may be reading them now.
+if diff --recursive --brief "$new" "$config/$family-.qemu.d" >&2; then
+	rm --recursive --verbose "$new"
+else
+	rm --recursive --force --verbose "$config/$family-.qemu.d"
+	mv --verbose "$new" "$config/$family-.qemu.d"
 fi
 systemctl --user start qemu-system-generator.service

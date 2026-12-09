@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# Usage: facts DIR SUITE LIST
+#
+# An ExecStartPre= of a suite's unit: keep in DIR/machine/ what a record
+# names of the machine and the suite's results lack.
+set -o errexit -o errtrace -o nounset -o pipefail
+# A suite's unit takes the status 1 of any of its commands for success,
+# as it does that of a suite whose test failed.
+trap 'exit 70' ERR
+[ $# -eq 3 ] || exit 70
+dir=$1 suite=$2 list=$3
+mkdir --parents "$dir"
+# The unit's standard output is the suite's.
+exec >"$dir/facts.log" 2>&1
+rm --recursive --force --verbose "$dir/machine"
+mkdir --verbose "$dir/machine"
+cp --verbose /proc/cpuinfo /proc/meminfo /proc/sys/kernel/arch \
+	"$suite/version" "$suite/url" "$dir/machine"
+"$(dirname "$0")/tools" "$dir/machine/tools" "$list"
+# A machine without a disk that names itself has no /dev/disk/by-id.
+shopt -s nullglob
+devices=(/dev/disk/by-id/* /dev/mapper/*)
+: >"$dir/machine/devices"
+[ ${#devices[@]} -eq 0 ] || printf '%s\n' "${devices[@]}" >"$dir/machine/devices"
+sum=$(zcat /proc/config.gz | sha256sum)
+echo "$(uname --kernel-release)-${sum::12}" >"$dir/machine/kernel"

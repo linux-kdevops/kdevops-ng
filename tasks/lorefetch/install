@@ -8,17 +8,31 @@
 ## to read it:
 ##
 ##   tasks/lorefetch/install --directory ~/lorefetch
-. "$(dirname "$0")/../common/task"
-: "${directory:?}"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --directory ] || [ $# -ne 2 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+directory=$2
 directory=$(realpath "$directory")
-. "$(dirname "$0")/../common/prefix"
+prefix=$HOME/.local/lib/lorefetch
+link=$HOME/.local/bin/lorefetch
 checkout=$directory
-. "$(dirname "$0")/../common/origin"
+version=$(git -C "$checkout" describe --always --dirty --abbrev=12)
+url=
+remotes=$(git -C "$checkout" for-each-ref --contains HEAD \
+	--format='%(refname:lstrip=2)' refs/remotes)
+while read -r remote && [ -n "$remote" ]; do
+	site=$(git -C "$checkout" remote get-url "${remote%%/*}")
+	[[ $site == https://* ]] || continue
+	url=${site%.git}/commit/$(git -C "$checkout" rev-parse HEAD)
+	break
+done <<<"$remotes"
 
-transcript
-install -D --verbose "$directory/build/lorefetch" "$prefix/bin/$tool"
+PS4='$ ' && set -o xtrace
+install -D --verbose "$directory/build/lorefetch" "$prefix/bin/lorefetch"
 mkdir --parents --verbose "$(dirname "$link")"
-ln --symbolic --force --no-dereference --verbose "$prefix/bin/$tool" "$link"
+ln --symbolic --force --no-dereference --verbose "$prefix/bin/lorefetch" "$link"
 # lorefetch prints no version: these name the commit it was built from.
 echo "$version" | tee "$prefix/version"
 echo "$url" | tee "$prefix/url"

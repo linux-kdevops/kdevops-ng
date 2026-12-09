@@ -6,19 +6,15 @@
 ## tree's records are of, with kresults' krecord series:
 ##
 ##   tasks/qemu/series --directory ~/qemu --range v11.1.0..
-##
-## Its tool's output goes to stdout and stderr in
-## build/logs/qemu-series/ of DIR.
-. "$(dirname "$0")/../common/task"
-: "${range:?}"
-. "$(dirname "$0")/../common/qemu"
-# krecord series writes the series beside the tree's records.
-settings+=(--property=StateDirectory=krecords)
-. "$(dirname "$0")/../common/unit"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --directory ] || [ "${3-}" != --range ] || [ $# -ne 4 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+directory=$2 range=$4
 
-# tasks/b4/mbox keeps a series' thread here; krecord series leaves aside
-# a thread whose patches are not the range's.
-mbox=build/logs/b4-mbox/thread.mbx
-
-transcript
-"${unit[@]}" krecord series --project qemu --range "$range" --mbox "$mbox"
+PS4='$ ' && set -o xtrace
+cd "$directory"
+# tasks/b4/mbox keeps a series' thread here, and krecord series leaves
+# aside a thread whose patches are not the range's.
+krecord series --project qemu --range "$range" --mbox build/logs/b4-mbox/thread.mbx

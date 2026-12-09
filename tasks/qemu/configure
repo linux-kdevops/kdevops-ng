@@ -6,22 +6,23 @@
 ## with nothing downloaded:
 ##
 ##   tasks/qemu/configure --directory ~/qemu --target-list x86_64-softmmu
-##
-## Its tool's output goes to stdout and stderr in
-## build/logs/qemu-configure/ of DIR.
-. "$(dirname "$0")/../common/task"
-: "${target_list:?}"
-. "$(dirname "$0")/../common/qemu"
-# pip warns of a cache it cannot write in the unit's read-only home.
-settings+=(--setenv=PIP_NO_CACHE_DIR=1)
-record=(--project qemu --command "configure --target-list={configuration}"
-	--configuration-file build/.target-list)
-. "$(dirname "$0")/../common/unit"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --directory ] || [ "${3-}" != --target-list ] || [ $# -lt 4 ] ||
+	[ "${5---}" != -- ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+directory=$(realpath "$2") target_list=$4
+shift 4
+[ $# -eq 0 ] || shift
 
-transcript
-echo "$target_list" | tee "$build/.target-list"
+PS4='$ ' && set -o xtrace
+mkdir --parents --verbose "$directory/build"
+# A record names the configuration by this file.
+echo "$target_list" | tee "$directory/build/.target-list"
+# configure writes the directory it runs in.
+cd "$directory/build"
 # Without TEST_DIR, the iotests Meson lists make their scratch
 # directory in the sources.
-"${unit[@]}" env --chdir=build TEST_DIR="$build/tests/qemu-iotests/scratch" \
-	../configure --disable-download --target-list="$target_list" \
-	"${arguments[@]}"
+TEST_DIR="$directory/build/tests/qemu-iotests/scratch" \
+	../configure --disable-download --target-list="$target_list" "$@"

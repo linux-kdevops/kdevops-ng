@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# The checks whose record takes their standard output too.
+checkkconfigsymbols
+checkpatch
+checkstack
+coccicheck
+get_maintainer
+get_maintainer-self-test
+headerdep
+includecheck
+kconfig-sym-check
+rustavailable
+rustfmtcheck
+rusttest
+smatch
+testdocs
+versioncheck

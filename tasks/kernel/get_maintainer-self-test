@@ -7,17 +7,17 @@
 ## address, and a pattern that matches no file. It reports and exits 0:
 ##
 ##   tasks/kernel/get_maintainer-self-test --directory ~/linux
-##
-## Its tool's output goes to stdout and stderr in
-## build/logs/kernel-get_maintainer-self-test/ of DIR.
-. "$(dirname "$0")/../common/task"
-check="get_maintainer-self-test"
-. "$(dirname "$0")/../common/kbuild"
-. "$(dirname "$0")/../common/checks"
-# The self-test reports on its standard output. Its links and scm
-# tests would fetch each address MAINTAINERS names.
-outputs=(stdout stderr)
-. "$(dirname "$0")/../common/unit"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --directory ] || [ $# -lt 2 ] || [ "${3---}" != -- ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+directory=$(realpath "$2")
+shift 2
+[ $# -eq 0 ] || shift
 
-transcript
-"${unit[@]}" scripts/get_maintainer.pl --self-test=sections,patterns "${arguments[@]}"
+PS4='$ ' && set -o xtrace
+# The script is the tree's, which names it from its top.
+cd "$directory"
+# The links and scm tests would fetch each address MAINTAINERS names.
+scripts/get_maintainer.pl --self-test=sections,patterns "$@"

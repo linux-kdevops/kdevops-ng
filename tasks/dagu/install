@@ -6,12 +6,17 @@
 ## ~/.local/lib/dagu with a link in ~/.local/bin:
 ##
 ##   tasks/dagu/install --directory ~/dagu
-. "$(dirname "$0")/../common/task"
-: "${directory:?}"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --directory ] || [ $# -ne 2 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+directory=$2
 directory=$(realpath "$directory")
-. "$(dirname "$0")/../common/prefix"
+prefix=$HOME/.local/lib/dagu
+link=$HOME/.local/bin/dagu
 
-transcript
-install -D --verbose "$directory/build/dagu" "$prefix/bin/$tool"
+PS4='$ ' && set -o xtrace
+install -D --verbose "$directory/build/dagu" "$prefix/bin/dagu"
 mkdir --parents --verbose "$(dirname "$link")"
-ln --symbolic --force --no-dereference --verbose "$prefix/bin/$tool" "$link"
+ln --symbolic --force --no-dereference --verbose "$prefix/bin/dagu" "$link"

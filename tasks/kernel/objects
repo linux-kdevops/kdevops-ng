@@ -8,14 +8,14 @@
 ## objects=N, the length of the list:
 ##
 ##   tasks/kernel/objects --directory ~/linux
-##
-## Its tool's output goes to stdout and stderr in
-## build/logs/kernel-objects/ of DIR.
-. "$(dirname "$0")/../common/task"
-. "$(dirname "$0")/../common/kbuild"
-# krecord objects writes the list beside the build's records.
-settings+=(--property=StateDirectory=krecords)
-. "$(dirname "$0")/../common/unit"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --directory ] || [ $# -ne 2 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+directory=$(realpath "$2")
 
-transcript
-"${unit[@]}" krecord objects "${config[@]}"
+PS4='$ ' && set -o xtrace
+# krecord reads the tree's commit and its .config from the tree.
+cd "$directory"
+krecord objects --config build/.config --configuration-file build/.config.name

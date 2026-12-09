@@ -6,13 +6,19 @@
 ## build, as build/dagu there, without the pages its server serves:
 ##
 ##   tasks/dagu/build --directory ~/dagu
-. "$(dirname "$0")/../common/task"
-: "${directory:?}"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --directory ] || [ $# -lt 2 ] || [ "${3---}" != -- ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+directory=$2
+shift 2
+[ $# -eq 0 ] || shift
 directory=$(realpath "$directory")
 # Dagu's release tags are v*, most not annotated, among those of its
 # Helm chart.
 version=$(git -C "$directory" describe --tags --match 'v*' --always --dirty \
 	--abbrev=12)
 
-transcript
-go build -C "$directory" "${arguments[@]}" -ldflags "-X main.version=$version" -o build/dagu ./cmd
+PS4='$ ' && set -o xtrace
+go build -C "$directory" "$@" -ldflags "-X main.version=$version" -o build/dagu ./cmd

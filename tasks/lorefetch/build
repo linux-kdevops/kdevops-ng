@@ -6,9 +6,15 @@
 ## as build/lorefetch there:
 ##
 ##   tasks/lorefetch/build --directory ~/lorefetch
-. "$(dirname "$0")/../common/task"
-: "${directory:?}"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --directory ] || [ $# -lt 2 ] || [ "${3---}" != -- ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+directory=$2
+shift 2
+[ $# -eq 0 ] || shift
 directory=$(realpath "$directory")
 
-transcript
-go build -C "$directory" "${arguments[@]}" -o build/lorefetch
+PS4='$ ' && set -o xtrace
+go build -C "$directory" "$@" -o build/lorefetch

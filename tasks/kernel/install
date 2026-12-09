@@ -1,25 +1,28 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/kernel/install --directory DIR --host NAME [-- ARGUMENT...]
+## Usage: tasks/kernel/install --directory DIR [-- ARGUMENT...]
 ##
 ## Install the kernel built in build/ of the Linux tree in DIR in the
-## machine NAME, as root, with make's modules_install and install, the
-## way its distribution installs its own. NAME is a guest of the disk
-## family, or .host for root on a machine that a test owns:
+## machine the task runs on, as root, with make's modules_install and
+## install, the way its distribution installs its own. The machine is a
+## guest of the disk family, or one that a test owns:
 ##
-##   tasks/kernel/install --directory ~/linux --host disk-debian
-##
-## Its tool's output goes to stdout and stderr in
-## build/logs/kernel-install/ of DIR.
-. "$(dirname "$0")/../common/task"
-: "${host:?}"
-. "$(dirname "$0")/../common/kbuild"
-# installkernel writes the image, the initramfs and the bootloader's entry.
-privileged=yes
-. "$(dirname "$0")/../common/unit"
-files=$(realpath "$(dirname "$0")")/files
+##   tasks/kernel/install --directory ~/linux
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --directory ] || [ $# -lt 2 ] || [ "${3---}" != -- ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+directory=$(realpath "$2")
+shift 2
+[ $# -eq 0 ] || shift
 
-transcript
-"${unit[@]}" --property=ExecStartPre="$files/efi-stub $build/.config" \
-	make O=build INSTALL_MOD_STRIP=1 modules_install install \
-	"${arguments[@]}"
+PS4='$ ' && set -o xtrace
+# Where UEFI booted the machine its bootloader takes no kernel without
+# an EFI stub, and Fedora's GRUB then waits at its menu.
+if [ -d /sys/firmware/efi ] &&
+	! grep --quiet --line-regexp CONFIG_EFI_STUB=y "$directory/build/.config"; then
+	echo "$0: the kernel has no EFI stub: build it with the uefi profile" >&2
+	exit 1
+fi
+make --directory="$directory" O=build INSTALL_MOD_STRIP=1 modules_install install "$@"

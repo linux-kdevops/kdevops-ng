@@ -1,21 +1,23 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/nvme/format --directory DIR --host NAME --device PATH --lbaf N [-- ARGUMENT...]
+## Usage: tasks/nvme/format --device PATH --lbaf N [-- ARGUMENT...]
 ##
 ## Format the NVMe namespace PATH with its LBA format N, erasing it, in
-## the machine NAME that boots the kernel the Linux tree in DIR built: a
-## guest, whose root formats, or this host, .host, where root runs the
-## task, as a format needs CAP_SYS_ADMIN. N is as nvme id-ns
-## --human-readable numbers the formats. What nvme printed goes to
-## build/logs/nvme-format/ of DIR (docs/tasks/nvme.rst):
+## the machine the task runs on, as root: a format needs CAP_SYS_ADMIN.
+## N is as nvme id-ns --human-readable numbers the formats
+## (docs/tasks/nvme.rst):
 ##
-##   tasks/nvme/format --directory ~/linux --host fio-knix-series \
+##   tasks/nvme/format \
 ##       --device /dev/disk/by-id/nvme-eui.0123456789abcdef --lbaf 2
-. "$(dirname "$0")/../common/task"
-: "${host:?} ${device:?} ${lbaf:?}"
-. "$(dirname "$0")/../common/kbuild"
-privileged=yes
-. "$(dirname "$0")/../common/unit"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --device ] || [ "${3-}" != --lbaf ] || [ $# -lt 4 ] ||
+	[ "${5---}" != -- ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+device=$2 lbaf=$4
+shift 4
+[ $# -eq 0 ] || shift
 
-transcript
-"${unit[@]}" nvme format --lbaf="$lbaf" --ses=0 --pi=0 --force "$device" "${arguments[@]}"
+PS4='$ ' && set -o xtrace
+nvme format --lbaf="$lbaf" --ses=0 --pi=0 --force "$device" "$@"

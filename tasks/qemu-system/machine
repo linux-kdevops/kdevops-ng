@@ -9,24 +9,29 @@
 ##
 ##   tasks/qemu-system/machine --machine blktests-nvme-tcp-series \
 ##       --directory ~/linux --distribution debian-14
-. "$(dirname "$0")/../common/task"
-: "${machine:?} ${directory:?} ${distribution:?}"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --machine ] || [ "${3-}" != --directory ] ||
+	[ "${5-}" != --distribution ] || [ $# -ne 6 ] || [[ $6 == */* ]] ||
+	[ ! -d "$(dirname "$0")/../libguestfs/files/images/$6" ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+machine=$2 directory=$4 distribution=$6
 directory=$(realpath "$directory")
 # sed reads &, | and \ in a replacement. Bash reads & in its own only
 # from 5.2, so sed escapes them.
 # shellcheck disable=SC2001
 tree=$(sed 's/[&|\\]/\\&/g' <<<"$directory")
-# The distribution's file sets $root.
-# shellcheck disable=SC2034 # the distribution's file reads it
-gpg=()
-# shellcheck source=tasks/libguestfs/files/images/debian-13
-. "$(dirname "$0")/../libguestfs/files/images/$distribution"
+root=$(sed --expression='/^#/d;/^$/d' \
+	"$(dirname "$0")/../libguestfs/files/images/$distribution/root")
 files=$(realpath "$(dirname "$0")")/files/families
 family=${machine%%-*}
 cmdline=$(sed --quiet "/^[^#]/p" "$files/$family/cmdline" 2>/dev/null || true)
-. "$(dirname "$0")/../common/machine"
+config=${XDG_CONFIG_HOME:-$HOME/.config}/qemu/systemd
+# From the name, so two tasks at once take no number twice.
+cid=$((16#$(printf '%s' "$machine" | sha256sum | cut --characters=1-7) + 3))
 
-transcript
+PS4='$ ' && set -o xtrace
 mkdir --parents --verbose "$config"
 sed --expression="s|@cid@|$cid|" --expression="s|@directory@|$tree|" \
 	--expression="s|@root@|$root|" --expression="s|@crash@|${cmdline:+ $cmdline}|" \

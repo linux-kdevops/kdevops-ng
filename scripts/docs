@@ -6,10 +6,13 @@
 ## as errors (docs/contributing/index.rst, "Documentation"):
 ##
 ##   scripts/docs
-. "$(dirname "$0")/../tasks/common/task"
-[ $# -eq 0 ] || usage
+set -o errexit -o nounset -o pipefail
+if [ $# -ne 0 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
 docs=$(dirname "$0")/../docs
 
-transcript
+PS4='$ ' && set -o xtrace
 # Sphinx warns of a page once, as it reads it, and reads none it kept.
 sphinx-build --fresh-env --write-all --fail-on-warning "$docs" "$docs/_build/html"

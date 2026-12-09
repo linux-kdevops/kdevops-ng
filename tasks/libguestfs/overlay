@@ -2,23 +2,33 @@
 # SPDX-License-Identifier: copyleft-next-0.3.1
 ## Usage: tasks/libguestfs/overlay --file FILE --backing IMAGE [-- ARGUMENT...]
 ##
-## Make FILE, the disk of a guest, as an overlay of the cloud image IMAGE. What the guest writes stays
-## in the overlay, and making it again starts the guest over. It is the
-## first layer of the disk (tasks/common/layer):
+## Make FILE, the disk of a guest, as an overlay of the cloud image
+## IMAGE. What the guest writes stays in the overlay, and making it again
+## starts the guest over. It is the first layer of the disk
+## (tasks/libguestfs/files/layers):
 ##
 ##   tasks/libguestfs/overlay --file ~/.local/state/qemu-system/guest/work.qcow2 \
 ##       --backing ~/.local/state/machines/debian-13-genericcloud-amd64.qcow2
-. "$(dirname "$0")/../common/task"
-: "${file:?} ${backing:?}"
-. "$(dirname "$0")/../common/layer"
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --file ] || [ "${3-}" != --backing ] || [ $# -lt 4 ] ||
+	[ "${5---}" != -- ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+file=$2 backing=$4
+shift 4
+[ $# -eq 0 ] || shift
+disk=$(realpath --canonicalize-missing "$file")
+layers=$(dirname "$disk")/layers
+layer=overlay
 
-transcript
+PS4='$ ' && set -o xtrace
 mkdir --parents --verbose "$(dirname "$disk")"
 rm --recursive --force --verbose "$layers"
 # The overlay keeps IMAGE as given, and a relative one resolves here.
 # shellcheck disable=SC2164 # errexit ends the task where cd fails
 cd "$(dirname "$disk")"
-qemu-img create -f qcow2 -F qcow2 -b "$backing" "$disk.new" "${arguments[@]}"
+qemu-img create -f qcow2 -F qcow2 -b "$backing" "$disk.new" "$@"
 mv --force --verbose "$disk.new" "$disk"
 mkdir --parents --verbose "$layers"
 cp --verbose /dev/null "$layers/$layer"

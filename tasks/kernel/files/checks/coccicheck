@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+--command
+make C=2 CHECK='$(srctree)/scripts/coccicheck' {file}
+--config
+build/.config
+--configuration-file
+build/.config.name
+--output
+coccicheck/{file}.json
+--tool
+spatch
+--skip
+No rule to make target '[^']*'[.]  Stop[.]$
+--skip
+^[^ ]*: C=2 specified, but .* is not available
