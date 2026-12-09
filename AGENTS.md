@@ -26,6 +26,8 @@ lasts goes to `designs/` before the work ends.
 
 - `designs/principles.md`: the seven rules everything follows, with the
   reasons.
+- `designs/layers.md`: the eleven layers, what each owns and never does,
+  and its boundary test.
 - `designs/tasks.md`: what a tool, a task and a workflow are, and the
   rules for a task.
 - `designs/workflows.md`: the rules for a workflow and an engine.
