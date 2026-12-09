@@ -15,6 +15,7 @@ import unittest
 from pathlib import Path
 
 RUN = Path(__file__).resolve().parents[1] / "tasks" / "systemd" / "run"
+INSTANCES = RUN.with_name("instances")
 # The manager answers after a second, and a signal arrives before that.
 SYSTEMCTL = """#!/bin/sh
 echo "systemctl $*" >>"$ASKED"
@@ -78,6 +79,70 @@ class SystemdRun(unittest.TestCase):
                     task.send_signal(number)
                     self.assertEqual(task.wait(timeout=10), wanted)
                 self.assertNotIn("systemd-run", self.asked.read_text())
+
+    def test_a_unit_whose_required_unit_failed_exits_1(self) -> None:
+        fast = self.root / "bin" / "systemctl"
+        fast.write_text("#!/bin/sh\necho inactive\n")
+        fast.chmod(fast.stat().st_mode | stat.S_IXUSR)
+        done = subprocess.run(
+            ["bash", RUN, *self.directory, "--", "true"],
+            env=self.environ,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("a unit it requires failed", done.stderr)
+
+    def test_companion_units_are_stopped_before_return(self) -> None:
+        fast = self.root / "bin" / "systemctl"
+        fast.write_text('#!/bin/sh\necho "systemctl $*" >>"$ASKED"\necho inactive\n')
+        fast.chmod(fast.stat().st_mode | stat.S_IXUSR)
+        runner = self.root / "bin" / "systemd-run"
+        stderr = self.root / "unit" / "stderr"
+        runner.write_text(
+            "#!/bin/sh\n"
+            f'printf "unit: ConsistsOf=mon@run.service\\n'
+            f"unit: BoundBy=gpu@run.service\\n"
+            f'unit: EXIT_CODE=exited\\nunit: EXIT_STATUS=0\\n" >"{stderr}"\n'
+        )
+        runner.chmod(runner.stat().st_mode | stat.S_IXUSR)
+        done = subprocess.run(
+            ["bash", RUN, *self.directory, "--unit=run.service", "--", "true"],
+            env=self.environ,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn(
+            "stop mon@run.service gpu@run.service",
+            self.asked.read_text(),
+        )
+
+    def test_instances_expands_templates(self) -> None:
+        for template, wanted in (
+            ("", "units="),
+            (
+                "nvme_tp_monitor+iouring_monitor",
+                "units=nvme_tp_monitor@run.service iouring_monitor@run.service",
+            ),
+        ):
+            with self.subTest(template=template):
+                done = subprocess.run(
+                    [
+                        "bash",
+                        INSTANCES,
+                        "--instance",
+                        "run.service",
+                        "--template",
+                        template,
+                    ],
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                )
+                self.assertEqual(done.stdout.strip(), wanted)
 
 
 if __name__ == "__main__":

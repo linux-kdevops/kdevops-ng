@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/systemd/instances --instance NAME --template NAMES
+##
+## Print units=LIST, the service units that instantiate each template
+## NAMES joins by + for the instance NAME, with a space between them, or
+## units= where NAMES is empty:
+##
+##   tasks/systemd/instances --instance fio-start-atomic-write \
+##       --template nvme_tp_monitor+iouring_monitor
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --instance ] || [ "${3-}" != --template ] ||
+	[ $# -ne 4 ] || [ -z "${2%.service}" ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+instance=${2%.service}
+read -r -a templates <<<"${4//+/ }"
+units=()
+for template in "${templates[@]}"; do
+	units+=("${template%.service}@$instance.service")
+done
+
+PS4='$ ' && set -o xtrace
+echo "units=${units[*]}"
