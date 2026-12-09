@@ -6,8 +6,9 @@ kdevops-ng
 
 kdevops-ng automates `Linux`_ kernel development and testing. A
 :term:`task <Task>` runs the commands a :term:`developer <Developer>` would type
-to reach one goal, with the :term:`host <Host>`'s own :term:`tools <Tool>`. The
-task then writes what the tools report to records.
+to reach one goal, with the :term:`host <Host>`'s own :term:`tools <Tool>`. A
+:term:`workflow <Workflow>` orders the tasks, and writes what the tools report
+to :term:`records <Record>`.
 
 Community
 =========

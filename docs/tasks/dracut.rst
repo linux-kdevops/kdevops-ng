@@ -22,7 +22,8 @@ One :term:`task <Task>` makes the initrd with `dracut`_, after
 built for any machine rather than for this host, with no keyboard or font
 setup. The task makes ``build/initrd.new`` and renames it, so
 ``build/initrd`` is either complete or the previous initrd. Make the initrd
-again after the modules change.
+again after the modules change. The ``kernel`` workflow runs the task as a
+unit, and the run has no record (:ref:`tasks-unit`).
 
 .. _requirements-dracut:
 

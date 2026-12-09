@@ -21,8 +21,7 @@ checkout. Where ``--path`` holds a worktree already, the task leaves that
 worktree as it is, at whatever commit it has. The task can therefore run
 again after a failure. The task makes the checkout at ``--path`` with
 ``.new`` appended, and moves the checkout into place last. A run that was
-cut short therefore leaves no ``--path`` that looks complete. The task starts
-no unit and leaves no :term:`record <Record>`.
+cut short therefore leaves no ``--path`` that looks complete.
 
 :src:`fetch <tasks/git/fetch>` runs before ``worktree``, and fetches every
 remote of a tree with ``git fetch --all``. A series names the commit it was
@@ -49,6 +48,16 @@ commit, detached, in a worktree that ``worktree`` added:
 
    $ tasks/git/commits --directory ~/wt/series --revision-range v7.3..
    $ tasks/git/switch --directory ~/wt/series --start-point HEAD~1
+
+:src:`common-dir <tasks/git/common-dir>` prints ``directory=PATH``, the Git
+directory that a tree shares with its worktrees. A commit in any of the
+worktrees writes that directory. The ``series`` workflow lets the unit of
+:src:`tasks/b4/shazam` write it (:doc:`b4`):
+
+.. code-block:: console
+   :class: cmd-host
+
+   $ tasks/git/common-dir --directory ~/linux
 
 .. _requirements-git:
 

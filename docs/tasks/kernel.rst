@@ -27,6 +27,12 @@ file that it tracks, and they write only in its ``build/`` directory.
 ``defconfig``. :src:`build <tasks/kernel/build>` builds what ``build/.config``
 says, and runs one make job for each processor.
 
+No task on this page starts a unit or writes a :term:`record <Record>`
+(:ref:`tasks-unit`). :src:`tasks/krecords/run` writes the record of
+``kconfig``, ``merge_config`` or ``build`` (:ref:`krecords-run`), and
+:src:`record <tasks/kernel/record>` writes the record of a check
+(:ref:`kernel-record`).
+
 :src:`modules_install <tasks/kernel/modules_install>` installs the build's
 modules, stripped, into ``build/mod-install/``. That directory holds one
 release, and a guest mounts it as its ``/usr/lib/modules``. The task installs
@@ -77,13 +83,14 @@ in your editor's ``linkedProjects``.
    $ tasks/kernel/scripts_gdb --directory ~/linux
 
 :src:`install <tasks/kernel/install>` installs the build in the machine that
-``--host`` names, as root, with make's ``modules_install`` and ``install``
+the task runs on, as root, with make's ``modules_install`` and ``install``
 targets. The distribution's :cmd:`installkernel` places the image, makes the
-initramfs and adds the bootloader's entry. The machine is a guest of the disk
-family (:doc:`qemu-system`). On a machine that a test owns, root runs the task
-by hand with ``--host .host``, and no workflow runs it there. Never run it
-on your host, where no part of kdevops-ng runs as root. Where UEFI firmware
-booted the machine, the task refuses a kernel without the EFI stub.
+initramfs and adds the bootloader's entry. In a guest of the disk family, the
+``kernel-install`` workflow runs the task on the guest's node
+(:doc:`qemu-system`, :ref:`engines-dagu-nodes`). On a machine
+that a test owns, root runs the task by hand, and no workflow runs it there.
+Never run it on your host, where no part of kdevops-ng runs as root. Where UEFI
+firmware booted the machine, the task fails for a kernel without the EFI stub.
 
 :src:`mrproper <tasks/kernel/mrproper>` removes what `kbuild`_ made in
 ``build/``, including the ``.config``.
@@ -190,35 +197,59 @@ Recorded runs
 :src:`found <tasks/kernel/found>` asks whether the records already hold the run
 that a check would make. A run matches when it has the same commit, ``.config``,
 command, environment, and builds of the tools and the compiler. The task takes
-the check's name and the check's argument, which is an object, a file or a
-directory. It asks :cmd:`krecord` with the same options that the check's own
-task gives :cmd:`krecord` to write its run to the records. Both tasks read those
-options from :src:`tasks/common/checks`. :cmd:`krecord` prints ``found=yes``
-with the run, its ``status=`` and its ``exit=``, or it prints ``found=no``. A
-run that found warnings is still a run, and it is found. A tree with changes
-that are not committed never matches.
+the check's name. What the check looks at follows ``--``, as an option of
+:cmd:`krecord`:
+
+- ``--file`` with an object, a file or a directory
+- ``--range`` with a range, for a check such as ``checkpatch`` or ``check-uapi``
+- nothing for a check of the whole tree or build, such as ``checkstack``
+
+:cmd:`krecord` prints ``found=yes`` with the run, its ``status=`` and its
+``exit=``, or it prints ``found=no``. A run that found warnings is still a run,
+and it is found. A tree with changes that are not committed never matches.
 
 .. code-block:: console
    :class: cmd-host
 
-   $ tasks/kernel/found --directory ~/linux --check sparse \
+   $ tasks/kernel/found --directory ~/linux --check sparse -- \
        --file init/main.o
    found=no
+   $ tasks/kernel/found --directory ~/linux --check checkpatch -- \
+       --range v7.3..
+   $ tasks/kernel/found --directory ~/linux --check checkstack
 
-:src:`found-range <tasks/kernel/found-range>` asks the same question for a check
-that takes a range, such as ``checkpatch`` or ``check-uapi``. :src:`found-tree
-<tasks/kernel/found-tree>` asks it for a check that takes the whole tree or
-build, such as ``checkstack``:
+``found`` needs ``build/.config`` to ask about a check of a build. It does not
+need the build itself.
+
+.. _kernel-record:
+
+Record of a check
+=================
+
+:src:`record <tasks/kernel/record>` writes the record of a check that
+:src:`tasks/systemd/run` ran as a unit (:ref:`tasks-run`). ``--unit`` names the
+directory that ``tasks/systemd/run`` kept the check's output in. What the check
+looked at follows ``--``, as it does for ``found``:
 
 .. code-block:: console
    :class: cmd-host
 
-   $ tasks/kernel/found-range --directory ~/linux --check checkpatch \
-       --range v7.3..
-   $ tasks/kernel/found-tree --directory ~/linux --check checkstack
+   $ tasks/systemd/run \
+       --directory ~/linux/build/logs/kernel-sparse/init/main.o \
+       --property=ReadWritePaths=$HOME/linux/build -- \
+       tasks/kernel/sparse --directory ~/linux --file init/main.o
+   $ tasks/kernel/record --directory ~/linux --check sparse \
+       --unit ~/linux/build/logs/kernel-sparse/init/main.o -- \
+       --file init/main.o
 
-``found``, ``found-range`` and ``found-tree`` need ``build/.config`` to ask
-about a check of a build. None of the three tasks needs the build itself.
+The record holds the ``stderr`` file of that directory. For a check that
+:src:`tasks/kernel/files/stdout` lists, the record holds the ``stdout`` file as
+well, because the tool of such a check reports on its standard output.
+
+``found`` and ``record`` give :cmd:`krecord` the same options for a check, so
+``found`` asks for the run that ``record`` writes. The options of each check
+are in the file named after the check under :src:`tasks/kernel/files/checks`,
+one option on each line.
 
 .. _kernel-checks:
 
@@ -226,11 +257,11 @@ Checks
 ======
 
 Each of these tasks runs one tool that the kernel's own documentation names for
-a submission, in `submit-checklist.rst`_ and `dev-tools`_, and leaves one record
-of the run. A check runs make's target where the kernel's Makefile has one, and
-the tree's script where the Makefile has none. A check that takes an object file
-takes it from the list that ``objects`` prints. A check that takes a file or a
-directory takes it from the lists that ``sources`` prints:
+a submission, in `submit-checklist.rst`_ and `dev-tools`_. A check runs make's
+target where the kernel's Makefile has one, and the tree's script where the
+Makefile has none. A check that takes an object file takes it from the list
+that ``objects`` prints. A check that takes a file or a directory takes it from
+the lists that ``sources`` prints:
 
 .. list-table::
    :header-rows: 1
@@ -318,11 +349,11 @@ directory takes it from the lists that ``sources`` prints:
      -
      - ``make rusttest``
 
-``w1``, ``coccicheck``, ``headercheck``, ``checkstack``, ``clippy``,
-``rustdoc``, ``rusttest`` and the two Clang checks read the build, and their
-records are stored under the build's configuration. The records of ``w1`` are
-also stored under the compiler's name, ``gcc/`` or ``clang/``. The other checks
-read the commit alone and need no ``.config``.
+``sparse``, ``smatch``, ``w1``, ``coccicheck``, ``headercheck``,
+``checkstack``, ``clippy``, ``rustdoc``, ``rusttest`` and the two Clang checks
+read the build, and their records are stored under the build's configuration.
+The records of ``w1`` are also stored under the compiler's name, ``gcc/`` or
+``clang/``. The other checks read the commit alone and need no ``.config``.
 
 ``make clang-tidy`` and ``make clang-analyzer`` check every C file that the
 build compiled, and they need a build made with ``LLVM=1``. On a build that GCC
@@ -332,12 +363,12 @@ None of these four checks takes a file. The findings that a series adds
 therefore show as the lines that the output of the series' record has and the
 output of the base's record lacks.
 
-A check's findings do not make its task fail (:ref:`tasks-unit`). Where the tool
-exits with a nonzero status for a finding, the record keeps that status. For
-example, ``kernel-doc`` exits 3 for a warning, and ``check-uapi.sh`` exits 1 for
-a break. A tool that reports and exits 0 whatever it found, such as ``make
-includecheck`` or ``get_maintainer.pl``, leaves a record that passes, with its
-report as the record's output.
+A check's findings do not make its task fail. Where the tool exits with a
+nonzero status for a finding, the record keeps that status. For example,
+``kernel-doc`` exits 3 for a warning, and ``check-uapi.sh`` exits 1 for a break.
+A tool that reports and exits 0 whatever it found, such as ``make includecheck``
+or ``get_maintainer.pl``, leaves a record that passes, with its report as the
+record's output.
 
 ``get_maintainer`` first writes the range's patches to
 ``build/logs/kernel-get_maintainer/patches/``. ``headercheck`` removes kbuild's
@@ -413,13 +444,17 @@ it, such as ``arm64`` or ``riscv``.
 For each fragment, ``merge_config.sh`` reports the values that the fragment
 redefines. It also reports each requested value that the ``.config`` lost, which
 is an option whose dependencies nothing met. ``merge_config.sh`` prints both
-reports on its standard output, so the record holds neither of them
-(:doc:`/records`). They are in the task's ``stdout`` file (:ref:`tasks-unit`):
+reports on its standard output, so a record holds neither of them
+(:doc:`/records`). When ``merge_config`` runs as a unit (:ref:`tasks-run`), the
+reports are in the ``stdout`` file of the directory that keeps its output:
 
 .. code-block:: console
    :class: cmd-host
 
-   $ cat build/logs/kernel-merge_config/stdout
+   $ tasks/systemd/run --directory ~/linux/build/logs/kernel-merge_config \
+       --property=ReadWritePaths=$HOME/linux/build -- \
+       tasks/kernel/merge_config --directory ~/linux --profile xfs-filesystem
+   $ cat ~/linux/build/logs/kernel-merge_config/stdout
 
 .. _requirements-kernel:
 
@@ -574,8 +609,10 @@ Reproducible builds
 ===================
 
 The same commit, configuration and tools give the same files on any host, as the
-kernel's `reproducible-builds.rst`_ describes. The :cmd:`make` of every task
-sets these:
+kernel's `reproducible-builds.rst`_ describes. Each task that
+compiles sets these, ``build`` and the checks that build an object. A task
+that compiles nothing, as ``kconfig``, ``includecheck`` or ``htmldocs``,
+sets none:
 
 - the commit's date as the build date
 - the name ``kdevops-ng`` for the user and for the host
@@ -595,22 +632,41 @@ directory still leaves the paths of its own library in ``vmlinux``.
 Architecture and compiler
 =========================
 
-The tasks take ``ARCH`` and ``LLVM`` from the environment. The log shows each of
-these variables that is set:
+The :cmd:`make` of a task reads ``ARCH`` and ``LLVM`` from your shell:
 
 .. code-block:: console
    :class: cmd-host
 
    $ LLVM=1 tasks/kernel/build --directory ~/linux
-   $ systemd-run --user --unit=kernel-build-12345.service … --setenv=LLVM=1 … make O=build --jobs=16
+   $ LLVM=1 tasks/kernel/checkstack --directory ~/linux
+
+A unit of :src:`tasks/systemd/run` receives neither variable from your shell.
+Give the variable as ``--setenv=LLVM=1`` before the ``--`` (:ref:`tasks-run`).
 
 Systemd unit
 ============
 
-Each task runs its tool in a systemd unit named for the task, such as
-``kernel-build-12345.service`` (:ref:`tasks-unit`). In the tree, the unit may
-write only to ``build/``. The tasks take make's command line and kbuild's
-variables from :src:`tasks/common/kbuild`.
+The workflows run the build tasks, the checks, ``compile_commands`` and
+``rust-analyzer`` through :src:`tasks/systemd/run` (:doc:`/engines/dagu`). The
+unit of a task is named for the task, such as
+``kernel-checkstack-12345.service``. The unit sees the tree read-only and may
+write ``build/`` of the tree. The directory that keeps the unit's output is
+named for the task too, under ``build/logs/`` of the tree. A check of one object
+or file adds the path of that object or file:
+
+.. code-block:: text
+
+   build/logs/
+   ├── kernel-build/
+   │   ├── stdout                what make printed
+   │   └── stderr                its warnings and errors
+   ├── kernel-checkstack/
+   │   ├── stdout
+   │   └── stderr
+   └── kernel-sparse/
+       └── init/main.o/          a check of one object or file
+           ├── stdout
+           └── stderr
 
 .. _Clang: https://clang.llvm.org
 .. _codespell: https://github.com/codespell-project/codespell

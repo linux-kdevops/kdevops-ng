@@ -168,8 +168,7 @@ Places
 
    Check
       A task of :src:`tasks/kernel` that runs one of the kernel's own
-      checkers and files what it reports, as ``sparse`` or ``checkpatch``
-      (:doc:`/tasks/kernel`).
+      checkers, as ``sparse`` or ``checkpatch`` (:doc:`/tasks/kernel`).
 
    Configuration
       A :term:`build <Build>`'s ``.config``, named after what made it. That
@@ -184,8 +183,8 @@ Records
 .. glossary::
 
    Record
-      The JSON file that a task writes for one command on one commit and one
-      build, in the :term:`kresults` format (:doc:`/records`).
+      The JSON file that holds what one command reported on one commit and
+      one build, in the :term:`kresults` format (:doc:`/records`).
 
       Avoid: *report*, *result*, *artifact*.
 

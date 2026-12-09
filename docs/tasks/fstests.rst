@@ -45,12 +45,14 @@ The ``fstests`` package profile holds:
 - four tools that a test asks for by name: ``fsverity``, ``duperemove``,
   ``accton`` and, in the ``nfs`` profile, ``nfs4_setfacl``.
 
-For NFS, the task also gives the guest
-``/etc/exports.d/fstests.exports``. The file exports ``/export/test``
-and ``/export/scratch`` with ``rw,insecure,no_root_squash``. The task
-also installs units that make an XFS file system for each export at
-every boot. Each file system is on a namespace that is a new file of
-20G at each start of the machine.
+The workflow then runs :src:`tasks/libguestfs/fstests-setup`, which
+installs in the disk what a run needs besides the suite
+(:doc:`libguestfs`). For NFS, the task gives the guest
+``/etc/exports.d/fstests.exports``, which exports ``/export/test`` and
+``/export/scratch`` with ``rw,insecure,no_root_squash,mountpoint``. Its
+units make an XFS file system for each export at every boot. Each of the
+two file systems is on a namespace that is a new file of 20G
+at each start of the machine.
 
 Kernel
 ======
@@ -73,15 +75,21 @@ Machine and section
 ===================
 
 A section is a file of :src:`tasks/fstests/files/sections`: ``nfs_v3``,
-``nfs_v40``, ``nfs_v41`` or ``nfs_v42``. Each section is the lines of
-the file ``nfs``, which every NFS section shares, followed by the mount
-options of its NFS version. A machine runs one section, which
-``--section`` names to a task. No task reads the section from the
-machine's name.
+``nfs_v40``, ``nfs_v41`` or ``nfs_v42``. Each file is a whole config of
+fstests, and the files differ in the mount options of their NFS version.
+The disk holds each section as ``/etc/fstests/SECTION.config``:
 
-Before each run, :src:`start <tasks/fstests/start>` writes
-``local.config`` beside the run's results. The file holds the one
-section of the run:
+.. literalinclude:: ../../tasks/fstests/files/sections/nfs_v42
+   :language: ini
+   :caption: /etc/fstests/nfs_v42.config
+   :start-at: [nfs_v42]
+
+``/etc/fstests/environment`` in a machine names the config of the
+machine's section in fstests' ``HOST_OPTIONS`` variable. No task that
+runs fstests takes a section as an option, and none reads the section
+from the machine's name. A machine without the file runs nothing. The
+``suite-machine`` workflow writes the file from its ``HOST_OPTIONS``
+input, with :src:`tasks/libguestfs/write`:
 
 .. code-block:: console
    :caption: host
@@ -89,16 +97,7 @@ section of the run:
 
    $ dagu --config engines/dagu/config.yaml start suite-machine -- \
        machine=fstests-nfs-v42-series family=fstests disk=fstests \
-       directory=~/linux
-   $ cat ~/linux/build/logs/fstests-start/fstests-nfs-v42-series/local.config
-   [nfs_v42]
-   FSTYP=nfs
-   TEST_DEV=localhost:/export/test
-   TEST_DIR=/media/test
-   SCRATCH_DEV=localhost:/export/scratch
-   SCRATCH_MNT=/media/scratch
-   TEST_FS_MOUNT_OPTS="-o vers=4.2"
-   MOUNT_OPTIONS="-o vers=4.2"
+       directory=~/linux HOST_OPTIONS=/etc/fstests/nfs_v42.config
 
 Each machine runs only one section, so ``check`` takes no ``-s``. Its
 command line is then the whole of what ran. Its report names the section
@@ -118,11 +117,10 @@ requirement lines and skips the test with the reason ``requirements
 met``. A test that the guest cannot run skips with its own reason.
 
 .. code-block:: console
-   :caption: host
-   :class: cmd-host
+   :caption: guest
+   :class: cmd-guest
 
-   $ tasks/fstests/requirements --directory ~/linux \
-       --host fstests-nfs-v42-series --section nfs_v42 --group auto
+   $ tasks/fstests/requirements --group auto
    skip=generic/001 requirements met
    skip=generic/003 atime related mount options have no effect on nfs
    ...
@@ -130,10 +128,20 @@ met``. A test that the guest cannot run skips with its own reason.
    skips=479
 
 :src:`requirements <tasks/fstests/requirements>` runs ``check`` with
-``REQUIRE_ONLY=yes`` in the guest. It prints each test's reason from the
-``.notrun`` file that ``check`` wrote under
-``build/logs/fstests-requirements/NAME/`` of the tree. This way, the 800
-tests of the ``auto`` group take 2 min 31 s on NFSv4.2.
+``REQUIRE_ONLY=yes`` on the machine's section, as root in the machine.
+It prints each test's reason from the ``.notrun`` file that ``check``
+wrote, and keeps no result. This way, the 800 tests of the ``auto``
+group take 2 min 31 s on NFSv4.2.
+
+The ``fstests-requirements`` workflow starts a machine and runs the task
+on the machine's node of Dagu's inventory (:ref:`engines-dagu-nodes`):
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ dagu --config engines/dagu/config.yaml start fstests-requirements -- \
+       machine=fstests-nfs-v42-series group=auto
 
 Most of the 479 skipped tests give a reason specific to NFS, such as
 ``disk quotas not supported by this filesystem type: nfs``. A reason
@@ -153,34 +161,58 @@ Run and records
    :caption: host
    :class: cmd-host
 
-   $ tasks/fstests/start --directory ~/linux \
-       --host fstests-nfs-v42-series --section nfs_v42 --group auto
-   $ tasks/fstests/start --directory ~/linux \
-       --host fstests-nfs-v42-series --section nfs_v42 \
-       --group generic/001
+   $ tasks/fstests/start --host fstests-nfs-v42-series --group auto
+   $ tasks/fstests/start --host fstests-nfs-v42-series --group generic/001
    $ tasks/fstests/record --directory ~/linux \
        --machine fstests-nfs-v42-series --shape HEX
 
-:src:`start <tasks/fstests/start>` runs either a group, as ``check -R
-xunit -g auto``, or a single test, as ``check -R xunit generic/001``. It
-runs ``check`` in one unit of the guest's service manager, as root with
-root's capabilities. When a run of the same group or test is still going
-in the guest, ``start`` joins it. In the guest, as root, you run the same
-command line with ``--host .host`` (:doc:`blktests`).
+:src:`start <tasks/fstests/start>` starts a unit of the machine's
+service manager and waits for it, as blktests' ``start`` does
+(:doc:`blktests`). The unit's file is in the machine's disk. The unit
+runs ``check`` as root:
+
+- ``fstests-group@auto.service`` runs a group, as ``check -R xunit -g
+  auto``.
+- ``fstests-test@generic-001.service`` runs a single test, as ``check -R
+  xunit generic/001``. The unit's name has a dash in place of the slash
+  of the test's name.
+
+When a run of the same group or test is still going in the machine,
+``start`` waits for that run. In the machine, as root, you run the same
+command line with ``--host .host``. :src:`is-active
+<tasks/fstests/is-active>` says whether the machine that ``--host``
+names runs one of these units.
 
 ``check`` exits 1 when a test failed. The unit counts that exit status
-as a run that happened. The results go to
-``build/logs/fstests-start/NAME/`` of the tree, in a directory named for
-the group or test that ran. Beside that directory is ``machine/``, whose
-file ``kernel`` names the build that ran. blktests' results are laid
-out the same way (:doc:`blktests`).
+as a run that happened, so ``start`` succeeds when the group or the test
+ran, whatever the tests found. ``check`` also exits 1 for a config it
+cannot use. It then counts no tests in ``check.log``, and the unit
+fails.
+
+The run of :src:`check <tasks/fstests/check>` has no record. The task
+runs a group or a test by hand, as root in the machine. It runs the
+commands of the unit in your terminal and starts no unit:
+
+.. code-block:: console
+   :class: cmd-guest
+
+   $ tasks/fstests/check --group generic/001
+
+The results go to ``/var/lib/fstests/KERNELRELEASE/results`` in the
+machine, in a directory named for the group or test that ran. The host
+has them under
+``~/.local/state/qemu-system/NAME/fstests/KERNELRELEASE/results``.
+Beside that directory is ``machine/``, whose file ``kernel`` names the
+build that ran. blktests' results are laid out the same way
+(:doc:`blktests`).
 
 :src:`record <tasks/fstests/record>` writes a record for each test of a
 report with kresults' :cmd:`krecord` ``fstests``. The record of
 ``generic/001`` is written as ``fstests/nfs_v42/generic/001.json`` under
 the commit (:doc:`/records`). The record of a skipped test keeps the
 skip's reason. The record of a failed test keeps the failure's message
-and the difference from the expected output.
+and the difference from the expected output. The task prints
+``filed=yes``, or ``filed=no`` when no run has ended in the machine.
 
 fstests gives the run a time, but no test. A record therefore carries
 the time its run started, with the seconds that the test took.
@@ -196,8 +228,10 @@ the build of fstests in the disk, which :src:`version
 (:doc:`blktests`).
 
 The ``fstests`` workflow starts a machine, runs fstests in it, and
-writes the records. The ``series`` workflow takes ``fstests_machines``
-next to the machine lists of the other families (:doc:`/engines/dagu`):
+writes the records. Dagu runs ``start`` on the machine's node of its
+inventory (:ref:`engines-dagu-nodes`). The ``series``
+workflow takes ``fstests_machines`` next to the machine lists of the
+other families (:doc:`/engines/dagu`):
 
 .. code-block:: console
    :caption: host
@@ -207,6 +241,7 @@ next to the machine lists of the other families (:doc:`/engines/dagu`):
        machine=fstests-nfs-v42-series directory=~/linux shape=HEX \
        find=nfs_v42 'group=["generic/001"]'
 
-``find`` is the section that the machine runs.
+``find`` is the section that the machine runs. The workflow looks up
+the machine's runs in the records by that section.
 
 .. _fstests: https://git.kernel.org/pub/scm/fs/xfs/xfstests-dev.git/about/

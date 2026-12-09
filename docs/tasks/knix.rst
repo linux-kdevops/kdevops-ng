@@ -80,6 +80,12 @@ which carry the changes kdevops-ng makes to them, and pynfs from
 linux-nfs. Each suite comes with the users, services and programs its
 tests ask for.
 
+The units of the suites in the system are knix's own. The system has
+none of the files that the setup tasks of :doc:`libguestfs` install in a
+disk, as ``/etc/blktests`` and ``/usr/lib/blktests``. The tasks of
+:doc:`blktests`, :doc:`fstests` and :doc:`pynfs` that read those files
+need a machine of the ``disk`` method.
+
 :src:`closure-tree <tasks/knix/closure-tree>` builds the system with
 one package from a tree of yours in place of knix's: ``--package`` names
 the package, and ``--directory`` the tree. Nix builds the tree as it

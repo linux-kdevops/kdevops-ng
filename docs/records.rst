@@ -4,8 +4,9 @@
 Records
 =======
 
-A :term:`task <Task>` writes what its :term:`tool <Tool>` reported as a
-:term:`record <Record>` in the `kresults`_ format. A record holds:
+A :term:`record <Record>` holds what the :term:`tool <Tool>` of a
+:term:`task <Task>` reported, in the `kresults`_ format. A record task
+writes the record after the run (:ref:`tasks-record`). A record holds:
 
 - the tools, with their versions
 - the command, its environment and the ``.config``
@@ -13,8 +14,8 @@ A :term:`task <Task>` writes what its :term:`tool <Tool>` reported as a
 - the warnings and errors the tool printed
 
 A :term:`build <Build>` can then be compared with the same build of another
-commit, whoever ran it. kresults' ``validate`` accepts every record a task
-writes.
+commit, whoever ran it. kresults' ``validate`` accepts every record that a
+record task writes.
 
 .. _requirements-records:
 
@@ -42,8 +43,8 @@ base system has, and a link under its name somewhere on your ``PATH``:
    $ ln --symbolic --verbose "$PWD/kresults/format/krecord.py" \
        ~/.local/bin/krecord
 
-:cmd:`krecord` reads the tool's output from the files that the task's
-unit wrote (:ref:`tasks-unit`).
+:cmd:`krecord` reads the tool's output from the files that
+:src:`tasks/systemd/run` wrote for the task's unit (:ref:`tasks-run`).
 
 Name your :term:`lab <Lab>` once, in lowercase letters, digits and ``-``. A
 record names the lab where it was made, and names no :term:`host <Host>`:
@@ -132,26 +133,29 @@ recorded when it ends, so the list never shows a run as running.
 Conditions for a record
 =======================
 
-A task runs its tool as a `unit`_ of your `service manager`_. When the tool
-exits, whether it passed or failed, `systemd`_ starts :cmd:`krecord`. The
-task does its work whether or not a record is written. :cmd:`krecord`
-writes a record when the run meets every condition below. Otherwise it
-writes the reason as one line of the log:
+A run has a record when the task ran as a `unit`_ of your `service manager`_
+and its record task ran afterwards (:ref:`tasks-record`). A task does its
+work whether or not a record is written. :cmd:`krecord` writes a record when
+the run meets every condition below. Otherwise it prints the reason as one
+line, after ``no record:``:
 
 - The lab is named (:ref:`requirements-records`).
 - The directory is a `Git`_ work tree, since a record names a commit.
 - The build holds a ``.config``.
-- The tool exited by itself, and no signal ended it.
+- The tool exited by itself. A signal ends the tool on ``Ctrl+C``, when
+  the unit is stopped, and at ``RuntimeMaxSec``.
 
-On a host without :cmd:`krecord`, the log holds the line in which
-:cmd:`env` says that krecord is missing, and the task goes on.
+A workflow writes the record of a build in the step after the build, and of a
+build that failed too. The record task then exits with the build's status,
+which stops the workflow. The workflows that run a check write its record
+whether the check passed or failed (:doc:`/engines/dagu`).
 
-A record holds what the tool printed on its standard error, which is the
-warnings and errors, and none of the tool's progress. A build that
-recompiles nothing prints no warning again, so its record holds no
-warnings. A checkpatch record holds every line, because the standard
-output of checkpatch.pl is its report. A smatch record also holds every
-line.
+A record holds what the task printed on its standard error. That output is
+the tool's warnings and errors, and each command line of the task after
+``$``. It holds none of the tool's progress. A build that recompiles nothing
+prints no warning again, so its record holds no warnings. The record of a
+check whose tool reports on its standard output holds that output too, as a
+checkpatch record and a smatch record do (:ref:`kernel-record`).
 
 The record of a build names the machine that the kernel was built for, as
 its ``.config`` gives it: ``x86_64``, or ``i386`` for a tinyconfig built on
@@ -205,5 +209,4 @@ files that the configuration leaves out.
 .. _kresults: https://github.com/linux-kdevops/kresults
 .. _Python: https://www.python.org
 .. _service manager: https://www.freedesktop.org/software/systemd/man/latest/systemd.html
-.. _systemd: https://systemd.io
 .. _unit: https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html

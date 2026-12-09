@@ -35,6 +35,8 @@ guest's state directory, which you make first. In the commands below:
    $ tasks/libguestfs/blktests \
        --add ~/.local/state/qemu-system/guest/work.qcow2 \
        --copy-in ~/blktests
+   $ tasks/libguestfs/blktests-setup \
+       --add ~/.local/state/qemu-system/guest/work.qcow2
 
 :src:`download_image <tasks/libguestfs/download_image>` downloads the
 image and its checksums with :cmd:`curl`, and checks the image against
@@ -49,8 +51,9 @@ not need to know the image's file name. The task makes the link last and
 replaces it whole. When a run is cut off after the image is in place,
 the next run only makes the link.
 
-Each distribution is a file under :src:`tasks/libguestfs/files/images`.
-The file names the image for this host's machine, ``x86_64`` or
+Each distribution is a directory under
+:src:`tasks/libguestfs/files/images`. Its files name the image for this
+host's machine, ``x86_64`` or
 ``aarch64``, the image's checksums, and how the checksums are checked:
 
 ``debian-13``, ``debian-14``
@@ -87,9 +90,10 @@ first.
 
 kdevops-ng makes a disk in layers. Each of these tasks changes
 ``work.qcow2`` in place. A layer is done when its file is in ``layers/``
-of the directory. The layers come in this order: ``overlay``,
-``resize``, ``customize``, ``install``, ``disk``, and then the suites'
-own layers, ``blktests``, ``fio``, ``pynfs`` and ``fstests``.
+of the directory. :src:`tasks/libguestfs/files/layers` holds the order
+of the layers: ``overlay``, ``resize``, ``customize``, ``install``,
+``disk``, and then the suites' own layers, ``blktests``, ``fio``,
+``pynfs`` and ``fstests``.
 
 When a task starts, it removes the file of its own layer and the files
 of the layers after it. When the task ends, it writes the file of its
@@ -221,9 +225,8 @@ in the disk already. The guest must be stopped.
      - ``~/.local/lib/blktests``
      - The user ``blktests``, from
        :src:`blktests.conf <tasks/libguestfs/files/sysusers/blktests.conf>`,
-       for the tests that run a command without privileges, and the
-       units of :src:`tasks/libguestfs/files/blktests/units`, which
-       make the devices a few tests ask for (:doc:`/tasks/blktests`).
+       for the tests that run a command without privileges
+       (:doc:`/tasks/blktests`).
    * - :src:`fio <tasks/libguestfs/fio>`
      - ``fio``
      - ``~/.local/lib/fio``
@@ -232,14 +235,13 @@ in the disk already. The guest must be stopped.
    * - :src:`fstests <tasks/libguestfs/fstests>`
      - ``fstests``, ``nfs``
      - ``~/.local/lib/xfstests``
-     - The NFS server's exports, the test and scratch directories, and
-       the users the tests run as, ``fsgqa`` among them
+     - The users that the tests run as, ``fsgqa`` among them, from
+       :src:`fstests.conf <tasks/libguestfs/files/sysusers/fstests.conf>`
        (:doc:`/tasks/fstests`).
    * - :src:`pynfs <tasks/libguestfs/pynfs>`
      - ``pynfs``
      - ``~/.local/lib/pynfs``
-     - The export on which pynfs tests the guest's own NFS server
-       (:doc:`/tasks/pynfs`).
+     - Nothing (:doc:`/tasks/pynfs`).
 
 .. note::
 
@@ -249,6 +251,33 @@ in the disk already. The guest must be stopped.
    the ``block-layer`` profile installs the distribution's fio. Where
    the disk also has a build of your fio tree, that build is first on
    the guest's ``PATH``, as ``/usr/local/bin/fio``, and blktests runs it.
+
+blktests, fstests and pynfs each have a setup task as well:
+:src:`blktests-setup <tasks/libguestfs/blktests-setup>`,
+:src:`fstests-setup <tasks/libguestfs/fstests-setup>` and
+:src:`pynfs-setup <tasks/libguestfs/pynfs-setup>`. A setup task installs
+in a disk what a run of the suite needs besides the suite. The guest
+must be stopped. The task writes no layer file. It installs:
+
+- the units that run the suite, and the units that make the devices or
+  the file systems of its tests, from the suite's directory under
+  :src:`tasks/libguestfs/files`;
+- ``/etc/SUITE``, with the list of tools that a record names. For
+  blktests, ``/etc/blktests`` also holds the config and the config of
+  the run on the fallback devices, from :src:`tasks/blktests/files`. For
+  fstests, ``/etc/fstests`` also holds the config of each section, from
+  :src:`tasks/fstests/files/sections`;
+- ``/usr/lib/SUITE``, with the scripts of :src:`tasks/krecords/files`
+  (:doc:`krecords`);
+- for fstests and pynfs, the exports and the settings of the NFS server;
+- the ``tmpfiles.d`` lines that make ``/var/lib/SUITE`` a link to
+  ``SUITE/`` of the machine's state directory in your home, and make the
+  results directory of the kernel that runs.
+
+:src:`write <tasks/libguestfs/write>` writes one file in the disk of a
+stopped guest, as :cmd:`virt-customize` does with ``--write``. The
+``suite-machine`` workflow writes a machine's
+``/etc/blktests/environment`` and ``/etc/fstests/environment`` with it.
 
 Of the four suites, only fio also has a build on your host, made by
 :src:`tasks/fio/build` and :src:`tasks/fio/install`. blktests, fstests

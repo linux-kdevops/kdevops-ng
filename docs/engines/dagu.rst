@@ -128,8 +128,9 @@ input that the file does not declare:
    * - :src:`blktests-disk <engines/dagu/dags/blktests-disk.yaml>`
      - Makes the disk that the machines of the blktests and fio families
        are overlays of, from a distribution's image and your blktests
-       tree. When the ``fio`` input names your fio tree, the disk gets
-       that tree too.
+       tree, with the unit that runs a group (:doc:`/tasks/blktests`).
+       When the ``fio`` input names your fio tree, the disk gets that
+       tree too.
    * - :src:`suite-machine <engines/dagu/dags/suite-machine.yaml>`
      - Makes one machine of the blktests, fio, fstests or pynfs family
        for a tree, on an overlay of a suite's disk.
@@ -141,10 +142,19 @@ input that the file does not declare:
      - Starts a machine. When an earlier run was cut short, writes the
        records of what that run left and resumes it. Then runs groups or
        tests in the machine and writes their records.
+   * - :src:`blktests-start <engines/dagu/dags/blktests-start.yaml>`
+     - Runs one group or test of blktests in a machine, as the machine's
+       unit. ``blktests`` runs it for each entry of ``group``
+       (:ref:`engines-dagu-nodes`).
    * - :src:`blktests-requirements
        <engines/dagu/dags/blktests-requirements.yaml>`
      - Prints, for each group, the requirements that a machine does not
        meet, without running a test.
+   * - :src:`blktests-requirements-group
+       <engines/dagu/dags/blktests-requirements-group.yaml>`
+     - Prints the tests of one group that a machine cannot run.
+       ``blktests-requirements`` runs it for each entry of ``groups``
+       (:ref:`engines-dagu-nodes`).
    * - :src:`family-remove <engines/dagu/dags/family-remove.yaml>`
      - Removes the machines of a family, the configuration that those
        machines share under ``~/.config/qemu/systemd``, and the disk of a
@@ -156,20 +166,27 @@ input that the file does not declare:
      - Installs a tree's kernel in a machine of the disk family and
        starts the machine again on that kernel.
    * - :src:`fstests-disk <engines/dagu/dags/fstests-disk.yaml>`,
-       :src:`fstests <engines/dagu/dags/fstests.yaml>`
-     - The same two workflows for fstests: the fstests disk, and a run
-       of groups or tests that writes their records
+       :src:`fstests <engines/dagu/dags/fstests.yaml>`,
+       :src:`fstests-start <engines/dagu/dags/fstests-start.yaml>`
+     - The same three workflows for fstests: the fstests disk, a run of
+       groups or tests that writes their records, and one group or test
+       as a unit of the machine's service manager
        (:doc:`/tasks/fstests`).
    * - :src:`fstests-requirements
        <engines/dagu/dags/fstests-requirements.yaml>`
      - Prints, for each test of a group of fstests, the requirements that
-       a machine does not meet, without running a test.
+       a machine does not meet, without running a test
+       (:ref:`engines-dagu-nodes`).
    * - :src:`pynfs-disk <engines/dagu/dags/pynfs-disk.yaml>`
      - Makes the disk that the pynfs machines are overlays of, from a
        distribution's image and your pynfs tree (:doc:`/tasks/pynfs`).
    * - :src:`pynfs <engines/dagu/dags/pynfs.yaml>`
      - Starts a machine, runs pynfs against the NFS server of the
        machine's own guest, and writes the records.
+   * - :src:`pynfs-start <engines/dagu/dags/pynfs-start.yaml>`
+     - Runs every test of a version of pynfs, or one test, as a unit of
+       the machine's service manager. ``pynfs`` runs it for each entry of
+       ``group`` (:ref:`engines-dagu-nodes`).
    * - :src:`kernel-host <engines/dagu/dags/kernel-host.yaml>`
      - Builds a tree's kernel for this host, from the configuration of
        the kernel that the host runs (:doc:`/tasks/fio`).
@@ -188,8 +205,8 @@ input that the file does not declare:
        device in the state the runs before it left it
        (:doc:`/getting-started/nvme-passthrough`).
    * - :src:`fio-install <engines/dagu/dags/fio-install.yaml>`
-     - Builds fio from your tree and installs it for you, in a place
-       where a machine finds it too (:doc:`/tasks/fio`).
+     - Builds fio from your tree and installs it for you alone
+       (:doc:`/tasks/fio`).
    * - :src:`fio <engines/dagu/dags/fio.yaml>`
      - Runs a fio job a number of times in a machine, or on this host,
        and writes the records of each run.
@@ -226,8 +243,8 @@ input that the file does not declare:
        writes a second (:doc:`/getting-started/nvme-passthrough`).
    * - :src:`fio-tree-machine <engines/dagu/dags/fio-tree-machine.yaml>`
      - Adds a worktree at a commit, builds its kernel and makes the fio
-       machine that boots it. ``prep-fio`` runs it for the series and
-       for the base.
+       machine that boots it. ``prep-fio`` and ``fio-limits`` run it
+       for the series and for the base.
    * - :src:`lore <engines/dagu/dags/lore.yaml>`
      - Fetches from lore the series that change the files of a kernel
        profile's ``MAINTAINERS`` entry, and writes each series as a
@@ -241,9 +258,17 @@ input that the file does not declare:
 - ``kernel-check-file`` for a check of one object or file.
 - ``kernel-check-tree`` for a check of the whole tree.
 
-Each of the three first asks the records, with the ``found`` task of
-its kind. It runs the check only where the records do not hold the run
-of that check.
+Each of the three workflows runs three steps:
+
+- :src:`tasks/kernel/found` asks whether the records hold the run of the
+  check (:ref:`kernel-found`).
+- :src:`tasks/systemd/run` runs the check as a unit
+  (:doc:`/tasks/kernel`).
+- :src:`tasks/kernel/record` writes the record of that run
+  (:ref:`kernel-record`). The step runs for a check that failed too.
+
+The last two steps run only where the records do not hold the run of
+that check.
 
 ``series`` and ``prep`` each say what the series is and hand it to
 ``series-trees``. ``series-trees`` runs ``series-kernel`` once for each
@@ -256,6 +281,95 @@ run again.
 ``fio`` and ``fio-series`` run ``fio-sample`` for each run. With
 ``alone=true``, ``fio-series`` runs ``fio-sample-alone`` instead.
 ``fio-jobs`` runs ``fio-series`` and then ``fio-perf`` for each job.
+
+.. _engines-dagu-nodes:
+
+Steps in a machine
+==================
+
+Most steps run on the host. Dagu runs a step whose task runs in the
+machine under test on a node of its inventory. These workflows have such
+a step:
+
+- ``blktests``, ``fstests`` and ``pynfs``, which run ``blktests-start``,
+  ``fstests-start`` and ``pynfs-start`` on the node
+- ``blktests-requirements``, which runs ``blktests-requirements-group``
+  on the node
+- ``fstests-requirements``, for :src:`tasks/fstests/requirements`
+- ``kernel-install``, for :src:`tasks/kernel/install`
+- ``nvme-format``, for :src:`tasks/nvme/format`
+- ``fio-sample``, ``fio-perf`` and ``fio-precondition``, for the unit of
+  :src:`tasks/fio/start` or :src:`tasks/fio/perf`. With
+  ``machine=.host``, ``fio-sample`` and ``fio-precondition`` run that
+  step on the host.
+
+A workflow that runs one of these workflows needs the node too, as
+``series`` does for each machine it makes.
+
+Dagu sends the command line of such a step over :cmd:`ssh` to the node
+and copies no file there. Each workflow selects the node by the label
+``machine=NAME``, where NAME is the name of the machine.
+For ``blktests-requirements``, the label is
+``machine=blktests-requirements``. The step runs a task of the checkout.
+A guest shares your home, so the guest has the checkout at the host's
+path. Every workflow names the checkout in its ``working_dir``, and Dagu
+runs the step on the node in that directory.
+
+No workflow adds a machine to the inventory. Dagu keeps an inventory as
+a JSON object. :cmd:`dagu` ``nodes import`` creates the inventory from a
+file, and reads the file once. The inventory below gives each of its
+nodes the user and the key of :ref:`guest-ssh`. With this inventory, Dagu
+checks no host key, as :cmd:`ssh` checks none with
+``~/.ssh/guests.conf``:
+
+.. code-block:: json
+   :caption: ~/guests.json
+
+   [
+     {
+       "name": "guests",
+       "defaults": {
+         "user": "root",
+         "key": "~/.ssh/guests",
+         "strict_host_key": false
+       },
+       "nodes": []
+     }
+   ]
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ dagu --config engines/dagu/config.yaml nodes import ~/guests.json
+
+``dagu nodes add`` adds one machine. ``--host`` takes the machine's vsock
+number after ``vsock/``. :src:`tasks/qemu-system/machine` makes that
+number from the machine's name. The number is the first seven
+hexadecimal digits of the SHA-256 of the name, plus 3, so you can
+compute the number before the machine is made:
+
+.. code-block:: console
+   :class: cmd-host
+
+   $ printf %s blktests-nvme-tcp-series | sha256sum | cut --characters=1-7
+   ed4798b
+   $ dagu --config engines/dagu/config.yaml nodes add \
+       blktests-nvme-tcp-series --host vsock/248805774 \
+       --labels machine=blktests-nvme-tcp-series --no-test
+
+248805774 is ``0xed4798b`` plus 3. Without ``--no-test``, ``dagu nodes
+add`` first connects to the node, so the machine has to be running. To
+list the node of a machine, and to test the connection to it once the
+machine runs:
+
+.. code-block:: console
+   :class: cmd-host
+
+   $ dagu --config engines/dagu/config.yaml nodes list \
+       --labels machine=blktests-nvme-tcp-series
+   $ dagu --config engines/dagu/config.yaml nodes test \
+       blktests-nvme-tcp-series
 
 Check a series
 ==============
@@ -320,18 +434,22 @@ for. The workflow then makes the disk. Each entry of ``machines`` is an
 object with three keys, all required:
 
 - ``machine``, a name. The workflow makes the machines ``NAME-series``
-  and ``NAME-base``. No task reads a group or a transport from the name.
+  and ``NAME-base``, and runs the suite on the node of each
+  (:ref:`engines-dagu-nodes`). No task reads a group or a transport from
+  the name.
 - ``find``, the group of blktests that both machines run at once.
 - ``NVMET_TRTYPES``, the transports of the nvme tests as blktests reads
-  them (:doc:`/tasks/blktests`). An empty string runs all four.
+  them (:doc:`/tasks/blktests`). The workflow writes them to
+  ``/etc/blktests/environment`` of both machines. An empty string runs
+  all four.
 
 For the nvme group on tcp alone, the entry is
 ``{"machine":"blktests-nvme-tcp","find":"nvme","NVMET_TRTYPES":"tcp"}``.
 
 Before it builds the series' last commit, the workflow builds each
 earlier commit in the same worktree. :cmd:`git` ``bisect`` may stop at
-any of these commits, and a commit that does not build leaves its
-:term:`record <Record>` under its own name. The workflow then builds
+any of these commits, and the :term:`record <Record>` of each build is
+stored under its own commit. The workflow then builds
 and checks everything once more with LLVM, in two more worktrees,
 ``series-llvm`` and ``base-llvm``, because a build directory holds the
 objects of one compiler only. ``clang-tidy`` and ``clang-analyzer`` run
@@ -344,7 +462,8 @@ built, and a failure under LLVM does not stop any of the machines.
 The disk of these machines is made from ``pynfs_copy_in``
 (:doc:`/tasks/pynfs`). ``fstests_machines`` and ``fstests_copy_in`` do
 the same for fstests, where ``find`` is the section and both machines
-run the group ``auto``: ``{"machine":"fstests-nfs-v42","find":"nfs_v42"}``
+run the group ``auto``: ``{"machine":"fstests-nfs-v42","find":"nfs_v42"}``.
+Both machines get ``/etc/fstests/nfs_v42.config`` as their config
 (:doc:`/tasks/fstests`).
 
 The base's group does not run where the records already hold its run
@@ -445,7 +564,9 @@ Install a kernel in a machine
 ``disk-machine`` makes a machine whose disk boots itself.
 ``kernel-install`` installs the kernel of a built tree in that machine
 as the machine's distribution does, then starts the machine again
-(:doc:`/tasks/qemu-system`). The tree is one in your home, such as the
+(:doc:`/tasks/qemu-system`). The install runs in the machine, on the
+node with the label ``machine=disk-fedora`` in the example below
+(:ref:`engines-dagu-nodes`). The tree is one in your home, such as the
 worktree that ``kernel`` built:
 
 .. code-block:: console
@@ -527,12 +648,12 @@ A list whose count is missing, or does not match the length of the
 list, fails the step. Without the count, an empty list and a list that
 was not read whole look the same.
 
-Dagu also gives a step each input of its workflow as an environment
-variable. Each task clears the ones named in lowercase as it starts,
-because a task's inputs are its options. An input in capitals is a
-variable that a tool reads itself, as ``LLVM`` for :cmd:`make` and
-``NVMET_TRTYPES`` for blktests, and it reaches the tool. A workflow
-that another one runs gets these variables too.
+Dagu also gives a step each input of its workflow as an environment variable. A
+task's inputs are its options, so a task assigns each variable before it reads
+it. An input in capitals is a variable that a tool reads itself, as ``LLVM``
+for :cmd:`make`. It reaches a tool that a step runs directly, and a step that
+runs a task as a unit hands it on with ``--setenv``. A workflow that another
+one runs gets these variables too.
 
 .. _b4: https://b4.docs.kernel.org
 .. _Dagu: https://github.com/dagucloud/dagu

@@ -28,6 +28,8 @@ Disk
    $ tasks/libguestfs/pynfs \
        --add ~/.local/state/machines/pynfs-debian-14/work.qcow2 \
        --copy-in ~/src/pynfs
+   $ tasks/libguestfs/pynfs-setup \
+       --add ~/.local/state/machines/pynfs-debian-14/work.qcow2
 
 The ``pynfs`` package profile holds what pynfs' README lists to build
 pynfs, the distribution's NFS server, and ``xfsprogs``
@@ -39,13 +41,17 @@ in, so the built tree becomes root's ``~/.local/lib/pynfs``. The guest
 mounts the disk's ``/root/.local/lib`` over ``~/.local/lib`` of your
 home (:doc:`libguestfs`). The task writes the commit as
 ``~/.local/lib/pynfs/version`` and the commit's URL as ``url`` beside
-it, so that a record can name them. It also gives the guest these
-files:
+it, so that a record can name them.
+
+:src:`tasks/libguestfs/pynfs-setup` installs in the disk what a run
+needs besides the suite (:doc:`libguestfs`): the units that run the
+tests, the directory of the results, and these files:
 
 ``/etc/exports.d/pynfs.exports``
-   One export, ``/export/pynfs``, with ``rw,insecure,no_root_squash``.
-   pynfs needs these options because it connects from a port above 1023
-   and makes its tree as root.
+   One export, ``/export/pynfs``, with
+   ``rw,insecure,no_root_squash,mountpoint``. The export takes
+   ``insecure`` and ``no_root_squash`` because pynfs connects from a port
+   above 1023 and makes its tree as root.
 
 ``/etc/nfs.conf.d/pynfs.conf``
    ``vers4.0=y``, which turns on NFSv4.0. A server may leave that minor
@@ -93,8 +99,8 @@ Add the pattern of these names to the other patterns that you give
        machine=pynfs-v41-series family=pynfs disk=pynfs \
        directory=~/linux
 
-pynfs takes no configuration file. Its flags are on the command line
-that :src:`start <tasks/pynfs/start>` runs.
+pynfs takes no configuration file. Its flags are on the command line of
+the unit that :src:`start <tasks/pynfs/start>` starts.
 
 Run
 ===
@@ -103,15 +109,16 @@ Run
    :caption: host
    :class: cmd-host
 
-   $ tasks/pynfs/start --directory ~/linux --host pynfs-v41-series \
-       --version nfs4.1 --group all
+   $ tasks/pynfs/start --host pynfs-v41-series --version nfs4.1 \
+       --group all
    $ tasks/pynfs/record --directory ~/linux --machine pynfs-v41-series \
        --shape HEX
 
-With ``--group all``, :src:`start <tasks/pynfs/start>` runs the tests
-as root, in one unit of the guest's service manager. It returns when the
-unit is done. When a run of the same tests is still going in the guest,
-``start`` joins it.
+With ``--group all``, :src:`start <tasks/pynfs/start>` starts the unit
+``pynfs@4.1.service`` of the machine's service manager and waits for it,
+as blktests' ``start`` does (:doc:`blktests`). The unit's file is in the
+machine's disk. The unit runs the tests as root. When a run of the same
+tests is still going in the machine, ``start`` waits for that run.
 
 The unit first exports the file system. It then waits until the
 server's grace period ends, which ``/proc/fs/nfsd/v4_end_grace`` shows.
@@ -119,25 +126,32 @@ Last, it runs this command from ``~/.local/lib/pynfs/nfs4.1``:
 
 .. code-block:: console
    :caption: guest
+   :class: cmd-guest
 
    # ./testserver.py --json=RESULTS/4.1.json --maketree --showomit \
-       --uid=0 --gid=0 localhost:/export/pynfs all deleg xattr
-
-For ``nfs4.0``, the command takes ``all`` alone. ``deleg`` and
-``xattr`` name tests of ``nfs4.1`` that the ``all`` of ``nfs4.1`` leaves
-out.
+       --uid=0 --gid=0 localhost:/export/pynfs all
 
 ``testserver.py`` exits 0 when it ran, whatever its tests found.
 ``start`` therefore fails only when the run did not happen.
-:src:`is-active <tasks/pynfs/is-active>` says whether the unit of a
-version is running, with the same ``--host`` and ``--version``. In the
-guest, as root, you run either task with ``--host .host``
-(:doc:`blktests`).
+:src:`is-active <tasks/pynfs/is-active>` says whether the machine that
+``--host`` names runs a unit of pynfs. In the machine, as root, you run
+either task with ``--host .host``.
 
 ``--group`` also takes the code of one test, such as ``EID4``. That test
-then runs alone, and its files are named ``4.1-EID4.json`` and so on. A
-test whose verdict on the series differs from its verdict on the base is
-run again this way.
+then runs alone, in the unit ``pynfs-4.1@EID4.service``, and its files
+are named ``4.1-EID4.json`` and so on. A test whose verdict on the
+series differs from its verdict on the base is run again this way.
+
+The run of :src:`testserver <tasks/pynfs/testserver>` has no record. The
+task runs the tests by hand, as root in the machine. It runs the
+commands of the unit in your terminal and starts no unit. The task does
+not wait for the server's grace period, and fails while the grace period
+lasts. ``testserver.py`` takes what follows ``--`` as its own arguments:
+
+.. code-block:: console
+   :class: cmd-guest
+
+   $ tasks/pynfs/testserver --version nfs4.1 --group EID4
 
 pynfs has no pass that reports a test's requirements without running the
 test. Instead, a test asks the server, and ends as ``UNSUPPORTED`` when
@@ -147,15 +161,17 @@ reason. Both ``UNSUPPORTED`` tests and left-out tests are written to the
 records as skips. A test that ``all`` does not ask for appears in no
 output.
 
-The results go to ``build/logs/pynfs-start/NAME/`` of the tree, which is
-RESULTS in the command above. Beside them is ``machine/``, whose file
-``kernel`` names the build that ran, as in blktests' results
-(:doc:`blktests`). The results are these files:
+The results go to ``/var/lib/pynfs/KERNELRELEASE/results`` in the
+machine, which is RESULTS in the command above. The host has them under
+``~/.local/state/qemu-system/NAME/pynfs/KERNELRELEASE/results``. Beside
+them is ``machine/``, whose file ``kernel`` names the build that ran, as
+in blktests' results (:doc:`blktests`). The results are these files:
 
 - ``4.1.json``, which ``testserver.py`` wrote;
 - ``4.1.stdout`` and ``4.1.stderr``, what ``testserver.py`` printed;
-- ``4.1.done``, what the guest's service manager shows of the unit once
-  the unit ended: its command line, its timestamps and its exit status.
+- ``4.1.done``, what the machine's service manager shows of the unit
+  once the unit ended: its command line, its timestamps and its exit
+  status.
 
 Tests without the ``all`` flag
 ==============================
@@ -247,7 +263,8 @@ base:
 pynfs in the disk, which :src:`version <tasks/pynfs/version>` prints.
 
 The ``pynfs`` workflow starts the machine, runs pynfs in it, and writes
-the records (:doc:`/engines/dagu`):
+the records. Dagu runs ``start`` on the machine's node of its inventory
+(:ref:`engines-dagu-nodes`):
 
 .. code-block:: console
    :caption: host

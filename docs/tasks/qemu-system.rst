@@ -27,14 +27,20 @@ When a machine names a key, stopping the machine powers its guest off over
 :cmd:`ssh`. Otherwise, stopping it presses the guest's power button. Run
 ``restart`` to have a guest boot a rebuilt kernel.
 
-:src:`is-active <tasks/qemu-system/is-active>` asks the guest's own
-systemd whether the guest has booted, that is, whether systemd has reached
-the target the guest boots to. The task asks from the host, as
-``systemctl --host`` does. It fails while the guest does not yet accept a
-connection or is still booting, so a :term:`workflow <Workflow>` repeats
-it. A failed unit in the guest does not make the task fail. A suite's
-tests leave such units, for example nvme-cli's connection unit after a
-test of a fabric.
+:src:`is-active <tasks/qemu-system/is-active>` asks a machine's own systemd
+whether the machine has booted, that is, whether systemd has reached the
+target the machine boots to. ``--host`` names the machine, and the task asks
+from the host, as ``systemctl --host`` does. On the machine itself, ``--host
+.host`` asks the local systemd. The task fails while the guest does not yet
+accept a connection or is still booting, so a :term:`workflow <Workflow>`
+repeats it. A failed unit in the guest does not make the task fail. A
+suite's tests leave such units, for example nvme-cli's connection unit after
+a test of a fabric.
+
+.. code-block:: console
+   :class: cmd-host
+
+   $ tasks/qemu-system/is-active --host guest
 
 :src:`status <tasks/qemu-system/status>` shows the unit, its command
 line and its resource usage: processor time and memory.
@@ -96,7 +102,9 @@ names no kernel, so the firmware starts the bootloader on its disk, and
 the distribution's own kernel boots first.
 :src:`machine-disk <tasks/qemu-system/machine-disk>` writes the machine's
 file. :src:`tasks/kernel/install` installs a tree's kernel in the
-machine's guest, in a unit of the guest's service manager. The unit runs
+machine's guest. Root runs the task in the guest, where the
+``kernel-install`` workflow starts it on the guest's node
+(:ref:`engines-dagu-nodes`). The task runs
 ``make modules_install install`` on the tree, at the tree's path in your
 home, so the distribution's :cmd:`installkernel` makes the initramfs and
 the bootloader entry. The guest needs no compiler, and boots that kernel
@@ -106,15 +114,25 @@ The firmware is SeaBIOS. The drop-in ``20-uefi.conf`` of
 :src:`tasks/qemu-system/files/drop-ins` changes the firmware to OVMF,
 using the paths of Debian's and Ubuntu's ``ovmf`` package. A kernel for
 OVMF is built with the ``uefi`` profile (:doc:`kernel`).
-Root runs the same task with ``--host .host`` on a machine that a
-test owns (:doc:`kernel`).
+Root runs the same task by hand on a machine that a test owns
+(:doc:`kernel`).
 
 .. code-block:: console
    :caption: host
    :class: cmd-host
 
    $ tasks/qemu-system/machine-disk --machine disk-debian
-   $ tasks/kernel/install --directory ~/linux --host disk-debian
+   $ tasks/qemu-system/start --machine disk-debian
+
+.. code-block:: console
+   :caption: guest
+   :class: cmd-guest
+
+   $ tasks/kernel/install --directory /home/user/linux
+
+.. code-block:: console
+   :class: cmd-host
+
    $ tasks/qemu-system/restart --machine disk-debian
 
 .. code-block:: console

@@ -24,8 +24,9 @@ and build tasks write only in ``build/`` of the tree:
    $ tasks/kernel/build --directory ~/linux
 
 The kernel is in ``build/`` of the tree. :doc:`/tasks/kernel` documents
-the other kernel tasks. :doc:`/records` explains how the kconfig and build
-tasks write what :cmd:`make` reported into records.
+the other kernel tasks. Neither task writes a record. :ref:`krecords-run`
+explains how what :cmd:`make` reported is written to a
+:doc:`record </records>`.
 
 .. _Git: https://git-scm.com
 .. _Linux: https://kernel.org

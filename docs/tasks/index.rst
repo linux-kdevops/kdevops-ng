@@ -6,8 +6,9 @@ Tasks
 
 A :term:`task <Task>` is a `Bash`_ executable under :src:`tasks`. It holds the
 commands a :term:`developer <Developer>` would type to reach one goal. You can
-run a task by hand, and its ``--help`` prints the one form that the task's
-arguments take:
+run a task by hand. Its ``--help`` prints the one form that the task's
+arguments take. A run in any other form prints the same and exits with
+status 2:
 
 .. code-block:: console
    :caption: host
@@ -28,8 +29,7 @@ a terminal, so you can reproduce a failed run from its log. An
 argument. For example, ``--directory`` is the name :cmd:`make` gives it.
 
 A task whose usage line ends in ``[-- ARGUMENT...]`` hands its tool what
-follows ``--``, after the task's own arguments. A run with such arguments
-files no :term:`record <Record>`:
+follows ``--``, after the task's own arguments:
 
 .. code-block:: console
    :caption: host
@@ -64,43 +64,112 @@ files no :term:`record <Record>`:
 Systemd unit of a task
 ======================
 
-Task output
------------
+A task is plain commands. It runs its tool in your terminal, starts no
+`unit`_ of your `service manager`_, keeps no output file and writes no
+:term:`record <Record>`. Other tasks do that work for it:
 
-A task runs its tool as a `unit`_ of your `service manager`_. The unit is
-named after the task and the task's process ID, as
-``kernel-build-12345.service``. The task shows the tool's output as the tool
-prints it. The task succeeds when the tool ran. The task also succeeds when a
-check or a test found something, because the check or the test has run. The
-findings are written to the record, together with the tool's own exit status,
-and are not a failure of the task. The task fails when the tool could not
-start, crashed or was stopped.
+- :src:`tasks/systemd/run` runs any task as a unit and keeps the task's
+  output (:ref:`tasks-run`).
+- A record task writes the record of a run afterwards (:ref:`tasks-record`).
+- The ``start`` task of a test suite starts a unit that the disk of the
+  machine under test holds (:doc:`blktests`, :doc:`fstests`, :doc:`pynfs`).
 
-systemd writes the tool's output to two files in ``build/logs/`` of
-the :term:`tree <Tree>`, in a directory named after the task:
+The workflows use all three kinds of task (:doc:`/engines/dagu`).
 
-.. code-block:: text
+.. _tasks-run:
 
-   build/logs/
-   ├── kernel-build/
-   │   ├── stdout                what make printed
-   │   └── stderr                its warnings and errors
-   ├── kernel-sparse/
-   │   └── init/main.o/          a task that checks one object or file
-   │       ├── stdout
-   │       └── stderr
-   └── kernel-checkpatch/
-       ├── stdout
-       └── stderr
+Run a task as a unit
+--------------------
 
-Each run of a task starts with both files empty. The files therefore hold the
-output of the last run of the task. :cmd:`krecord` reads them when the tool
-exits (:doc:`/records`). To follow a run from another terminal:
+:src:`tasks/systemd/run` runs a task as a unit of your service manager.
+``--directory`` names the directory that keeps the task's output, and the
+task's command line follows ``--``:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ tasks/systemd/run --directory ~/linux/build/logs/kernel-build \
+       --property=ReadWritePaths=$HOME/linux/build -- \
+       tasks/kernel/build --directory ~/linux
+
+The unit writes the task's standard output to ``stdout`` and its standard
+error to ``stderr`` in that directory. ``tasks/systemd/run`` makes the
+directory, empties both files and shows each file as it grows. It exits with
+the status of the task. As the unit stops, it adds lines to ``stderr``, each
+after ``unit:``. These lines hold the resource usage of the run, the
+machine's processors and memory, the unit's command line and the task's exit
+status.
+
+The unit is named after the task and the process ID of ``tasks/systemd/run``,
+as ``kernel-build-12345.service``. An interrupt of ``tasks/systemd/run``, as
+``Ctrl+C``, stops the unit. Where root runs ``tasks/systemd/run``, as in a
+machine under test, the unit belongs to the system's service manager.
+
+The unit receives ``PATH`` and ``HOME`` from your environment, and no other
+variable. An argument before ``--`` is an option of :cmd:`systemd-run`. Give
+a variable that the tool reads as such an option:
 
 .. code-block:: console
    :class: cmd-host
 
-   $ tail --follow build/logs/kernel-build/stdout
+   $ tasks/systemd/run --directory ~/linux/build/logs/kernel-build \
+       --property=ReadWritePaths=$HOME/linux/build \
+       --setenv=LLVM=1 -- tasks/kernel/build --directory ~/linux
+
+``--unit=NAME`` among those options gives the unit a name of your own. When
+a unit of that name is still running, ``tasks/systemd/run`` starts no second
+unit. It waits for the running unit, shows its output and exits with its
+status.
+
+.. _tasks-record:
+
+Record of a run
+---------------
+
+A record task writes the record of a run, after the run. The record
+task is:
+
+- :src:`tasks/krecords/run` for a task that ran as a unit, from the
+  directory that ``tasks/systemd/run`` left (:ref:`krecords-run`).
+- :src:`tasks/kernel/record` for a check of :doc:`kernel`, from the same
+  directory (:ref:`kernel-record`).
+- :src:`tasks/fio/record` for a run of :doc:`fio`, from the same directory.
+- ``record`` of :doc:`blktests`, :doc:`fstests` and :doc:`pynfs` for a run
+  of the suite, from the results that the suite left in the machine.
+- :src:`tasks/lorefetch/record` for the series that :doc:`lorefetch`
+  fetched.
+
+The tool of a check may exit with a nonzero status for what it found. The
+task of such a check succeeds when the tool ran, whatever the tool found. It
+fails when the tool could not start, crashed or was stopped. The task prints
+the exit status of its tool on its standard error, as ``tool:
+EXIT_STATUS=2``. The record holds that status and the findings.
+
+Task output
+-----------
+
+The workflows keep the output of each task that they run as a unit under
+``build/logs/`` of the :term:`tree <Tree>`, in a directory named after the
+task:
+
+.. code-block:: text
+
+   build/logs/
+   ├── qemu-configure/
+   │   ├── stdout                what configure printed
+   │   └── stderr                its warnings and errors
+   └── qemu-build/
+       ├── stdout
+       └── stderr
+
+Each run of a task starts with both files empty. The files therefore hold the
+output of the last run of the task. To follow a run from another terminal:
+
+.. code-block:: console
+   :class: cmd-host
+
+   $ tail --follow ~/qemu/build/logs/qemu-build/stdout
 
 To show the unit's command line and its resource usage, which covers processor
 time and memory:
@@ -108,23 +177,22 @@ time and memory:
 .. code-block:: console
    :class: cmd-host
 
-   $ systemctl --user status 'kernel-build-*'
+   $ systemctl --user status 'qemu-build-*'
 
 Unit settings
 -------------
 
-The command line that a task logs for its tool holds the unit's settings. Each
-setting is an option of :cmd:`systemd-run`. With these settings, the unit:
+The command line that ``tasks/systemd/run`` logs for :cmd:`systemd-run` holds
+the unit's settings. With these settings, the unit:
 
-- runs in the directory that the task works in;
-- sees that directory and your home read-only;
-- writes only where the task's tool keeps what it makes, as ``build/`` of a
-  Linux tree, and in ``~/.local/state``, which holds the records.
+- runs in the directory that ``tasks/systemd/run`` was started in;
+- sees every home directory read-only;
+- may write the directory that ``--directory`` names.
 
-The ``ExecStopPost=`` setting among them is the :cmd:`krecord` command line
-that writes the run's record (:doc:`/records`). krecord writes no record for
-a run that a signal ended, as with ``Ctrl+C``, a stopped unit or
-``RuntimeMaxSec``. The tool of such a run was stopped before it exited.
+Each further path that the task writes is one more option before ``--``, as
+``--property=ReadWritePaths=/home/user/linux/build``. The shell expands no
+``~`` inside the option, and :cmd:`systemd-run` takes the path as it is
+written. Give an absolute path.
 
 A `drop-in`_ of your own changes a setting or adds one. A drop-in in the
 directory named after the task, followed by a dash, applies to every run of
@@ -189,8 +257,7 @@ its unit loaded. These are the settings most useful for a build:
        in your home.
    * - :cmd:`Environment=`
      - ``Environment=CCACHE_DIR=%h/.cache/ccache``
-     - Sets a variable for make. The unit inherits no variable from your
-       shell.
+     - Sets a variable for make.
    * - :cmd:`Slice=`
      - ``Slice=build.slice``
      - Puts the build in a slice of your own. The slice's limits then

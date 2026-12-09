@@ -16,10 +16,9 @@ Message-ID the series was posted as, and ``BASE`` is the commit that
    :class: cmd-host
 
    $ git -C ~/qemu worktree add --detach ~/wt/qemu
-   $ tasks/b4/mbox --directory ~/wt/qemu --msgid ID --project qemu
+   $ tasks/b4/mbox --directory ~/wt/qemu --msgid ID
    base_commit=BASE
-   $ tasks/b4/shazam --directory ~/wt/qemu --msgid ID \
-       --project qemu
+   $ tasks/b4/shazam --directory ~/wt/qemu --msgid ID
    commit=TIP
    $ tasks/qemu/series --directory ~/wt/qemu --range BASE..
 
@@ -50,16 +49,20 @@ Message-ID and takes the cover letter from the thread. :cmd:`krecord`
 ``series`` does not use a thread left from another series. It takes the
 thread only when the thread's patches are the commits of the range.
 
-Both tasks write a record (:doc:`/records`) under the series' Message-ID,
-not under a commit of the worktree. ``shazam`` writes ``b4/shazam.json``
-for the series it applied, and ``mbox`` writes ``b4/mbox.json`` for the
-thread it fetched. Each record holds b4's output. From the thread that
-``mbox`` saved, :cmd:`krecord` also writes ``series.json`` beside the
-records. The file holds the subject, author and date of the series' first
-message, the number of patches in the series, and its cover letter. The
-thread itself is not kept there. A series that does not apply has only
-these files. ``--project`` names the project of the worktree, ``linux`` or
-``qemu``, under which the records are stored.
+Neither task writes a record. The ``series`` workflow runs each task as a
+unit and then writes its record with :src:`tasks/krecords/run`
+(:ref:`krecords-run`). Each record is stored under the series' Message-ID,
+not under a commit of the worktree. ``b4/mbox.json`` is the record of the
+thread that ``mbox`` fetched, and ``b4/shazam.json`` the record of the
+series that ``shazam`` applied. Each task keeps the Message-ID for its
+record in the file ``message-id``, in ``build/logs/b4-mbox/`` or
+``build/logs/b4-shazam/`` of the worktree. Each record holds what b4 printed
+on its standard error. From the thread that ``mbox`` saved, :cmd:`krecord`
+also writes ``series.json`` beside the records. The file holds the subject,
+author and date of the series' first message, the number of patches in the
+series, and its cover letter. The thread itself is not kept there. The
+workflow stops at a series that does not apply, so such a series has
+``b4/mbox.json`` and ``series.json`` alone.
 
 Series of a b4 prep branch
 ==========================
@@ -85,9 +88,8 @@ or stash the changes first.
 ``start_commit`` is the commit that b4 keeps the cover letter in. It sits
 on the base, before the first patch. ``COVER..TIP`` is therefore the
 range of the patches, and ``BASE..`` is the range that :cmd:`krecord`
-``series`` reads the cover letter from. The task starts no unit and writes
-no record. The ``prep`` workflow builds, checks and tests such a series
-(:doc:`/engines/dagu`).
+``series`` reads the cover letter from. The ``prep`` workflow builds,
+checks and tests such a series (:doc:`/engines/dagu`).
 
 Keyring
 =======

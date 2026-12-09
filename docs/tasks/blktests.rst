@@ -27,6 +27,8 @@ guest mounts root's ``~/.local/lib`` over ``~/.local/lib`` of your home
    $ tasks/libguestfs/blktests \
        --add ~/.local/state/qemu-system/guest/work.qcow2 \
        --copy-in ~/blktests
+   $ tasks/libguestfs/blktests-setup \
+       --add ~/.local/state/qemu-system/guest/work.qcow2
 
 :src:`tasks/libguestfs/blktests` writes the commit of your blktests tree
 to ``~/.local/lib/blktests/version``, so that a record can name the
@@ -34,75 +36,99 @@ commit. Beside that file, the task writes ``url``: the address of the
 commit on the first remote of the tree that has the commit and an
 ``https`` address. Each install replaces the install before it whole. A
 test that your tree removed is therefore gone from the guest. The task
-also sets the disk up for blktests:
+also makes the user ``blktests``, as whom a few tests run commands.
 
-- the user ``blktests``, as whom a few tests run commands;
-- the units that make the devices that a few tests ask for.
-
-The ``blktests`` profile holds the build dependencies of blktests and the
-tools that its tests call.
+:src:`tasks/libguestfs/blktests-setup` installs in the disk what a run
+needs besides the suite: the units, the config and the directory of the
+results (:doc:`libguestfs`). The ``blktests`` profile holds the build
+dependencies of blktests and the tools that its tests call.
 
 Run a group
 ===========
 
 :src:`tasks/blktests/start` runs a group, or one test of a group, in a
-machine that boots the kernel built from a Linux tree. The task returns
-when the group is done:
+machine, on the kernel that the machine runs. The task returns when the
+group is done:
 
 .. code-block:: console
    :caption: host
    :class: cmd-host
 
-   $ tasks/blktests/start --directory ~/linux --host guest --group loop
-   $ tasks/blktests/start --directory ~/linux --host guest --group block/001
-   $ tail --follow ~/linux/build/logs/blktests-start/guest/loop.stdout
+   $ tasks/blktests/start --host guest --group loop
+   $ tasks/blktests/start --host guest --group block/001
+   $ tail --follow \
+       ~/.local/state/qemu-system/guest/blktests/7.3.0-rc5-00135-g0123456789ab/results/loop.stdout
 
-The task runs blktests' ``check`` as one unit of the guest's service
-manager. It reaches that manager as :cmd:`systemctl` does with
-``--host``, and the unit runs as root with root's capabilities. The task
-succeeds when the group ran, whatever its tests found. A failed test is
-written to the group's records as a failure, and is not a failure of
-the task. The task fails when the group did not run:
-when ``check`` itself returned an error, when the guest stopped, or when
-the guest did not boot. The unit is named
-``blktests-start-GROUP.service``. The unit of a single test has a dash
-in place of the slash of the test's name. When a run is still going in
-the guest, for example a run that a stopped workflow left there, the
-task joins it. The task then waits for that run and reports how it
-ended.
+The task starts the unit ``blktests@GROUP.service`` of the machine's
+service manager and waits for it. It reaches that manager as
+:cmd:`systemctl` does with ``--host``. The unit is a file of the
+machine's disk. It runs blktests' ``check`` as root, with root's
+capabilities. The unit of a single test has a dash in place of the slash
+of the test's name, as ``blktests@block-001.service``.
+
+The task succeeds when the group ran, whatever its tests found. A failed
+test is written to the group's records as a failure, and is not a
+failure of the task. The task fails when the group did not run: when
+``check`` itself returned an error, when the guest stopped, or when the
+guest did not boot. When a run of the group is still going in the
+machine, for example a run that a stopped workflow left there, the task
+starts no second run. The task then waits for that run and reports how
+it ended.
+
+In the machine, as root, you run the same command line with ``--host
+.host``. The task then starts the unit on the machine's own service
+manager. A guest has your home at its host path, so the checkout is
+there under the same name as on the host.
 
 blktests runs each nvme test once on each transport of its
-``NVMET_TRTYPES`` variable. The task passes the variable from its
-environment to ``check``. Where the variable is unset or empty, the
-config names all four transports: loop, tcp, rdma and fc. One transport
-takes a quarter of the time:
+``NVMET_TRTYPES`` variable. Where the variable is unset or empty, the
+config names all four transports: loop, tcp, rdma and fc. The unit reads
+the variable from ``/etc/blktests/environment`` in the machine, and a
+machine without the file runs all four.
+:src:`tasks/libguestfs/write` writes the file in the disk of a stopped
+guest, which the ``suite-machine`` workflow does for a machine with
+transports of its own:
 
 .. code-block:: console
    :caption: host
    :class: cmd-host
 
-   $ NVMET_TRTYPES=tcp tasks/blktests/start --directory ~/linux \
-       --host guest --group nvme
+   $ tasks/libguestfs/write \
+       --add ~/.local/state/qemu-system/blktests-nvme-tcp-series/work.qcow2 \
+       --write /etc/blktests/environment:NVMET_TRTYPES=tcp
 
-In the guest, as root, you run the same command line with ``--host
-.host``. The group then runs on the guest's own service manager. The
-guest has your home at its host path, so the checkout and the tree are
-there under the same names as on the host. The guest's hostname is the
-name of its machine, so the task writes the results to the machine's
-directory.
+:src:`tasks/blktests/check` runs a group by hand, as root in the
+machine. It runs the commands of the unit in your terminal and starts
+no unit. It reads ``NVMET_TRTYPES`` from its environment, and one
+transport takes a quarter of the time:
+
+.. code-block:: console
+   :caption: guest
+   :class: cmd-guest
+
+   $ tasks/blktests/check --group block
+   $ NVMET_TRTYPES=tcp tasks/blktests/check --group nvme
+
+The task succeeds when the group ran, whatever its tests found. It
+keeps the results where the unit keeps them, and no record is written
+of its run.
 
 Results
 =======
 
-A group's results go to ``build/logs/blktests-start/NAME/`` of the tree,
-where NAME is the name of the machine. The results belong to the kernel
-that the tree built. Because the directory is named after the machine,
-two machines on one tree, for example two transports of the nvme group,
-keep their results apart:
+A group's results go to ``/var/lib/blktests/KERNELRELEASE/results`` in
+the machine, where KERNELRELEASE is the release of the kernel that the
+machine runs. In a guest, ``/var/lib/blktests`` is a link to
+``blktests/`` of the machine's state directory, which the host shares.
+The host therefore has the results under
+``~/.local/state/qemu-system/NAME/blktests/KERNELRELEASE/results``,
+where NAME is the name of the machine. Two machines, for example two
+transports of the nvme group, keep their results apart, and so do two
+kernels in one machine:
 
 .. code-block:: text
 
-   ~/linux/build/logs/blktests-start/guest/
+   ~/.local/state/qemu-system/guest/blktests/7.3.0-rc5-00135-g0123456789ab/results/
    ├── machine/            the guest's processors and memory, blktests' commit, the kernel
    ├── block-003.stdout    what check printed, and block-003.stderr
    ├── block-003.done      check ended, pass or fail: how the unit ran it
@@ -112,17 +138,19 @@ keep their results apart:
            └── block/
                └── 003     status, runtime, description, exit status, date
 
-A test that failed leaves its output beside the test's file, as
-``003.out.bad``, ``003.full`` and ``003.dmesg``. When a run starts,
-``start`` removes the files that an earlier run of the same group or
-test left. It expects the records of that earlier run to be written
-already. ``machine/kernel`` names the build that ran: its release, and
-the first twelve digits of the sha256 of its ``.config``. With it, the
-tasks that read the results never take the results of another build for
-the results of this build. ``check`` writes its output to the files on
-the host as the output comes, and not to the guest's journal. That
-output is where blktests says why a test did not run, and a
-:term:`record <Record>` reads the reason from there.
+The files of a group are named after the group, and the files of a
+single test have a dash in place of the slash of the test's name, as
+``loop-001.stdout``. A test that failed leaves its output beside the
+test's file, as ``003.out.bad``, ``003.full`` and ``003.dmesg``. When a
+run starts, the unit removes the files that an earlier run of the same
+group or test left. It expects the records of that earlier run to be
+written already. ``machine/kernel`` names the build that ran: its
+release, and the first twelve digits of the sha256 of its ``.config``.
+With it, the tasks that read the results never take the results of
+another build for the results of this build. The unit writes the output
+of ``check`` to the files as the output comes, and not to the guest's
+journal. That output is where blktests says why a test did not run, and
+a :term:`record <Record>` reads the reason from there.
 
 :src:`config <tasks/blktests/files/config>` is the file that ``check``
 sources. It names the NVMe namespaces of the machine as the devices of
@@ -133,9 +161,11 @@ section on parallel guests describes. The config names the namespaces by
 the links that udev makes from the namespace id and the serial of the
 controller. The kernel's names follow the order of its scan, so a record
 named after a kernel name could hold either namespace. The records
-therefore take the long names. The guest reads the config from your
-checkout, so a change to it takes effect from the next run. `blktests'
-own page`_ lists the other settings that the config can make.
+therefore take the long names. The machine reads the config from
+``/etc/blktests/config`` of its disk. A change to the file of the
+checkout takes effect once ``blktests-setup`` has run again on the disk
+of the stopped guest. `blktests' own page`_ lists the other settings
+that the config can make.
 
 .. literalinclude:: ../../tasks/blktests/files/config
    :language: bash
@@ -152,14 +182,13 @@ blktests tree that has it, and whose nvme tests take the kernel's name
 of a device from the device's sysfs directory, as the links of the
 config need. Install such a tree, and
 :src:`tasks/blktests/requirements` prints the tests of a group that the
-machine cannot run, each with its reasons:
+machine cannot run, each with its reasons. The task runs as root in the
+machine, on the kernel that the machine runs:
 
 .. code-block:: console
-   :caption: host
-   :class: cmd-host
+   :class: cmd-guest
 
-   $ tasks/blktests/requirements --directory ~/linux --host guest \
-       --group nvme
+   $ tasks/blktests/requirements --group nvme
    nvme/047 (tr=loop) (test different queue types for fabric transports) [not run]
        nvme_trtype=loop is not supported in this test
    nvme/064 => nvme-QEMU_NVMe_Ctrl_nvme0_1 (exercise the nvme metadata usage with passthrough commands) [not run]
@@ -173,12 +202,14 @@ run, and the skip says nothing about the kernel.
 
 The answer depends on the kernel, the disk and the config. One machine
 therefore gives the answer for every machine of the family that shares
-them. The task reads ``NVMET_TRTYPES`` as ``start`` does, and checks the
-nvme group on all four transports where the variable is unset. The
-``blktests-requirements`` workflow builds the kernel, makes the disk
-from your blktests tree, and makes the machine
-``blktests-requirements``. It then asks about each group of ``groups``
-on that machine:
+them. The task reads ``NVMET_TRTYPES`` from its environment, as
+``tasks/blktests/check`` does, and checks the nvme group on all four
+transports where the variable is unset. The ``blktests-requirements``
+workflow builds the kernel, makes the disk from your blktests tree, and
+makes the machine ``blktests-requirements``. It then asks about each
+group of ``groups`` in that machine. Dagu runs that step in the machine,
+so the machine has to be a node of Dagu's inventory
+(:ref:`engines-dagu-nodes`):
 
 .. code-block:: console
    :caption: host
@@ -204,13 +235,13 @@ results to records, with the ``blktests`` command of kresults'
    $ tasks/blktests/record --directory ~/linux --machine guest \
        --shape HEX --group loop
 
-:src:`record <tasks/blktests/record>` takes the results of the machine
-from ``build/logs`` of the tree. ``--group`` is the group that the
-machine runs, the one that ``resume`` asks about below.
-``machine/kernel`` there names the build of the tree, so the guest has
-to have run that build. The machine also has to be running, because the
-record names its QEMU. Each test gets a record, named after the device
-that the test ran on:
+:src:`record <tasks/blktests/record>` takes the results from the
+machine's state directory, under the release of the kernel that the tree
+built (`Results`_). ``--group`` is the group that the machine runs, the
+one that ``resume`` asks about below. ``machine/kernel`` there names the
+build of the tree, so the guest has to have run that build. The machine
+also has to be running, because the record names its QEMU. Each test
+gets a record, named after the device that the test ran on:
 
 .. code-block:: text
 
@@ -338,8 +369,9 @@ of the tree.
 
 A group that the guest is still running has not stopped, and ``resume``
 would mislead there. :src:`is-active <tasks/blktests/is-active>` prints
-``active=yes`` while the guest runs a ``blktests-start-...`` unit, of a
-group or of a single test, and ``active=no`` otherwise. A oneshot unit is
+``active=yes`` while the machine that ``--host`` names runs a
+``blktests@...`` unit, of a group or of a single test, and ``active=no``
+otherwise. A oneshot unit is
 ``activating`` while its tests run, so ``systemctl is-active`` alone
 answers that the unit is not active. A guest that answers nothing gives
 ``active=unreachable``, once ssh gave up on it (:ref:`guest-ssh`), and
@@ -370,9 +402,9 @@ reset (:doc:`qemu-system`) before the group goes on. Otherwise
 still in place fails at once with 3.
 
 To run a stopped group whole instead, remove its ``.stdout`` and
-``.exclude`` files under ``build/logs/blktests-start/MACHINE/`` of the
-tree. A test that ran on several transports or devices, as
-``nvme/012``, is skipped whole once any of its runs started.
+``.exclude`` files from the results directory (`Results`_). A test that
+ran on several transports or devices, as ``nvme/012``, is skipped whole
+once any of its runs started.
 
 Parallel guests
 ===============
@@ -393,8 +425,8 @@ follows:
 No task reads the group or the transport from a machine's name.
 ``--group`` names the group, and ``NVMET_TRTYPES`` the transports. The
 nvme group is the long one, and it is split by transport: each of its
-machines runs with one transport in ``NVMET_TRTYPES``, and the machines
-share one config file.
+machines has one transport in its ``/etc/blktests/environment``, and
+the machines share one config file.
 
 The machines form a family, as qemu-system-generator reads one.
 ``blktests-.qemu.d`` of ``~/.config/qemu/systemd`` holds the settings
@@ -421,8 +453,9 @@ that device at boot, because zbd/007 asks for one. The scsi group runs
 on the SCSI disk alone. Every other group runs on the namespaces of the
 first controller, and also on the SCSI disk unless the group is nvme.
 The unit that runs a group names the group to the config in
-``BLKTESTS_TESTS``. ``check`` run by hand has no such name, and the
-config then chooses the devices as for a group other than zbd and scsi.
+``BLKTESTS_TESTS``, and so does :src:`tasks/blktests/check`. blktests'
+own ``check`` run without either has no such name, and the config then
+chooses the devices as for a group other than zbd and scsi.
 
 blktests runs a test on a device of the test's own, its
 ``fallback_device()``, only when ``TEST_DEVS`` is empty, and it decides
@@ -465,7 +498,7 @@ image is not there yet, and makes two disks beside it:
 - ``blktests-debian-14-packages``, with ``overlay``, ``customize`` and
   ``install`` of :doc:`libguestfs`;
 - ``blktests-debian-14``, an overlay of the first disk, with
-  ``blktests``.
+  ``blktests`` and ``blktests-setup``.
 
 Root takes the key ``~/.ssh/guests.pub``. The packages are those of
 ``profile``, or of ``blktests`` without ``profile``, with ``+fio`` added
@@ -482,12 +515,12 @@ workflow made:
 
    $ dagu --config engines/dagu/config.yaml start suite-machine -- \
        machine=blktests-nvme-tcp-series family=blktests disk=blktests \
-       directory=~/linux
+       directory=~/linux NVMET_TRTYPES=tcp
    $ dagu --config engines/dagu/config.yaml start suite-machine -- \
        machine=blktests-nvme-tcp-base family=blktests disk=blktests \
-       directory=~/linux-base
+       directory=~/linux-base NVMET_TRTYPES=tcp
 
-The second workflow runs three tasks:
+The second workflow runs these tasks:
 
 - :src:`family <tasks/qemu-system/family>` of :doc:`qemu-system` makes
   the family's directory in ``~/.config/qemu/systemd`` equal to the
@@ -497,6 +530,8 @@ The second workflow runs three tasks:
   distribution's image.
 - ``overlay`` makes the disk under the machine's name, as an overlay of
   the first disk.
+- ``write`` writes ``NVMET_TRTYPES`` to ``/etc/blktests/environment`` of
+  that disk, where the input names a transport (`Run a group`_).
 
 The guest takes the machine's name as its host name from the machine's
 file, and root's key comes from the first disk.
@@ -538,32 +573,35 @@ overlays of. The images and the records stay:
 The third workflow runs groups in a machine and writes their records. It
 starts the machine, waits for the guest to boot, and runs each group or
 test of ``group``. It then writes the records of what each group or test
-left, whether it passed or not:
+left, whether it passed or not. Dagu runs ``start`` in the machine, so
+the machine has to be a node of Dagu's inventory
+(:ref:`engines-dagu-nodes`):
 
 .. code-block:: console
    :caption: host
    :class: cmd-host
 
-   $ NVMET_TRTYPES=tcp dagu --config engines/dagu/config.yaml \
+   $ dagu --config engines/dagu/config.yaml \
        start blktests -- machine=blktests-nvme-tcp-series \
        directory=~/linux shape=HEX find=nvme 'group=["nvme"]'
 
 ``find`` is the group of blktests that the machine runs, which
-``record`` and ``resume`` take as ``--group``. Dagu passes
-``NVMET_TRTYPES`` from your environment to each step. ``shape`` is the
-shape that :src:`shape <tasks/qemu-system/shape>` prints of the files
-that made the machine, and the records name it. The workflow returns
-when the group is done. Its status is 0 when the group ran and its
-records were written, whatever its tests found. When a test cut the
+``record`` and ``resume`` take as ``--group``. The transports are the
+machine's own, from its ``/etc/blktests/environment``
+(`Run a group`_). ``shape`` is
+the shape that :src:`shape <tasks/qemu-system/shape>` prints of the
+files that made the machine, and the records name it. The workflow
+returns when the group is done. Its status is 0 when the group ran and
+its records were written, whatever its tests found. When a test cut the
 group short, with the guest down or hung, the run fails once the records
 of what the group left are written. The same command line run again
 resumes the group. The ``series`` workflow runs the two machines of a
 series side by side (:doc:`/engines/dagu`).
 
 The tasks of the workflow also run alone. :src:`tasks/blktests/start`
-runs a group in a machine's guest from the host, and :src:`is-active
+runs a group in a machine from the host, and :src:`is-active
 <tasks/qemu-system/is-active>` of :doc:`qemu-system` says whether a
-guest has booted. Both tasks reach the guest as ``systemctl --host``
+machine has booted. Both tasks reach the machine as ``systemctl --host``
 does.
 
 Size the machines to the host. Each machine takes the processors and
@@ -587,8 +625,7 @@ and write their records with the base's tree:
    :caption: host
    :class: cmd-host
 
-   $ tasks/blktests/start --directory ~/linux-base --host guest-base \
-       --group loop
+   $ tasks/blktests/start --host guest-base --group loop
    $ tasks/blktests/record --directory ~/linux-base --machine guest-base \
        --shape HEX --group loop
 
@@ -611,11 +648,11 @@ joins the earlier records:
    :caption: host
    :class: cmd-host
 
-   $ NVMET_TRTYPES=tcp dagu --config engines/dagu/config.yaml \
+   $ dagu --config engines/dagu/config.yaml \
        start blktests -- machine=blktests-nvme-tcp-series \
        directory=~/linux shape=HEX find=nvme \
        'group=["nvme/033","nvme/034"]'
-   $ NVMET_TRTYPES=tcp dagu --config engines/dagu/config.yaml \
+   $ dagu --config engines/dagu/config.yaml \
        start blktests -- machine=blktests-nvme-tcp-base \
        directory=~/linux-base shape=HEX find=nvme \
        'group=["nvme/033","nvme/034"]'

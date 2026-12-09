@@ -39,13 +39,13 @@ Differences
        through VFIO.
      - The host's kernel drives the device, and you own its device node.
    * - udev
-     - The unit turns udev's watch off for the device under test.
+     - The task turns udev's watch off for the device under test.
      - Root's udev rule turns the watch off, once.
 
-On bare metal, a unit runs as you. Root sets up
-what the unit needs from root once, beforehand. The unit checks for that
-setup before it writes anything. Where something is missing, the unit
-stops and gives the reason.
+On bare metal, a task and its unit run as you. Root sets up what the
+task needs from root once, beforehand. :src:`tasks/fio/start` checks for
+that setup before fio writes anything. Where something is missing, the
+task stops and gives the reason.
 
 .. _bare-metal-root:
 
@@ -94,9 +94,9 @@ host, once for each build. Root also names the kernel of each boot:
    :class: cmd-host
 
    $ sudo tasks/kernel/install \
-       --directory ~/.local/state/b4/CHANGE-ID/base --host .host
+       --directory ~/.local/state/b4/CHANGE-ID/base
    $ sudo tasks/kernel/install \
-       --directory ~/.local/state/b4/CHANGE-ID/series --host .host
+       --directory ~/.local/state/b4/CHANGE-ID/series
    $ sudo grub-reboot 'Advanced options for Debian GNU/Linux>Debian GNU/Linux, with Linux VERSION'
    $ sudo reboot
 
@@ -130,17 +130,17 @@ links for a device that appears or changes. ``udevadm lock`` only puts
 the probe off until the lock ends. ``nowatch`` ends the probe for the one
 device and keeps udev running.
 
-The unit of a job stops the watch only for the device under test. In a
-guest, the unit writes a rule with ``nowatch`` for the device to
+``tasks/fio/start`` stops the watch only for the device under test. In
+a guest, the task writes a rule with ``nowatch`` for the device to
 ``/run/udev/rules.d``, and triggers the device. The trigger causes one
 last probe, before the job's first counters are read. The guest's other
 devices keep their watch. On bare metal, root's rule for the NVMe device
 (:ref:`requirements-fio-device`) sets ``nowatch``. Where udev still
-watches the device, the unit stops and gives the reason.
+watches the device, the task stops and gives the reason.
 
 Up to systemd 262, udev lists the device nodes it watches in
 ``/run/udev/watch``, which any user may read. Later releases watch with
-fanotify and keep no such list. On those releases the unit asks the udev
+fanotify and keep no such list. On those releases the task asks the udev
 rules instead, and you can do the same:
 
 .. code-block:: console
@@ -168,7 +168,8 @@ controller is bound to ``vfio-pci``. The runs on bare metal come after.
    ``atomic_write_unit_max_bytes`` and ``atomic_write_boundary_bytes``
    in the drive's ``queue/`` in sysfs, and ``nawun``, ``nabsn`` and
    ``mdts`` from :cmd:`nvme` ``id-ns`` and ``id-ctrl``. The jobs write
-   16k, and a unit refuses a job larger than the device's limits.
+   16k, and ``tasks/fio/start`` refuses a job larger than the device's
+   limits.
 #. Root does the one-time setup (`One-time root setup`_), including the
    binding to ``vfio-pci``.
 #. Build fio for the host, and build the disk with fio and blktests in
@@ -197,7 +198,9 @@ controller is bound to ``vfio-pci``. The runs on bare metal come after.
 
 #. Make the two machines with ``passthrough``, print their shape, and
    run ``fio-series`` with ``alone=true``, after ``fio-precondition``,
-   as :ref:`fio-passthrough` and :doc:`nvme-passthrough` show.
+   as :ref:`fio-passthrough` and :doc:`nvme-passthrough` show. The jobs
+   run on the node of each machine in Dagu's inventory
+   (:ref:`engines-dagu-nodes`).
 #. Read the first record before any record is committed. The record
    should name the device by its kernel name and hold no serial number.
    ``records_commit`` is off by default.

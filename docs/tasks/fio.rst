@@ -36,7 +36,7 @@ Beside it, the task writes ``url``: the address of the commit on the first
 remote of the tree that contains the commit and has an ``https`` address.
 The disk's task writes the same two files in the disk. As a job starts,
 the machine that runs it writes the build of its fio and of its
-:cmd:`nvme` to ``machine/tools`` of the job's log directory. That build
+:cmd:`nvme` to ``machine/tools`` of the job's directory. That build
 is the commit of an install, a path of the Nix store or the
 distribution's package, and the record names it. :src:`tasks/fio/uninstall`
 removes the host's build.
@@ -172,59 +172,70 @@ overwrites what the device holds.
 Run a job
 =========
 
-:src:`tasks/fio/start` runs a job once on the kernel that a Linux tree
-built. The job runs in the machine that boots that kernel or, with
-``--host .host``, on this host booted into it:
+:src:`tasks/fio/start` runs a job once, on the machine that the task is
+started on and on the kernel that the machine runs. fio's JSON document
+goes to the standard output. ``--aux-path``, fio's own option, names the
+directory that keeps what the run depended on. In a guest of the fio
+family, root runs:
+
+.. code-block:: console
+   :caption: guest
+   :class: cmd-guest
+
+   $ tasks/fio/start --aux-path ~/linux/build/logs/fio-start/atomic-merge \
+       --job tasks/fio/files/jobs/atomic-merge.fio \
+       --filename /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme0_1
+
+The device is a link of ``/dev/disk/by-id``, which names the same
+namespace whatever number the kernel gives it at boot. The device above
+is the first namespace of QEMU's NVMe controller, the device of the fio
+family's machines. fio gets the kernel's name for the device, such as
+``/dev/nvme0n1``. The link of a real drive holds its serial number or its
+EUI, and the kernel's name keeps that number out of fio's output and out
+of the record.
+
+The task returns when the job is done. It succeeds whenever fio ran, also
+when a verify found a torn block. That error is what the job found, and
+the record holds it. The task fails when fio could not read the job file,
+which leaves no JSON. The task also fails when one of its checks fails
+before fio starts. The checks are:
+
+- fio runs on the machine. fio does not run in a guest of a distribution
+  other than your host's.
+- The device exists.
+- The block of an atomic job fits the atomic writes that the device
+  takes, between ``atomic_write_unit_min_bytes`` and
+  ``atomic_write_unit_max_bytes`` of its ``queue/``. Without this check,
+  fio would only fail with ``EINVAL``.
+
+A check that fails says why on the standard error.
+
+:src:`tasks/fio/record` writes a record only of a run that ran as a unit
+(:ref:`tasks-run`). Give ``tasks/systemd/run`` the directory that
+``--aux-path`` names as its ``--directory``. The unit's files and the
+task's files are then in one directory. The ``fio-sample`` workflow runs
+this command line, on this host as you, or as root on the node of a
+machine (:ref:`engines-dagu-nodes`):
 
 .. code-block:: console
    :caption: host
    :class: cmd-host
 
-   $ tasks/fio/start --directory ~/linux --host fio-atomic-series \
-       --job tasks/fio/files/jobs/atomic-merge.fio \
-       --filename /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme0_1
-   $ tasks/fio/start --directory ~/linux --host .host \
+   $ tasks/systemd/run \
+       --directory ~/linux/build/logs/fio-start/atomic-write \
+       --property=IOAccounting=yes --property=MemoryAccounting=yes -- \
+       tasks/fio/start \
+       --aux-path ~/linux/build/logs/fio-start/atomic-write \
        --job tasks/fio/files/jobs/atomic-write.fio \
        --filename /dev/disk/by-id/nvme-eui.0123456789abcdef
 
-The device is a link of ``/dev/disk/by-id``, which names the same
-namespace whatever number the kernel gives it at boot. The device of the
-first command is the first namespace of QEMU's NVMe controller, the device
-of the fio family's machines. fio gets the kernel's name for the device,
-such as ``/dev/nvme0n1``. The link of a real drive holds its serial number
-or its EUI, and the kernel's name keeps that number out of fio's output and
-out of the record.
-
-The task runs fio as one unit that systemd starts and removes. In a guest,
-the guest's system manager runs the unit as root, reached the way
-:cmd:`systemctl` reaches it with ``--host``. On this host, your own service
-manager runs the unit as you. The task returns when the job is done. It
-succeeds whenever fio ran, also when a verify found a torn block. That
-error is what the job found, and the record holds it. The task fails when
-fio could not read the job file, which leaves no JSON. The task also fails
-when one of the unit's checks fails before fio starts. The checks are:
-
-- The kernel running is the tree's kernel. A host that did not boot the
-  kernel under test therefore runs nothing.
-- fio runs on the machine. fio does not run in a guest of a distribution
-  other than your host's.
-- The block of an atomic job fits the largest atomic write the device
-  takes, ``atomic_write_unit_max_bytes`` of its ``queue/``. Without this
-  check, fio would only fail with ``EINVAL``.
-
-A check that fails says why in ``stderr``.
-
-A start is one sample. Its files go to ``build/logs/fio-start/JOB/`` of
-the tree, beside the logs of every other task (:doc:`/tasks/index`). They
-replace the files of the start before:
+A start is one sample. Its files replace the files of the start before:
 
 .. code-block:: text
 
-   ~/linux/build/logs/fio-start/atomic-merge/
+   ~/linux/build/logs/fio-start/atomic-write/
    ├── stdout       what fio printed, its JSON document
-   ├── stderr       its warnings and errors
-   ├── exit         fio's exit status
-   ├── unit         the command line the service manager ran
+   ├── stderr       its warnings and errors, and the unit's last lines
    ├── environment  DEVICE for the command, and IU as the job reads it
    ├── before.log   what before did, and after.log what after did
    ├── machine/     the processors and memory of the machine
@@ -232,37 +243,44 @@ replace the files of the start before:
    ├── stat.before  the device's counters before the job
    ├── stat.after   and after it
    ├── system.before/  /proc/stat and /proc/interrupts before the job
-   ├── system.after/   and after it
-   └── cgroup/      the unit's resource usage, as the kernel counted it
+   └── system.after/   and after it
+
+``tasks/systemd/run`` writes ``stdout`` and ``stderr``, and the task
+writes the other files. The last lines of ``stderr`` hold fio's exit
+status, the kernel that the machine ran and the unit's resource usage.
 
 Before fio starts, :src:`tasks/fio/files/before` keeps the device's
 attributes in ``device/``. These are the device's model, firmware,
 transport and size, every attribute of its ``queue/`` from sysfs, and for
 NVMe what :cmd:`nvme` ``id-ctrl`` and ``id-ns`` print. The script also
-writes ``environment``, which holds two variables:
+writes ``environment``, which holds the variables that the task hands
+fio. Two of them are:
 
-- ``DEVICE``, the kernel's name for the device. The unit's command is
-  ``fio --filename=${DEVICE}``, which the service manager expands, so fio
-  and the record see no serial number of a link of ``/dev/disk/by-id``.
+- ``DEVICE``, the kernel's name for the device. The task runs fio with
+  ``--filename=/dev/NAME``, so fio and the record see no serial number of
+  a link of ``/dev/disk/by-id``.
 - ``IU``, the device's indirection unit: its optimal I/O size, or else its
   physical block size. ``precondition`` writes in blocks of this size.
 
-After fio ends, :src:`tasks/fio/files/after` keeps the rest. Both scripts
-run in the unit, which reads them from your checkout. fio's output goes to
-the files as fio prints it, so you can follow a run with :cmd:`tail` from
-the host or from the guest.
+After fio ends, :src:`tasks/fio/files/after` keeps the rest. The task
+runs both scripts from your checkout. When the task runs as a unit,
+``tasks/systemd/run`` writes fio's output to ``stdout`` and ``stderr`` as
+fio prints it. You can follow a run with :cmd:`tail` from the host or
+from the guest.
 
 Record
 ======
 
 :src:`tasks/fio/record` writes the sample that the job left as a
 :term:`record <Record>` of the build that ran it, with kresults'
-:cmd:`krecord` ``sample``. A machine has to be running, since the record
-names its QEMU. The machine's shape, which :src:`tasks/qemu-system/shape`
-prints, keeps apart the samples of two machines made of different files,
-such as one machine with a drop-in and one without. A sample of this host
-names neither a QEMU nor a shape, and takes ``--machine .host --shape
-''``:
+:cmd:`krecord` ``sample``. ``--unit`` names the directory of the run. The
+task refuses a run whose kernel is not the kernel that the tree built. It
+also refuses a directory in which fio did not run. A machine has to be
+running, since the record names its QEMU. The machine's shape, which
+:src:`tasks/qemu-system/shape` prints, keeps apart the samples of two
+machines made of different files, such as one machine with a drop-in and one
+without. A sample of this host names neither a QEMU nor a shape, and takes
+``--machine .host --shape ''``:
 
 .. code-block:: console
    :caption: host
@@ -270,13 +288,18 @@ names neither a QEMU nor a shape, and takes ``--machine .host --shape
 
    $ tasks/qemu-system/shape --family fio --method disk --drop-in /dev/null
    shape=HEX
-   $ tasks/fio/record --directory ~/linux --machine fio-atomic-series \
+   $ tasks/fio/record --directory ~/linux \
+       --unit ~/linux/build/logs/fio-start/atomic-merge \
+       --machine fio-atomic-series \
        --job tasks/fio/files/jobs/atomic-merge.fio --shape HEX
-   $ tasks/fio/record --directory ~/linux --machine .host \
+   $ tasks/fio/record --directory ~/linux \
+       --unit ~/linux/build/logs/fio-start/atomic-write \
+       --machine .host \
        --job tasks/fio/files/jobs/atomic-write.fio --shape ''
 
 The record is named for the device's model:
-``fio/qemu-nvme-ctrl/atomic-merge.json`` for QEMU's NVMe controller. Each
+``fio/qemu-nvme-ctrl/atomic-merge.json`` for QEMU's NVMe controller. The
+record of a job on a file is ``fio/file/atomic-merge.json``. Each
 sample holds the device as :src:`tasks/fio/files/device.jq` writes it from
 ``device/``. The device's fields are:
 
@@ -315,10 +338,10 @@ improves, ``higher`` or ``lower``. That field says how to read a
 difference between two builds. It says nothing about a single sample.
 
 ``write_ios`` and ``write_merges`` come from the device's ``stat`` in
-sysfs, which the unit reads before and after the job. ``write_ios`` counts
+sysfs, which the task reads before and after the job. ``write_ios`` counts
 the writes the device completed, and ``write_merges`` the writes the block
 layer merged. Under ``atomic-merge``, a change in merging therefore shows
-as a change in these two counts. For an NVMe multipath device the unit
+as a change in these two counts. For an NVMe multipath device the task
 reads the ``stat`` of the device's one path, where requests merge. A job
 that reads has ``read_ios`` and ``read_merges`` in their place.
 
@@ -349,41 +372,47 @@ two do not compare.
 
 The numbers say how much time a job took and not where.
 :src:`tasks/fio/perf` runs the job once more, under :cmd:`perf`
-``record``, in a guest, whose root samples every processor 99 times a
-second for as long as fio runs:
+``record``, as root on the machine that the task is started on. perf
+samples every processor 99 times a second for as long as fio runs. The
+task takes the options of ``start``:
 
 .. code-block:: console
-   :caption: host
-   :class: cmd-host
+   :class: cmd-guest
 
-   $ tasks/fio/perf --directory ~/linux --host fio-mam-series \
+   $ tasks/fio/perf --aux-path ~/linux/build/logs/fio-perf/atomic-write \
        --job tasks/fio/files/jobs/atomic-write.fio \
        --filename /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme0_1
 
-The task writes ``perf.data`` to ``build/logs/fio-perf/JOB/`` of the
-tree, and beside it ``report``, what :cmd:`perf` ``report`` prints of
-it in the guest: the functions that took the most time, each with the
+The task writes ``perf.data`` to the directory that ``--aux-path``
+names. Beside ``perf.data`` it writes ``report``, which is what
+:cmd:`perf` ``report`` prints of ``perf.data`` on that machine.
+``report`` lists the functions that took the most time, each with the
 chain of its callers. Each function has three columns, its cycles, its
 instructions and its reference cycles, as a share and as a count. A
 processor that runs slower takes more seconds for the same instructions,
 so two jobs compare by their instructions
 (:ref:`requirements-frequency`). Sampling takes time from the job, so
-the run is filed as no sample, and the task takes no ``.host``. The
-``fio-perf``
-workflow starts the machine for it and stops it. ``fio-jobs`` runs that
-workflow for each job on the base's machine and on the series', after
-the job's samples, and so do ``prep-fio`` and ``fio-limits``;
-``perf=false`` leaves the profiles out. A guest has :cmd:`perf` from the
-``fio`` profile of its disk, or from the system of the Nix store.
+the run has no record.
+
+The ``fio-perf`` workflow starts a machine and runs the task as a unit
+on the machine's node (:ref:`engines-dagu-nodes`). The unit's directory
+is ``build/logs/fio-perf/JOB/`` of the tree. The workflow then stops the
+machine.
+``fio-jobs`` runs that workflow for each job on the base's machine and
+on the series' machine, after the job's samples, and so do ``prep-fio``
+and ``fio-limits``. ``perf=false`` leaves the profiles out. A guest has
+:cmd:`perf` from the ``fio`` profile of its disk, or from the system of
+the Nix store.
 
 A job file that starts several jobs sets ``group_reporting``, so fio
 reports the jobs as one entry. The task reads the first entry.
 
-The record's exit status is fio's own exit status, which the unit writes
-beside the JSON. The record's start time is the job's start time. Its
-duration runs to the time fio wrote the document. A pass means that the
-job ran to the end, and says nothing about the numbers. A record's numbers
-are compared with the numbers of the same job on another build.
+The record's exit status is fio's own exit status, which the task prints on
+its standard error (:ref:`tasks-record`). The record's start time is the
+job's start time. Its duration runs to the time fio wrote the document. A
+pass means that the job ran to the end, and says nothing about the numbers.
+A record's numbers are compared with the numbers of the same job on another
+build.
 
 Several samples
 ===============
@@ -409,15 +438,15 @@ its family:
        machine=fio-atomic-series family=fio disk=blktests \
        directory=~/linux
 
-The machines of the family are
-:src:`fio-* <tasks/qemu-system/files/families/fio>`. They take the
-configuration lines that every suite's machines share
-(:doc:`/tasks/qemu-system`), and run on four processors of the host. The
-fourth workflow starts the machine and waits for the guest to boot. It
-then runs the job and records the run, once for each number of
-``samples``. Without ``samples``, it runs the job six times. Without
-``device``, the job writes to the first namespace of QEMU's NVMe
-controller:
+The machines of the family are :src:`fio-*
+<tasks/qemu-system/files/families/fio>`. They take the configuration lines
+that every suite's machines share (:doc:`/tasks/qemu-system`), and run on
+four processors of the host. The fourth workflow starts the machine and
+waits for the guest to boot. It then runs the job as a unit on the machine's
+node of Dagu's inventory (:ref:`engines-dagu-nodes`) and writes the record
+of the run. It does both once for each number of ``samples``. Without
+``samples``, it runs the job six times. Without ``device``, the job writes
+to the first namespace of QEMU's NVMe controller:
 
 .. code-block:: console
    :caption: host

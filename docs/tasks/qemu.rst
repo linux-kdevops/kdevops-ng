@@ -74,27 +74,29 @@ features the emulator has.
 Compiler
 ========
 
-``CC`` and ``CXX`` come from the environment. The log shows each of the two
-variables that is set:
+``configure`` reads ``CC`` and ``CXX`` from your shell:
 
 .. code-block:: console
    :class: cmd-host
 
    $ CC=clang tasks/qemu/configure --directory ~/qemu --target-list x86_64-softmmu
-   $ systemd-run --user --unit=qemu-configure@… … --setenv=CC=clang … ../configure …
+
+A unit of :src:`tasks/systemd/run` receives neither variable from your shell.
+Give the variable as ``--setenv=CC=clang`` before the ``--``
+(:ref:`tasks-run`). The ``qemu`` workflow hands its units neither variable.
 
 Systemd unit
 ============
 
-Each task runs its tool in a unit named after the task, as
-``qemu-build-12345.service`` (:ref:`tasks-unit`). Inside the tree, the unit
-of ``subprojects`` may write ``subprojects/`` only, and the units of the other
-tasks may write ``build/`` only. Meson lists QEMU's block tests as it
-configures, and those tests make a scratch directory. ``configure`` sets
-their ``TEST_DIR``, which keeps the scratch directory in ``build/``. Your
-home is read-only to the unit, so ``configure``'s :cmd:`pip` runs without its
-cache. pip installs the tree's own package and downloads nothing. The tasks
-take make's command line and the variables from :src:`tasks/common/qemu`.
+The ``qemu`` workflow runs each task in a unit of :src:`tasks/systemd/run`,
+named after the task, as ``qemu-build-12345.service`` (:ref:`tasks-run`).
+Inside the tree, the unit of ``subprojects`` may write ``subprojects/`` and
+``build/``, and the units of the other tasks may write ``build/`` only. Meson
+lists QEMU's block tests as it configures, and those tests make a scratch
+directory. ``configure`` sets their ``TEST_DIR``, which keeps the scratch
+directory in ``build/``. Your home is read-only to the unit, so the workflow
+sets ``PIP_NO_CACHE_DIR`` for ``configure``'s :cmd:`pip`. pip installs the
+tree's own package and downloads nothing.
 
 .. _Meson: https://mesonbuild.com
 .. _Perl: https://www.perl.org

@@ -126,10 +126,11 @@ reads no ``~/.bashrc``. Its colours and prompt come from
 Debian, Fedora and Ubuntu
 -------------------------
 
-Root installs the packages once. Every task reaches your service manager
-over the D-Bus of your session. On a host
-without a desktop, Debian and Ubuntu provide that session bus only with
-the ``dbus-user-session`` package.
+Root installs the packages once. :src:`tasks/systemd/run`, the tasks
+of :doc:`/tasks/qemu-system` and the ``machine`` tasks of
+:doc:`/tasks/knix` and :doc:`/tasks/nix` reach your service manager over
+the D-Bus of your session. On a host without a desktop, Debian and Ubuntu
+provide that session bus only with the ``dbus-user-session`` package.
 
 .. tab-set::
    :sync-group: distro

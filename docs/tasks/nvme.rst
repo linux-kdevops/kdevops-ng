@@ -17,21 +17,30 @@ metadata. A format erases the namespace. :cmd:`nvme` ``id-ns
    LBA Format  0 : Metadata Size: 0   bytes - Data Size: 512 bytes - Relative Performance: 0x1 Better (in use)
    LBA Format  2 : Metadata Size: 0   bytes - Data Size: 4096 bytes - Relative Performance: 0 Best
 
-The :term:`task <Task>` runs :cmd:`nvme` ``format`` in the machine that
-boots the kernel of the :term:`tree <Tree>`, with no secure erase and no
-protection information:
+The :term:`task <Task>` runs :cmd:`nvme` ``format`` on the machine that
+it is started on, with no secure erase and no protection information. A
+format needs ``CAP_SYS_ADMIN``, so root runs the task:
+
+.. code-block:: console
+   :class: cmd-guest
+
+   $ tasks/nvme/format \
+       --device /dev/disk/by-id/nvme-eui.0123456789abcdef --lbaf 2
+
+In a guest, root holds the controller through VFIO
+(:ref:`fio-passthrough`). The ``nvme-format`` workflow starts a machine,
+runs the task on the machine's node of Dagu's inventory and stops the
+machine (:ref:`engines-dagu-nodes`):
 
 .. code-block:: console
    :caption: host
    :class: cmd-host
 
-   $ tasks/nvme/format --directory ~/linux --host fio-knix-series \
-       --device /dev/disk/by-id/nvme-eui.0123456789abcdef --lbaf 2
+   $ dagu --config engines/dagu/config.yaml start nvme-format -- \
+       machine=fio-knix-mam-series \
+       device=/dev/disk/by-id/nvme-eui.0123456789abcdef lbaf=2
 
-A format needs ``CAP_SYS_ADMIN``. In a guest the unit runs as root,
-which holds the controller through VFIO (:ref:`fio-passthrough`). On
-bare metal your own service manager runs no unit as root, and the task
-takes ``--host .host`` from root alone. :cmd:`sudo` gives root a
+On bare metal, no workflow formats a device. :cmd:`sudo` gives root a
 ``PATH`` of its own, without the tools of the flake's shell, so root
 runs the host's :cmd:`nvme` there:
 
@@ -45,5 +54,4 @@ so a new format can change ``atomic_write_unit_max_bytes`` and
 ``atomic_write_boundary_bytes``. Read the limits again after a format,
 before the fio jobs run (:doc:`fio`).
 
-What :cmd:`nvme` printed goes to ``build/logs/nvme-format/`` of the
-tree. The task leaves no :term:`record <Record>`.
+A format has no :term:`record <Record>`.

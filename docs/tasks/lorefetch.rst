@@ -53,28 +53,33 @@ Beside the binary, the task writes two files:
 The tasks run the lorefetch that ``PATH`` has, which is this install or
 the lorefetch of the flake's shell.
 :src:`fetch <tasks/lorefetch/fetch>` writes that lorefetch's build to
-``build/logs/lorefetch-fetch/tools`` as it starts, and a
-:term:`record <Record>` names it.
+``build/logs/lorefetch-fetch/tools`` of the Linux tree as it starts, and
+a :term:`record <Record>` names it.
 
 Fetch the mail of a MAINTAINERS entry
 =====================================
 
-:src:`fetch <tasks/lorefetch/fetch>` fetches the mail of the patch
-series that change a file of one entry in the kernel's ``MAINTAINERS``
-file, whichever list the series were posted to. The task takes the Linux
-tree, for its ``MAINTAINERS``, and the name of a kernel profile
-(:doc:`kernel`). The second line of the profile names the entry:
+:src:`fetch <tasks/lorefetch/fetch>` fetches the mail of the patch series
+that change a file of one entry in the kernel's ``MAINTAINERS`` file,
+whichever list the series were posted to. The task takes three options: the
+Linux tree, whose ``MAINTAINERS`` it reads, the name of a kernel profile
+(:doc:`kernel`), and the maildir. The second line of the profile names the
+entry:
 
 .. code-block:: console
    :caption: host
    :class: cmd-host
 
-   $ tasks/lorefetch/fetch --directory ~/linux --profile nvm-express-driver
-   $ tasks/lorefetch/record --directory ~/linux --profile nvm-express-driver
+   $ tasks/lorefetch/fetch --directory ~/linux \
+       --profile nvm-express-driver \
+       --maildir ~/.local/state/lore/nvm-express-driver
+   $ tasks/lorefetch/record --directory ~/linux \
+       --maildir ~/.local/state/lore/nvm-express-driver
 
 The task makes one search term of each ``F:`` line of the entry, and
 joins the terms. lore matches each term against the names of the files
-that a patch changes. The log shows the query on one line. Wrapped, the
+that a patch changes. The task prints the query on one line, and keeps
+it as ``build/logs/lorefetch-fetch/query`` of the tree. Wrapped, the
 query is:
 
 .. code-block:: text
@@ -108,12 +113,22 @@ reviewed or dropped. The maildir keeps what each run fetches. The query
 does not change between runs, and lorefetch then asks only for the mail
 that arrived since the last run.
 
-The maildir is ``~/.local/state/lore/NAME``, where ``NAME`` is the
-profile's name. lorefetch's own ``.lorefetch-cache.gob`` in the maildir is
-the only state, so removing the maildir starts the fetch over. The task's
-unit sees the tree read-only, and writes the maildir and the task's log.
-The log is stored in ``build/logs/lorefetch-fetch/`` of the tree. The
-fetch writes no record, because kresults' format has no command for it.
+lorefetch's own ``.lorefetch-cache.gob`` in the maildir is the only
+state, so removing the maildir starts the fetch over. The fetch has no
+record, because kresults' format has no command for it.
+
+The ``lore`` workflow runs ``fetch`` and then ``record``, with
+``~/.local/state/lore/NAME`` as the maildir, where ``NAME`` is the
+profile's name. It runs ``fetch`` as a unit (:ref:`tasks-run`) that sees
+the tree read-only, and may write ``build/`` of the tree and
+``~/.local/state``:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ dagu --config engines/dagu/config.yaml start lore -- \
+       directory=~/linux profile=nvm-express-driver
 
 A timer of yours runs the task again. The timer below runs it once an
 hour, from a checkout of kdevops-ng in ``~/kdevops-ng``:
@@ -125,7 +140,8 @@ hour, from a checkout of kdevops-ng in ``~/kdevops-ng``:
    Type=oneshot
    Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin
    ExecStart=%h/kdevops-ng/tasks/lorefetch/fetch --directory %h/linux \
-       --profile nvm-express-driver
+       --profile nvm-express-driver \
+       --maildir %h/.local/state/lore/nvm-express-driver
 
 .. code-block:: ini
    :caption: ~/.config/systemd/user/lore-fetch.timer
@@ -143,14 +159,15 @@ hour, from a checkout of kdevops-ng in ``~/kdevops-ng``:
    $ systemctl --user daemon-reload
    $ systemctl --user enable --now lore-fetch.timer
 
-:src:`record <tasks/lorefetch/record>` writes each series of the
-maildir as a :term:`record <Record>`, with kresults' :cmd:`krecord`
-``lore``. The record is stored under the series' Message-ID, and holds
-what the first message of the series says about it (:doc:`/records`).
-kresults' site then lists the series as fetched, and the tasks of
-:doc:`b4 <b4>` take the Message-ID from there. The mail stays in the
-maildir. The task leaves a series that already has a record as it is, so
-the task can run after every fetch.
+:src:`record <tasks/lorefetch/record>` writes each series of the maildir as
+a :term:`record <Record>`, with kresults' :cmd:`krecord` ``lore``. It reads
+the query and the build of lorefetch that ``fetch`` kept in
+``build/logs/lorefetch-fetch/`` of the tree. The record is stored under the
+series' Message-ID, and holds what the first message of the series says
+about it (:doc:`/records`). kresults' site then lists the series as fetched,
+and the tasks of :doc:`b4 <b4>` take the Message-ID from there. The mail
+stays in the maildir. The task leaves a series that already has a record as
+it is, so the task can run after every fetch.
 
 .. _requirements-lorefetch:
 

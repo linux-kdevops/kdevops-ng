@@ -4,11 +4,13 @@
 krecords
 ========
 
-The records of :doc:`/records` are a Git repository. Two
-:term:`tasks <Task>` commit them, each record directory in a commit of its
-own. Neither task pushes. You push the repository yourself, to wherever you
-publish the records. Neither task takes the repository's place: it is
-where :cmd:`krecord` writes (:doc:`/records`).
+The records of :doc:`/records` are a Git repository. :src:`run
+<tasks/krecords/run>` writes the record of a task that ran as a unit
+(`Record of a unit`_). Two more :term:`tasks <Task>` commit the records,
+each record directory in a commit of its own. Neither of the two pushes. You
+push the repository yourself, to wherever you publish the records. No task
+takes the repository's place: it is where :cmd:`krecord` writes
+(:doc:`/records`).
 
 .. code-block:: console
    :caption: host
@@ -54,6 +56,47 @@ A rerun that adds to the same files makes a commit of its own. For a
 directory with no change, the task prints ``committed=no``. When several
 machines write records at the same time, a lock in the repository's ``.git``
 makes their commits run one at a time.
+
+.. _krecords-run:
+
+Record of a unit
+================
+
+:src:`run <tasks/krecords/run>` writes the :term:`record <Record>` of a
+task that :src:`tasks/systemd/run` ran as a unit (:ref:`tasks-run`). The
+record is written after the unit ended, so the unit itself names no
+:cmd:`krecord`:
+
+.. code-block:: console
+   :caption: host
+   :class: cmd-host
+
+   $ tasks/systemd/run --directory ~/linux/build/logs/kernel-kconfig \
+       --property=ReadWritePaths=$HOME/linux/build -- \
+       tasks/kernel/kconfig --directory ~/linux --target tinyconfig
+   $ tasks/krecords/run --directory ~/linux \
+       --unit ~/linux/build/logs/kernel-kconfig -- \
+       --command 'make {configuration}' --config build/.config \
+       --configuration tinyconfig
+
+``--directory`` is the :term:`tree <Tree>` that the task worked on.
+``--unit`` is the directory that ``tasks/systemd/run`` kept the output in.
+The arguments after ``--`` are those of :cmd:`krecord` ``run``, and the
+first of them is ``--command``. krecord replaces ``{configuration}`` with
+the value of ``--configuration``, so the record above is
+``make/tinyconfig.json`` (:doc:`/records`).
+
+The task hands krecord the ``stderr`` file of that directory. krecord takes
+the times, the command line, the exit status, the resource usage and the
+machine from the lines after ``unit:`` there. Where the task printed a
+``tool: EXIT_STATUS=`` line, the record holds that status
+(:ref:`tasks-record`). The other lines of the file are the record's output.
+The task needs a :cmd:`krecord` whose ``run`` command takes ``--unit``.
+
+:src:`tasks/krecords/files` holds three scripts that the unit of a test
+suite runs in the machine under test (:doc:`libguestfs`). They keep the
+machine's facts, the builds of its tools and how a run ended, for the
+record of the run.
 
 .. _requirements-krecords:
 
