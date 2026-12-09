@@ -869,6 +869,9 @@ differs from blktests in these.
   it after the run, so `tasks/systemd/run` waits for every `ConsistsOf`
   and `BoundBy` unit to finish stopping before `tasks/fio/record` reads
   its files.
+- `before` keeps the kernel's command line and `/etc/os-release` with
+  the machine's files, and `tasks/kvcache/prepare` keeps the type and
+  the options of the file system under the server's cache.
 - The monitors of ebpf-syscall run with `--align`, and the record
   keeps their histograms beside the metrics: a percentile is one edge
   of a slot, and how many requests had which length or alignment is no

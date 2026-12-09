@@ -56,6 +56,9 @@ if [ -z "$exit_status" ]; then
 	exit 1
 fi
 started=$(date --utc --date="$timestamp" +%FT%TZ)
+smart_before=/dev/null
+[ ! -f "$unit/monitors/smart-log.after.json" ] ||
+	smart_before=$unit/monitors/smart-log.before.json
 output=kvcache-bench/$instance/$preset.json
 device=()
 if [ -d "$unit/device" ]; then
@@ -63,7 +66,8 @@ if [ -d "$unit/device" ]; then
 	jq --null-input --rawfile model "$kept/model" --rawfile size "$kept/size" \
 		--rawfile firmware "$kept/firmware" --rawfile transport "$kept/transport" \
 		--rawfile queue "$kept/queue" --slurpfile ctrl "$kept/id-ctrl.json" \
-		--slurpfile ns "$kept/id-ns.json" \
+		--slurpfile ns "$kept/id-ns.json" --slurpfile smart "$smart_before" \
+		--rawfile filesystem "$kept/filesystem" \
 		--from-file "$krecords/device.jq" >"$log/device.json"
 	model=$(jq --raw-output --from-file "$krecords/slug.jq" "$log/device.json")
 	output=kvcache-bench/$instance/$model/$preset.json
@@ -82,6 +86,10 @@ if [ -f "$unit/summary.json" ]; then
 	[ ! -f "$unit/stat.after" ] ||
 		jq --null-input --raw-output --rawfile before "$unit/stat.before" \
 			--rawfile after "$unit/stat.after" --from-file "$files/stat.jq" >>"$log/metrics"
+	[ ! -f "$unit/monitors/smart-log.after.json" ] ||
+		jq --null-input --raw-output --slurpfile before "$smart_before" \
+			--slurpfile after "$unit/monitors/smart-log.after.json" \
+			--from-file "$krecords/smart.jq" >>"$log/metrics"
 	if [ -d "$unit/monitors" ]; then
 		find "$unit/monitors" -name '*_monitor' -exec cat {} + >"$log/monitors"
 		jq --raw-output --slurp --from-file "$krecords/monitors.jq" "$log/monitors" >>"$log/metrics"

@@ -64,11 +64,15 @@ fi
 sed --quiet '/^{$/,$p' "$unit/stdout" >"$log/fio.json"
 IFS=$'\t' read -r started seconds \
 	< <(jq --raw-output --from-file "$files/sample.jq" "$log/fio.json")
+smart_before=/dev/null
+[ ! -f "$unit/monitors/smart-log.after.json" ] ||
+	smart_before=$unit/monitors/smart-log.before.json
 if [ -d "$kept" ]; then
 	jq --null-input --rawfile model "$kept/model" --rawfile size "$kept/size" \
 		--rawfile firmware "$kept/firmware" --rawfile transport "$kept/transport" \
 		--rawfile queue "$kept/queue" --slurpfile ctrl "$kept/id-ctrl.json" \
-		--slurpfile ns "$kept/id-ns.json" \
+		--slurpfile ns "$kept/id-ns.json" --slurpfile smart "$smart_before" \
+		--rawfile filesystem "$kept/filesystem" \
 		--from-file "$krecords/device.jq" >"$log/device.json"
 	model=$(jq --raw-output --from-file "$krecords/slug.jq" "$log/device.json")
 fi
@@ -79,6 +83,10 @@ jq --raw-output --rawfile before "${counters[0]}" --rawfile after "${counters[1]
 	--rawfile interrupts_after "$unit/system.after/interrupts" \
 	--rawfile controller "$controller" --rawfile clk_tck "$unit/system.before/clk_tck" \
 	--from-file "$files/metrics.jq" "$log/fio.json" >"$log/metrics"
+[ ! -f "$unit/monitors/smart-log.after.json" ] ||
+	jq --null-input --raw-output --slurpfile before "$smart_before" \
+		--slurpfile after "$unit/monitors/smart-log.after.json" \
+		--from-file "$krecords/smart.jq" >>"$log/metrics"
 : >"$log/histograms"
 if [ -d "$unit/monitors" ]; then
 	find "$unit/monitors" -name '*_monitor' -exec cat {} + >"$log/monitors"

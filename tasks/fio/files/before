@@ -21,7 +21,8 @@ rm --recursive --force --verbose "$log/machine" "$log/device" \
 	"$log/stat.before" "$log/stat.after" "$log/system.before" \
 	"$log/system.after" "$log/environment" "$log/monitors"
 mkdir --verbose "$log/machine" "$log/monitors"
-cp --verbose /proc/cpuinfo /proc/meminfo /proc/sys/kernel/arch "$log/machine"
+cp --verbose /proc/cpuinfo /proc/meminfo /proc/sys/kernel/arch /proc/cmdline \
+	/etc/os-release "$log/machine"
 # krecord takes from lscpu the model an arm64 cpuinfo lacks, the caches
 # and SMT. A guest has no cpufreq, and then no governor.
 lscpu >"$log/machine/lscpu"

@@ -37,7 +37,8 @@ rm --recursive --force --verbose "$output/machine" "$output/server" \
 	"$output/stat.after" "$output/monitors" "${runtime:?}/${run:?}"
 mkdir --parents --verbose "$output/machine" "$output/monitors" "$runtime/$run"
 printf 'LOG=%s\n' "$output" >"$runtime/$run/environment"
-cp --verbose /proc/cpuinfo /proc/meminfo /proc/sys/kernel/arch "$output/machine"
+cp --verbose /proc/cpuinfo /proc/meminfo /proc/sys/kernel/arch /proc/cmdline \
+	/etc/os-release "$output/machine"
 lscpu >"$output/machine/lscpu"
 cat /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor \
 	>"$output/machine/governor" 2>/dev/null || :
@@ -54,6 +55,7 @@ if [ -d "$tier" ]; then
 	}
 	mkdir --verbose "$output/device"
 	PATH=/usr/local/bin:$PATH "$krecords/device" "$output/device" "$disk"
+	findmnt --noheadings --output FSTYPE,OPTIONS --target "$tier" >"$output/device/filesystem"
 	echo "$disk" >"$output/disk"
 	cp --verbose "$output/disk" "$runtime/$run/disk"
 	printf 'DISK=%s\n' "$disk" >>"$runtime/$run/environment"
