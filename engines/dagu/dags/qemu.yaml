@@ -27,7 +27,7 @@ steps:
       --property=ReadOnlyPaths=${directory}
       --property=ReadWritePaths=${directory}/build
       --property=ReadWritePaths=${directory}/subprojects --
-      tasks/qemu/subprojects --directory ${directory}
+      tasks/qemu/subprojects --sourcedir ${directory}
 
   # pip warns of a cache it cannot write in the unit's read-only home.
   - id: qemu_configure

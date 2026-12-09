@@ -15,11 +15,11 @@ the tasks the lines that are neither blank nor a comment.
 
 | Layer                          | Files | Lines |
 |--------------------------------|-------|-------|
-| Tasks, without their comments  |   151 |  2937 |
+| Tasks, without their comments  |   151 |  2936 |
 | Files of tasks, under `files/` |   259 |  4322 |
 | Workflows of Dagu              |    47 |  4524 |
-| Designs                        |    12 |  3942 |
-| Pages of `docs/`               |    32 |  7471 |
+| Designs                        |    12 |  3950 |
+| Pages of `docs/`               |    32 |  7472 |
 | Tests                          |    11 |  1134 |
 
 The tasks keep the rules. None runs `sudo`. None calls another task

@@ -251,6 +251,14 @@ the reason for each part.
   A developer runs a logged line again, and a long option says what it
   does without the tool's manual. An option with no long form keeps its
   short one, as `git -C` does.
+- Where a tool has an option for the directory it works in, as
+  `make --directory`, `git -C` or `meson subprojects download
+  --sourcedir`, the task passes that option and does not run `cd`. Where
+  a tool takes file paths instead, as `dracut` does, the task prefixes
+  the paths with the directory. The logged command line then names its
+  directory and runs on its own from anywhere. A task runs `cd` only
+  when its tool reads the current working directory and has no option
+  for it, as `b4`, `krecord` and the scripts of a tree do.
 - A task changes no file that a tree it is given tracks. It writes there
   only where its tool keeps what it makes apart from the sources, as
   kbuild's `O=` keeps a build in `build/` of the tree.

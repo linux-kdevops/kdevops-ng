@@ -144,8 +144,9 @@ Places
 
    Tree
       A directory of a project's sources, which is a `Git`_ work tree. A
-      developer gives it to a task with ``--directory``. The tree belongs to
-      the developer, and a task changes no file that the tree tracks.
+      developer gives the tree to a task with ``--directory``, or with the
+      option that the task's tool names for it. The tree belongs to the
+      developer, and a task changes no file that the tree tracks.
 
       Avoid: *checkout*, *repo*, *source directory*.
 

@@ -13,7 +13,7 @@ write only in its ``subprojects/`` and ``build/`` directories.
    :caption: host
    :class: cmd-host
 
-   $ tasks/qemu/subprojects --directory ~/qemu
+   $ tasks/qemu/subprojects --sourcedir ~/qemu
    $ tasks/qemu/configure --directory ~/qemu --target-list x86_64-softmmu
    $ tasks/qemu/build --directory ~/qemu
    $ tasks/qemu/series --directory ~/qemu --range HEAD~3..
