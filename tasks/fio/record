@@ -79,9 +79,11 @@ jq --raw-output --rawfile before "${counters[0]}" --rawfile after "${counters[1]
 	--rawfile interrupts_after "$unit/system.after/interrupts" \
 	--rawfile controller "$controller" --rawfile clk_tck "$unit/system.before/clk_tck" \
 	--from-file "$files/metrics.jq" "$log/fio.json" >"$log/metrics"
+: >"$log/histograms"
 if [ -d "$unit/monitors" ]; then
 	find "$unit/monitors" -name '*_monitor' -exec cat {} + >"$log/monitors"
-	jq --raw-output --slurp --from-file "$files/monitors.jq" "$log/monitors" >>"$log/metrics"
+	jq --raw-output --slurp --from-file "$krecords/monitors.jq" "$log/monitors" >>"$log/metrics"
+	jq --raw-output --slurp --from-file "$krecords/histograms.jq" "$log/monitors" >"$log/histograms"
 	find "$unit/monitors" -name blktrace.avg -exec awk --file "$files/blktrace.awk" {} + \
 		>>"$log/metrics"
 fi
@@ -90,7 +92,7 @@ krecord sample --command "fio $title.fio" \
 	--output "fio/$model/$title.json" --exit "$exit_status" \
 	--started "$started" --seconds "$seconds" \
 	--machine "$unit/machine" "${virtual[@]}" "${device[@]}" \
-	--resources "$log/cgroup" --metrics "$log/metrics" --job "$job" \
+	--resources "$log/cgroup" --metrics "$log/metrics" --histograms "$log/histograms" --job "$job" \
 	--line "$log/unit" --output-file "$log/stderr" \
 	--config build/.config --configuration-file build/.config.name \
 	--producer kdevops-ng --producer-tree "$tasks"
