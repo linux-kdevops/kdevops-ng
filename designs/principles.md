@@ -64,8 +64,8 @@ tree's wrap files pin.
 Anything that runs for a while is a [systemd] unit of the developer's
 service manager, so restarts, timeouts, dependencies, logging, scheduling
 and resource limits come from the service manager, not from custom
-daemons, PID files, polling loops or cron jobs. A unit a task starts for
-its tool takes its settings on the command line that starts it, so the log
+daemons, PID files, polling loops or cron jobs. A unit that runs a task
+takes its settings on the command line that starts it, so the log
 shows them and nothing is installed for it. A unit that stays, as a timer
 or a server, is a unit file with specifiers and drop-ins, and an upstream
 template comes before a new one. A developer's own limit on either is a
@@ -87,7 +87,7 @@ those places a task writes only scratch under `$TMPDIR`, never a
 configuration file of the developer's. The machine files under
 `~/.config/qemu/systemd` are the one exception: qemu-system-generator
 reads them only there, and the tasks of `tasks/qemu-system` write them.
-A task's unit enforces what it
+The unit that runs a task enforces what it
 can: a kernel task's make sees the tree and the developer's home
 read-only.
 

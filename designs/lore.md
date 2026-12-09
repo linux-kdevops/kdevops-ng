@@ -56,24 +56,28 @@ its last run only when the query text is the same as then: it adds
 first run alone. A date that changed with each run would make every run
 the first.
 
-## 4. The maildir, and the only state
+## 4. Maildir and state
 
-The maildir is `~/.local/state/lore/NAME`: what tasks share lives under
-the tool's directory (principle 4), and `NAME` is the profile's, so two
-entries never share a maildir or a cache. The task makes `cur`, `new` and
-`tmp`, which lorefetch needs.
+The maildir is an option of the task, `--maildir`, as it is lorefetch's
+own. The `lore` workflow names `~/.local/state/lore/NAME`: what tasks
+share lives under the tool's directory (principle 4), and `NAME` is the
+profile's, so two entries never share a maildir or a cache. The task
+makes `cur`, `new` and `tmp`, which lorefetch needs.
 
-`.lorefetch-cache.gob` in the maildir is the only state. It holds the
-messages written and the last query and time, so nothing of kdevops-ng
-records what was fetched, and a maildir removed fetches again from the
-start.
+`.lorefetch-cache.gob` in the maildir is the only state of a fetch. It
+holds the messages written and the last query and time, so nothing of
+kdevops-ng records what was fetched, and a maildir removed fetches
+again from the start.
 
-## 5. The unit and the record
+## 5. Unit and record
 
-The tool runs as a unit (U1) with the tree read-only and the maildir and
-the task's log the only places it writes. The tool reads no variable.
-The network stays open, as lorefetch needs lore.kernel.org.
+`tasks/lorefetch/fetch` is plain commands. The `lore` workflow runs it
+in a unit of `tasks/systemd/run` (U1), with the tree read-only and its
+`build/` and `~/.local/state` writable. The network stays open, as
+lorefetch needs lore.kernel.org.
 
-The run leaves no record (R1). kresults' `commands.json` has no line for
-lorefetch, and nothing of what it fetches says anything about a commit, a
-build or a series.
+The task keeps its query and the builds of its tools in
+`build/logs/lorefetch-fetch/` of the tree. `tasks/lorefetch/record`
+reads both there and writes the series of the maildir as records, with
+`krecord lore` (R1). Both tasks take the maildir as an option, since a
+unit gets no `XDG_STATE_HOME` (`designs/units.md`, 2).

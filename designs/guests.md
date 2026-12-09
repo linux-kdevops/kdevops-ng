@@ -52,8 +52,8 @@ Nix alone can do, so `tasks/knix/closure` is a task of its own and
   host's libraries, and the guest never sees them.
 - One system has every suite: each suite's module of knix brings the
   users, services and programs its tests ask for, as a disk's profile
-  does. A module's own units, as `blktests@.service`, stay unused,
-  since a task runs its suite as a transient unit (section 8).
+  does. A module's own units are not the disk's, so a suite's start
+  task finds another unit there, or none (`designs/units.md`, 7).
 - The machine's file names the system by its path in the store, not by
   the link in `~/.local/state/knix`, which a later build moves.
   `tasks/knix/machine` makes the machine a link of its own beside it,
@@ -85,10 +85,6 @@ Nix alone can do, so `tasks/knix/closure` is a task of its own and
 - Only a machine's own file, written from its method's template, names
   a disk: a drop-in cannot take a line away, so the lines every family
   shares name none.
-- A NixOS manager searches systemd's own directory alone for a unit's
-  command. `tasks/common/unit` therefore gives a guest's unit
-  `ExecSearchPath=`, with the directories of both kinds of guest, which
-  is the unit's `PATH` as well.
 - dracut's initrd and the modules' mount on `/usr/lib/modules` are of
   the disk's guest. This guest boots the system's own initrd, which
   mounts the modules on `/lib/modules`.
@@ -132,7 +128,7 @@ link.
 The release names the commit: `tasks/kernel/merge_config` always merges
 `CONFIG_LOCALVERSION_AUTO=y`, so a build is `7.3.0-rc5-00135-gHASH` and
 never `7.3.0-rc5+`, and a tree with changes not committed says so. The
-same commit builds the same files on any host: `tasks/common/kbuild`
+same commit builds the same files on any host: each task that compiles
 gives make the commit's date as `KBUILD_BUILD_TIMESTAMP`, one user, host
 and version, and maps the tree's path out of the debug information. An
 option a profile lacks is a fragment added to the profile:
@@ -175,16 +171,15 @@ reset.
   build of a tree with changes not committed installs and the old
   kernel boots. A worktree's build is never dirty.
 - The install runs in the guest, as root (principle 1), from the tree
-  at its path in the home share. `tasks/kernel/install` runs it as a
-  transient unit of the guest's manager, reached with `systemd-run
-  --host`, as a suite's start does (section 8). The disk holds no unit
-  for it, so the line that installs in the guest is the line a real
-  machine runs. There root runs the same task by hand, with `--host
-  .host`, and no workflow does: the developer's own service manager
-  runs no unit as root.
-- The unit's `ExecStartPre=`, `tasks/kernel/files/efi-stub`, makes the
-  check of the EFI stub on the machine that installs, which the host
-  that starts the task may not be.
+  at its path in the home share. `tasks/kernel/install` is plain
+  commands that run where the task is started, and `kernel-install`
+  places its step on the guest's node (`designs/units.md`, 7). The
+  disk holds no unit for it, so the line that installs in the guest is
+  the line a real machine runs. There root runs the same task by hand,
+  and no workflow does: the developer's own service manager runs no
+  unit as root.
+- The task makes the check of the EFI stub itself, on the machine that
+  installs, which the host that starts the workflow is not.
 - `modules_install` and `install` compile nothing, so the guest has
   make and strip and no compiler. All three distributions installed a
   build in 8 s.
@@ -297,8 +292,9 @@ boot.
   which mount ignores, so a second run finds and removes the lines of
   the first.
 
-A disk is made by layers (`tasks/common/layer`): `overlay`, `customize`,
-`install`, `blktests`, each changing `work.qcow2` in place, which
+A disk is made by layers, which `tasks/libguestfs/files/layers` lists
+in their order, as `overlay`, `customize`, `install` and `blktests`.
+Each changes `work.qcow2` in place, which
 a kill leaves half made and a timestamp cannot tell from a whole one.
 Each task writes `layers/NAME` of the disk's directory last. It removes
 its own file and the later ones first, and `overlay`, which makes the
@@ -346,70 +342,66 @@ its own, linked against its own libraries, at that one path:
   commit they have checked out, and a test under review is tested
   before it is merged. The disk's build cleans first: a build of the
   tree on the host leaves objects of other libraries in it.
-- The suite's own files, its jobs, stay in the checkout, which the
-  guest sees at the same path.
-- What a run prints and keeps goes to `build/logs/` of the Linux tree
-  whose kernel ran (`designs/output.md`): the results belong to that
-  build, and the tree is at one path on every machine.
+- fio's jobs stay in the checkout, which the guest sees at the same
+  path. The config of a suite of tests is a file of the disk, under
+  `/etc/SUITE` (section 9).
+- A suite of tests keeps its results in the machine's state directory
+  (section 9), and fio's go to `build/logs/` of the Linux tree whose
+  kernel ran (9b).
 
-What the disk keeps is the guest's own setup for a suite, which is no
-suite's code: the users its tests run as, the units that make a device
-a test asks for, and for fstests the NFS server and the file systems it
-exports.
+The disk also keeps the guest's own setup for a suite, which is no
+suite's code: the units that run it and its config, the users its
+tests run as, the units that make a device a test asks for, and for
+fstests and pynfs the NFS server's exports and the file systems behind
+them.
 
-## 8. A suite's task runs a suite as a unit of the guest
+## 8. Suite as a unit of the guest
 
-`tasks/blktests/start`, `tasks/fstests/start` and `tasks/pynfs/start`
-run the suite as a transient unit of the guest's system manager, reached with
-`systemd-run --host`, as `tasks/fio/start` runs fio (9b). Nothing is
-installed in the guest to run it, and the line the task logs is the
-whole of what ran (U4). In the guest, the same task runs as root with
-`--host .host`, on root's own manager, so no second task runs the
-suite inside the guest (`designs/machines.md`, 5).
+blktests, fstests and pynfs run as units of the guest's system manager,
+which the guest's disk holds. `tasks/SUITE/start` starts one with
+`systemctl`: with `--host NAME` from the host, and with `--host .host`
+in the guest, where an engine places the step. `designs/units.md`, 7,
+gives the units, the reasons and the tasks beside them. fio runs as a
+plain task in a unit of `tasks/systemd/run` (9b).
 
 - blktests and fstests run as root with root's capabilities: they load
-  modules, make devices and file systems, and mount them. A unit of a
-  guest's manager takes `PrivateUsers=no` where the task sets
-  `privileged`, and `tasks/common/unit` refuses it for the developer's
-  own manager (principle 1). `ProtectHome=read-only` stays: the suite
-  writes its results and nothing else of the home it shares.
+  modules, make devices and file systems, and mount them. A unit of the
+  guest's system manager has them.
+- pynfs' units set `ProtectHome=read-only` and may write the results
+  directory alone: the guest shares the developer's home, and pynfs
+  runs as root.
 - The unit is `Type=oneshot`, so it is `activating` while the suite
-  runs, and named for the task and what it runs,
-  `blktests-start-GROUP.service`, where another task's unit is named
-  for its process: a run the workflow left going when it stopped is
-  joined by name, as `systemctl start` waits for a start already
-  queued. `tasks/blktests/is-active` asks for every unit of the
-  suite's name, `blktests-start-*.service`, so it sees a test's run as
-  it sees a group's.
+  runs, and it is named for what it runs, as `blktests@GROUP.service`.
+  A run the workflow left going when it stopped is joined by name, as
+  `systemctl start` waits for a start already queued.
+  `tasks/blktests/is-active` asks for every unit of the suite's name,
+  `blktests@*.service`, so it sees a test's run as it sees a group's.
 - `check` runs from the suite's install, which its relative paths need,
-  so `tasks/common/unit` takes the directory a unit runs in as
-  `$working_directory`, where a tool asks for its own.
+  so the install is the unit's `WorkingDirectory=`.
 - blktests' two runs of `check`, on the fallback devices and then on
   the machine's, are an `ExecStartPre=` whose failure ends nothing and
-  the unit's command: a transient unit takes one command, and
-  `systemd-run` drops `ExecStart=` properties beside it. An error of
-  the first run thus no longer fails the unit; its exit status is in
-  `GROUP.done` and the record.
-- A task that is stopped stops its unit (U6), as the engine's signal
-  to the task's process group reaches `systemd-run` too. A guest that
-  crashes ends the connection, and the task fails.
+  the unit's `ExecStart=`. An error of the first run does not fail the
+  unit. Its exit status is in `GROUP.done` and the record.
+- A guest that crashes ends the connection, and the start fails.
 
-A task that ran ssh itself could not run it in a unit. A unit of the
-developer's service manager that is sandboxed at all runs in a user
-namespace, where the files root owns are nobody's, and ssh refuses a
-configuration that neither root nor the developer owns.
+A task that reaches a guest with `--host` runs with no unit, since
+systemd runs ssh for it. A unit of the developer's service manager that
+is sandboxed at all runs in a user namespace, where the files root owns
+are nobody's, and ssh refuses a configuration that neither root nor the
+developer owns.
 
-## 9. A suite's results lie with the tree whose kernel ran
+## 9. Results of a suite
 
-A suite's results go to `build/logs/TASK/MACHINE/` of the Linux tree
-whose kernel the machine boots, as every task's output goes to its
-tree's `build/logs/` (`designs/output.md`): the tree is at one path on
-the host and in the guest, so the guest writes there through the home
-share and nothing of the machine is shared besides.
+The results of blktests, fstests and pynfs go to
+`/var/lib/SUITE/KERNELRELEASE/results` in the guest. The path is a link
+into the machine's state directory, which the host shares, so the same
+files are `~/.local/state/qemu-system/MACHINE/SUITE/KERNELRELEASE/results`
+on the host (`designs/units.md`, 7). Nothing of the Linux tree is
+written from the guest for them.
 
-- The machine's name is a directory of its own: two machines on one
+- Each machine has a state directory of its own: two machines on one
   tree run at once, as two transports of the nvme group (9a).
-- `tasks/common/facts`, an `ExecStartPre=` of the unit, keeps in
+- `/usr/lib/SUITE/facts`, an `ExecStartPre=` of the unit, keeps in
   `machine/` what a record names and the suite's results lack: the
   guest's `/proc/cpuinfo`, `/proc/meminfo` and arch, the links under
   `/dev/disk/by-id` and `/dev/mapper` in `devices`, since a suite
@@ -421,18 +413,19 @@ share and nothing of the machine is shared besides.
   twelve digits of the sha256 of its `.config`, which
   `/proc/config.gz` holds byte for byte. A tree is rebuilt in place,
   and its earlier build's results would pass for the new one's:
-  `record`, `resume` and `requirements` take none whose `kernel` is
-  not the tree's build now. The release alone would not do: it stays
-  as it is when the `.config` changes.
-- What the suite prints goes to files named for what was asked, as a
-  task's output goes to files: blktests says why a test did not run
-  nowhere else, and the journal drops lines. The unit's settings write
-  them, so they are on the host as they grow.
+  `record` and `resume` take none whose `kernel` is not the tree's
+  build. The release alone would not do: it stays as it is when the
+  `.config` changes.
+- The lines the suite prints go to files named for the unit's
+  instance, as a task's output goes to files: blktests says why a test
+  did not run nowhere else, and the journal drops lines. The unit's
+  settings write them, so they are on the host as they grow.
 - A requirements-only run leaves no record. Its output is the
-  `requirements` task's own log, and blktests' per-test files go to
-  a private `/tmp`, since a record reads every result under the
-  machine's directory: filed, a skip of "requirements met" would be the
-  latest entry of the test's record, and says nothing about the kernel.
+  `requirements` task's own log, and blktests' per-test files go to a
+  directory that `mktemp` makes and the task removes, since a record
+  reads every result under the machine's directory: recorded, a skip
+  of "requirements met" would be the latest entry of the test's
+  record, and says nothing about the kernel.
 - The machine's QEMU is named on the host, by the record task, from
   the machine's running process: nothing in the guest names the build
   of the QEMU it runs on. A record made after the machine has started
@@ -440,14 +433,14 @@ share and nothing of the machine is shared besides.
 - The records are made on the host, by a task that takes the tree: the
   commit, the `.config` and the profiles are there. A test's date is the
   guest's local time, which a cloud image keeps in UTC.
-- A suite's config is a file of the checkout, read where it lies:
-  `tasks/blktests/files/config`, and for fstests the sections of
-  `tasks/fstests/files/sections`, which `start` joins into the run's
-  `local.config`. What differs by machine is given to the start:
-  fstests' section as `--section`, and blktests' transports in
-  `NVMET_TRTYPES`, the variable blktests reads. A machine has no config
-  of its own. The unit hands blktests' config the group and the
-  results' directory in its environment.
+- A suite's config is a file of the disk, which the suite's setup task
+  uploads from the checkout: `/etc/blktests/config`, and for fstests a
+  whole config for each section, `/etc/fstests/SECTION.config`, from
+  `tasks/fstests/files/sections`. A setting that differs by machine is
+  in the machine's `/etc/SUITE/environment`: fstests' section in
+  `HOST_OPTIONS`, and blktests' transports in `NVMET_TRTYPES`, each the
+  variable its suite reads. The unit hands blktests' config the group
+  and the results' directory in its environment.
 
 ## 9d. A group resumes from the test it was at
 
@@ -455,13 +448,13 @@ A group runs for hours, and the host, the guest or the developer may
 stop it before the last test. Rerunning the whole group would repeat
 every test that ended, so the rerun starts where the run stopped.
 
-- The machine's results in the tree's `build/logs` hold the state, since
+- The machine's results in its state directory hold the state, since
   they outlast the guest and are on the host: `GROUP.stdout` shows how
   far check got, and the unit writes `GROUP.done` when its main run of
   check ends having run: check exited 0, or 1 for a test that failed,
   whatever the tests found (U7). The file holds what `systemctl show`
   says of the unit's `ExecStartPre=` and `ExecStart=` then, as
-  `tasks/common/done` writes it: the line, the stamps and the exit
+  `/usr/lib/blktests/done` writes it: the line, the stamps and the exit
   status of each run of check, so the record of the group's run is
   check's and the manager's and none of it is worked out. A unit
   stopped, or a guest that crashed, ends with no exit of check's and
@@ -478,15 +471,15 @@ every test that ended, so the rerun starts where the run stopped.
   is kresults'. Its verdict is the record's. A test that ran several ways,
   as nvme/012 on each transport, is excluded whole: `EXCLUDE` names
   tests, not runs of them.
-- `tasks/blktests/start` removes the group's results, its files and
-  `GROUP.done`, before it starts the unit, and keeps `GROUP.exclude`.
+- The unit's first command removes the group's results, its files and
+  `GROUP.done`, and keeps `GROUP.exclude`.
   The files are filed by then: record, resume, start, record is the
   order. A resume that finds a
   run with nothing printed keeps the file, and one that finds some
   adds to it, so a run that stops again loses none of the earlier
   exclusions.
 - A run the guest still has is not a stopped one: `tasks/blktests/is-active`
-  prints whether a `blktests-start-*.service` is `activating` or `active`,
+  prints whether a `blktests@*.service` is `activating` or `active`,
   since `systemctl is-active` calls a running oneshot unit inactive.
   `tasks/blktests/record` prints `filed=no` and succeeds with nothing
   to file, so its failure is a real one and an engine need not ignore
@@ -635,7 +628,7 @@ logs.
   `tasks/qemu-system/files/drop-ins`.
 - The root a kernel command line names differs by distribution, the
   first partition on Debian and Ubuntu, a btrfs subvolume of the third
-  on Fedora. The distribution's file under
+  on Fedora. The distribution's directory under
   `tasks/libguestfs/files/images` says it, beside where its image
   comes from, and `tasks/qemu-system/machine` reads it there, so the
   machine's file has it and no family's file is per distribution.
@@ -651,8 +644,9 @@ logs.
   `qemu-system`, since a machine is what it works on, and it finds the
   family's files by the first word of the name, under
   `tasks/qemu-system/files/families`; `files/machines` there keeps the
-  machines a developer copies and names. A suite adds nothing to a
-  machine: what differs by machine comes from its name (section 9).
+  machines a developer copies and names. A setting that differs by
+  machine is a file that `suite-machine` writes in the machine's
+  overlay (section 9).
 - `tasks/qemu-system/remove` takes a machine away: its file and its
   state directory, with its disk. It leaves what
   the machine shares with others, the family's lines and the disk it
@@ -662,9 +656,10 @@ logs.
   runs all three for a family, the machines first.
 - A long group splits by what its config sets, the transports of nvme.
   The config takes them from `NVMET_TRTYPES`, so every machine has the
-  same file and the same disk, any of them can run any transport, and
-  the split needs no option of a unit or a task. A run without the
-  variable runs them all.
+  same config and the same disk under its overlay, and the split needs
+  no option of a unit or a task. The machine's
+  `/etc/blktests/environment` names its transports, and a machine
+  without the file runs them all.
 - Each machine's disk is an overlay of one disk that has the packages
   and the suite, which no machine starts. A machine is made in
   seconds and downloads nothing.
@@ -763,41 +758,40 @@ differs from blktests in these.
   the developer's tree into `~/.local/lib/fio`, with a link in
   `~/.local/bin`, and `tasks/libguestfs/fio` builds it in the disk, as
   section 7 says, with a link in `/usr/local/bin`. Both write the
-  commit and its address beside it, which `tasks/common/tools` reads
-  for a record, and take the options of `tasks/fio/files/configure`,
+  commit and its address beside it, which `tasks/krecords/files/tools`
+  reads for a record, and take the options of `tasks/fio/files/configure`,
   so the two builds differ by their libraries alone: no build is tuned
   to the processor it is made on, which QEMU may model otherwise, and
   none takes an engine because its library happens to be there. On
   QEMU's 1 GiB namespace the host's build linked 75 libraries before
   the options and three after.
-- `tasks/fio/start` runs fio as one transient unit, as U1 has every
-  task do. A guest's system manager runs it as root, reached with
-  `systemd-run --host`; on bare metal the developer's own manager does,
-  named by the machine `.host`, systemd's name for the local host.
-  `tasks/common/unit` takes the guest as `$host`, so the line is the
-  same but for that option.
-- The unit's `ExecStartPre=` and `ExecStopPost=` are two scripts of
-  `tasks/fio/files`, which the guest reads from the checkout. Before
+- `tasks/fio/start` is a plain task that runs where it is started
+  (`designs/units.md`, 7). A workflow runs it in a unit of
+  `tasks/systemd/run`: as root on the guest's node, where the unit is
+  the system manager's, and on bare metal as the developer, on the
+  developer's own manager. The command line is the same in both.
+- `before` and `after` are two commands of the task, files of
+  `tasks/fio/files` that the guest reads from the checkout. Before
   fio: the machine's processors and memory, what the device is and its
-  counters. After: fio's exit status, the counters again, the line the
-  manager ran and the unit's cgroup counters. Each writes its own log,
-  since fio's standard error is the record's output. `ExecStartPre=`
-  fails, with the reason in that standard error, where the running
-  kernel is not of the tree's release, so a host that did not boot the
-  kernel under test files nothing as its; where fio does not run, as
-  in a guest of another distribution; and where an atomic job's block
+  counters. After: the counters again. Each writes its own log, since
+  the task's standard error is the record's output. `before` fails,
+  with the reason on that standard error, where fio does not run, as
+  in a guest of another distribution, and where an atomic job's block
   is larger than the device's `atomic_write_unit_max_bytes`, for which
   fio says only `EINVAL`.
+- `tasks/fio/record` refuses a run on another kernel than the tree's
+  release, which it reads from the unit's last lines. A host that did
+  not boot the kernel under test thus leaves no record as that
+  kernel's.
 - The job is a file of `tasks/fio/files/jobs` and names no device: the
-  task takes it as fio's `--filename`, which fio applies to every job
-  of a file, and the unit's command names `${DEVICE}`, which the
-  service manager expands. The device is chosen when the job runs, so a
+  task takes the device as fio's `--filename`, which fio applies to
+  every job of a file. The device is chosen when the job runs, so a
   machine has no config. The task takes it as a link of
-  `/dev/disk/by-id`, which survives a renumbering, and `ExecStartPre=`
-  writes the kernel's name for it to the unit's `EnvironmentFile=`,
-  which systemd reads after `ExecStartPre=` has run: a real drive's
-  link holds its serial number or EUI, which would reach the record
-  through anything fio prints of the file.
+  `/dev/disk/by-id`, which survives a renumbering. `before` writes the
+  kernel's name for it to the file `environment`, and the task hands
+  fio that name: a real drive's link holds its serial number or EUI,
+  which would reach the record through anything fio prints of the
+  file.
 - A drive's numbers depend on what it was written with before, so
   `fio-precondition` runs the `precondition` job, fio's SPRandom, on
   one machine. It writes the physical capacity once at offsets that
@@ -825,16 +819,15 @@ differs from blktests in these.
   `device/counters`: the head counts bios, and requests merge on the
   path's queue. A sample starts at
   `job_start`: `timestamp_ms` is when fio wrote the document.
-- A profile is a run of its own, `tasks/fio/perf`, and no option of
-  a start: sampling takes time from the job, so a profiled run is no
-  sample, and a task does not choose how it works (T5). Its unit is a
-  start's but for `perf record` before fio, and `tasks/common/fio`
-  holds what the two share. perf samples every processor, which takes
-  root's capabilities, so the task runs in guests alone. The report
-  is made in the guest, whose kernel names its own symbols. It goes to
-  `build/logs/fio-perf/JOB/` and to no record: kresults has no reader
-  for a profile. `fio-jobs` profiles each job on both machines after
-  its samples.
+- A profile is a run of its own, `tasks/fio/perf`, and no option of a
+  start: sampling takes time from the job, so a profiled run is no
+  sample, and a task does not choose how it works (T5). The task is a
+  start's but for `perf record` before fio. perf samples every
+  processor, which takes root's capabilities, so the task runs in guests
+  alone. The report is made in the guest, whose kernel names its own
+  symbols. It goes to `build/logs/fio-perf/JOB/` and to no record:
+  kresults has no reader for a profile. `fio-jobs` profiles each job on
+  both machines after its samples.
 - A pass means the job ran to the end. Whether its numbers are good is
   for the records to say, against another build's.
 - The machine's record names its QEMU and its shape, and the host's
@@ -889,8 +882,9 @@ developer's.
   `~/.local/lib/xfstests`, under the name its own install gives it.
 - pynfs runs from the tree it was built in, which lies as
   `~/.local/lib/pynfs`.
-- Each takes its config from the checkout with `--config`,
-  `HOST_OPTIONS` or its flags, and writes its results where `--output`,
+- blktests and fstests take their config from `/etc/SUITE`, with
+  `--config` and `HOST_OPTIONS`, and pynfs takes its flags on its
+  unit's command line. Each writes its results where `--output`,
   `RESULT_BASE` or `--json` says (section 9): their defaults lie inside
   the install.
 
@@ -904,10 +898,12 @@ whole they make the reader's terminal type the answers into its shell.
 
 ## 12. The image
 
-A distribution is a file under `tasks/libguestfs/files/images`, sourced
-by the task: the URLs, and the commands that import the distribution's
-key, verify the checksums' signature and check the image. A
-distribution that signs nothing leaves the first two empty. The key
+A distribution is a directory under `tasks/libguestfs/files/images`,
+which the task reads: `urls`, and the commands that import the
+distribution's key, verify the checksums' signature and check the
+image, each a file with a word to a line. A distribution that signs
+nothing leaves the first two empty, and the task refuses one whose
+`check` is empty. The key
 goes into a gpg home made for the run, which holds no other, so a good
 signature is that key's. The image reaches its directory only when it
 has passed.
@@ -1033,7 +1029,7 @@ These stay with the project:
 
 A fallback device is used only when `TEST_DEVS` is empty, and blktests
 decides that once for a run of `check`. So each unit runs `check` twice
-on the same machine: first with `tasks/blktests/files/fallback` loaded
+on the same machine: first with `/etc/blktests/fallback` loaded
 after the config, which empties `TEST_DEVS` and runs only the config's
 `fallback_tests`, then with the config alone, which leaves those out.
 The first run's failure is ignored, as systemd stops a unit at its

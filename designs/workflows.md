@@ -16,10 +16,19 @@ place but the files a rerun goes by (section 3). Everything else about
 the work is in the tasks, so a workflow
 written for another engine writes the control flow again and nothing more.
 
+Two kinds of step carry options that no task holds, since a unit and a
+record are steps around a task (`designs/units.md`, 1):
+
+- A step that runs a task in a unit names what the unit may read and
+  write, and the tool's variables, as options of `tasks/systemd/run`
+  (U4). `tasks/systemd/run` cannot know what a task writes.
+- A step that writes a record names krecord's arguments (R1).
+
 ### W2. A workflow gives a task its inputs in the task's forms
 
-It passes an option on the task's command line and sets a tool's variable
-in the task's environment (I1, I2). Its own inputs are its engine's: how
+It passes an option on the task's command line, and hands the task a
+tool's variable in the step's environment or with `--setenv` on the line
+of the task's unit (I1, I2, U3). Its own inputs are its engine's: how
 they are declared, given and checked is that engine's way (section 2). An
 input keeps the name of what it becomes: `ref` for `--ref`, `ARCH` for
 kbuild's.
@@ -98,14 +107,21 @@ and any number can be supported at once: the tasks are the same for all.
   arguments and an environment, read the `name=value` lines a task prints
   and branch on one or pass it on, repeat a task for each item of a list,
   and run a task again until it passes.
-- E4. An engine chooses the host that runs a step, and reaches no
-  machine under test for a task: the machine is the task's option
+- E4. An engine chooses the machine that runs a step. It places a step
+  that acts in the machine under test on that machine, a node of its
+  inventory: a suite's start, which takes `--host .host` there, and the
+  tasks that run as root in the machine, as `tasks/kernel/install`,
+  `tasks/nvme/format` and `tasks/fio/start` (`designs/units.md`, 7).
+  The steps that make a machine, wait for it and read its results run
+  on the host, and the machine is the task's option
   (`designs/machines.md`, 5).
 
 The engine is [Dagu]. A workflow is a YAML file under
 `engines/dagu/dags`, and each of its steps runs one task or another
 workflow, and nothing else: no step holds a command of a tool, a pipe
-or a line of shell (W1). A step that needs a fact of its task runs the
+or a line of shell (W1). A step that runs its task in a unit puts
+`tasks/systemd/run` and the unit's options before the task's command
+line. A step that needs a fact of its task runs the
 task through `engines/dagu/facts`, the engine's reader, which hands
 Dagu the `name=value` lines the step names and counts a list against
 the length its task prints (O1). A condition is on a fact or on an
@@ -120,15 +136,20 @@ the workflow's file, each with its default (W3), and named for the
 option it becomes with `_` for `-`: Dagu takes no `-` in a name. A path
 is given unquoted to a task, so that the shell opens a `~`. Dagu also
 exports each input to a step's environment, where a task must find
-none (I3): `tasks/common/task` clears the variables an engine exports
-under the names of options. An input in capitals is a tool's own
-variable (I2), as `LLVM` and `NVMET_TRTYPES`, and reaches the tool.
-Dagu hands it on to a workflow that the step runs, unless that
-workflow declares an input of the same name, whose default then
-replaces it. `series-machine` declares `NVMET_TRTYPES` and the suites'
-workflows do not, so one call serves every family. `env_passthrough`
-of `engines/dagu/config.yaml` hands the same variable from the
-developer's shell to a workflow run alone.
+none (I3): a task assigns each variable of its own before it reads it,
+and a unit of `tasks/systemd/run` gets `PATH` and `HOME` alone of the
+step's environment.
+An input in capitals is a tool's own variable (I2), as `LLVM`,
+`NVMET_TRTYPES` and `HOST_OPTIONS`. A step that runs a kernel task in a
+unit writes `--setenv=LLVM=${LLVM}` on the unit's line. Dagu hands such
+an input on to a workflow that the step runs, unless that workflow
+declares an input of the same name, whose default then replaces it.
+`series-machine` declares `NVMET_TRTYPES` and passes it to
+`suite-machine`, with the `HOST_OPTIONS` of the machine's section.
+`suite-machine` writes each to a file of the machine, which the suite's
+unit reads (`designs/units.md`, 7). `env_passthrough` of
+`engines/dagu/config.yaml` hands `NVMET_TRTYPES` from the developer's
+shell to a workflow run alone.
 
 What Dagu does with an input shapes a workflow, each seen in a run:
 
@@ -142,6 +163,17 @@ What Dagu does with an input shapes a workflow, each seen in a run:
   the step, so the schema requires every key, an empty one too.
 - An input is no shell: `;`, `$(...)` and backticks reach a task as
   text.
+- A workflow passes an input on to a workflow it runs as it is
+  written, and expands the home only in a variable of its own. Handed
+  on as `${HOME}/.local/state/b4/...`, a tree reached git as a
+  directory named `${HOME}/...`. `series-trees`, `prep-kernel`,
+  `prep-qemu`, `prep-fio` and `fio-limits` therefore name the b4
+  directory once, as the variable `B4` under `env`, and build each
+  worktree's path from it. The workflow they run then receives
+  `/home/USER/.local/state/b4/...`.
+- A tree that a step names in a property of a unit is written under
+  `${HOME}`, since a property takes an absolute path
+  (`designs/units.md`, 3).
 
 Dagu is run from a terminal, `dagu start`, and holds a run's state under
 `~/.local/state/dagu`. No distribution but Nix ships it, and elsewhere
@@ -162,9 +194,9 @@ W5 rests on three things, and on no file of the engine's own:
   (T4) and leaves nothing half made (T6), so a step that runs again
   after it ended does no harm, and little work where its tool sees what
   is done, as make does.
-- The records and the guest. `tasks/kernel/found` and its two kin say
-  whether the records hold a check's run, and a workflow skips the
-  check where they do. Where a group was is the guest's
+- The records and the guest. `tasks/kernel/found` says whether the
+  records hold a check's run, and a workflow skips the check where
+  they do. Where a group was is the guest's
   (designs/guests.md, 9d): a run that starts again files what the last
   one left and resumes the group.
 

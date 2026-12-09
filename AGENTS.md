@@ -43,6 +43,8 @@ lasts goes to `designs/` before the work ends.
   from lore, and why.
 - `designs/output.md`: where a tool's output goes and why, with the
   measurements.
+- `designs/units.md`: the systemd unit around a task, its resource
+  usage and its record, for the tasks that are plain commands.
 - `designs/writing.md`: how commits, docs and comments are written.
 - `docs/terms.rst`: the glossary. Use its terms, and none of the words it
   lists to avoid.

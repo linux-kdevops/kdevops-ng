@@ -57,7 +57,7 @@ names here are controller, host, guest, bare-metal machine and runner.
   workflow prepares it as root, once. After that it works as a host:
   it runs guests and tests them in user mode. It may also be the
   machine under test itself: a workflow installs the tree's kernel on
-  it, restarts it, and runs a suite on it with `--host .host`.
+  it, restarts it, and runs a suite on it.
 
 ## 3. Root on each role
 
@@ -70,8 +70,9 @@ names here are controller, host, guest, bare-metal machine and runner.
 | Runner             | in its setup workflow   | by that workflow, once     |
 
 - A host is where a person works, so a run changes nothing of it
-  behind the developer's back (principle 1). `tasks/common/unit`
-  refuses a privileged unit of the developer's own manager.
+  behind the developer's back (principle 1). A unit of the developer's
+  own manager runs as the developer, in a user namespace
+  (`designs/units.md`, 3).
 - A guest is the run's own, so its root is the run's too.
 - A bare-metal machine under test runs a suite's tool as root, since
   the tool loads modules and formats devices. Its administrator grants
@@ -82,14 +83,16 @@ names here are controller, host, guest, bare-metal machine and runner.
 
 ## 4. Tasks, units and workflows by role
 
-A task does not know its role. It runs where it is started, and
-`--host` names what it works on: a guest's name, or `.host` for the
-machine it runs on (5). The same file therefore
-serves a host, a guest and a runner.
+A task does not know its role. It runs where it is started. A task
+whose work is a unit of a machine takes `--host`, which names the
+machine: a guest's name, or `.host` for the machine the task runs on
+(5). The same file therefore serves a host, a guest and a runner.
 
-A unit runs the tool. On a host it is a unit of the developer's
-manager. In a machine under test it is a unit of the system manager,
-which `tasks/common/manager` picks from the name.
+A unit runs the tool. `tasks/systemd/run` makes it a unit of the
+developer's manager, and of the system manager where root runs the
+task, as in a machine under test. A suite's unit is a file of the
+machine's disk and a unit of its system manager (`designs/units.md`,
+7).
 
 A workflow belongs to an engine, and the engine picks the host that
 runs it (E4). A controller that is not the host needs an engine that
@@ -102,8 +105,8 @@ Two things say where work happens, and each has one owner.
 - The machine under test is an option of the task, `--host NAME`. It
   is what the task works on, as `--device` is (I1), and the task holds
   nothing else of it: no address, no user, no key and no `ssh`.
-  `systemctl --host` and `systemd-run --host` run the developer's `ssh`,
-  and `~/.ssh/guests.conf` says how each name is reached
+  `systemctl --host` runs the developer's `ssh`, and
+  `~/.ssh/guests.conf` says how each name is reached
   (`docs/getting-started/guest.rst`). That file is what an inventory is
   to Ansible, and a guest in a cloud is one more `Host` entry of it.
 - The host that runs a task is the engine's choice. A task runs where
@@ -112,58 +115,51 @@ Two things say where work happens, and each has one owner.
   does with its workers, sends a workflow to the host that has what the
   workflow needs: the tree, the drive, the guests.
 
-`tasks/common/manager` gives a task the service manager its machine
-names. A task whose unit runs in its machine hands that file the name
-as `$host`. A guest's system manager is reached with `--host`. The
-machine `.host` is the developer's own manager, and root's own where
-root runs the task in a guest. `tasks/common/unit` and the `is-active`
-tasks take the manager from that file.
+A task that takes `--host` hands the name to `systemctl --host`. For
+`.host` it leaves the option out, and `systemctl` asks the system
+manager of the machine the task runs on.
 
 `.host` is the machine a task runs on, and that machine's hostname is
 its name: a family's template boots each guest with
-`systemd.hostname=` set to the machine's name. `tasks/common/host`
-reads it for the tasks of blktests, fstests and pynfs. A task in the
-guest thus writes its results to the same directory as one started on
-the host, where `record` on the host finds them.
+`systemd.hostname=` set to the machine's name. The `tmpfiles.d` lines
+of a suite's setup task name the machine's state directory by that
+hostname, as `%H`. A guest thus keeps its results in the directory
+where `record` on the host reads them (`designs/units.md`, 7).
 
-An engine does not reach the machine under test for a task:
+An engine places a step that acts in the machine under test on the
+machine, which is a node of its inventory (`designs/units.md`, 7). A
+suite's unit there is a file of the machine's image, so it needs no
+caller to outlive, and Dagu reaches a guest over vsock.
 
 - The tasks that run on the host need the machine's name whatever
   starts the suite. `record` reads the machine's QEMU and its console,
   and the tasks of `tasks/qemu-system` start and reset it. A workflow
-  whose engine reached the guest would still name the machine in every
-  other step.
-- A unit started with `--host` outlives the connection, and a later
-  start joins it by name (`designs/guests.md`, 8). A task that an
-  engine runs in the guest over ssh ends with the connection, and stops
-  its unit as it ends
-  (U6).
-- The engine would hold what `~/.ssh/guests.conf` holds. Dagu's ssh step
-  takes the address, the user and the key in the workflow and has no
-  `ProxyCommand`, which is how ssh reaches a guest over vsock. Every
-  engine would need its own way to a guest, which E3 does not ask for.
-- A developer or an engine can still run a task in the guest:
-  `ssh NAME tasks/blktests/start ... --host .host` is the same task.
+  therefore names the machine in every other step.
+- A developer can run the same step by hand, from the checkout in the
+  guest: `tasks/blktests/start --host .host --group GROUP` is the
+  same task.
 
-A guest is not a host that an engine sends steps to:
+A guest is a node that an engine reaches over ssh. It is no host with a
+worker of the engine:
 
 - A run makes the guest and boots the kernel under test in it, and that
   kernel panics and hangs. An engine's process in the guest would die
-  with the step it ran. The tasks that file the crash and reset the
+  with the step it ran. The tasks that record the crash and reset the
   machine run on the host.
-- Every disk would hold the engine and a unit that stays, and a disk
-  holds no unit that runs a suite (`designs/suites.md`, 2).
+- Every disk would hold the engine. A disk holds a suite, its units
+  and nothing of an engine or of kdevops-ng's tasks
+  (`designs/suites.md`, 2).
 - A series makes one machine for each group of its base and one for
   each group of the series, and each machine lasts one run.
 
 A machine that no run made is a host: bare metal, or an instance of a
 cloud, booted into the kernel under test (`designs/guests.md`, 2a
-and 9b). The workflow runs
-there and its tasks take `--host .host`, as `fio-host` does. Such a
-machine is not named with `--host` as it stands. A unit started with
-`--host` reads the checkout and writes its results at the host's
-paths, which only a guest that shares the developer's home has
-(`designs/guests.md`, 5, and section 6).
+and 9b). The workflow runs there, and a step that acts on the machine
+runs with no node, as the steps of `fio-host` do for the machine
+`.host`. Such a machine is no node of a workflow as it stands. A step
+on a node runs a task of the checkout at the host's path, which only a
+guest that shares the developer's home has (`designs/guests.md`, 5,
+and section 6).
 
 ## 6. Remote machines under test
 
@@ -172,27 +168,33 @@ what the machine shares with the host:
 
 - A guest of the host. A run makes it, its root takes the developer's
   key, and it mounts the developer's home at the host's paths
-  (`designs/guests.md`, 5). A
-  task reaches it with `--host NAME`.
+  (`designs/guests.md`, 5). A task reaches it with `--host NAME`, and
+  an engine places a step on its node.
 - A remote machine: bare metal, an instance of a cloud, or a guest of
   another host. `~/.ssh/guests.conf` reaches it as it reaches a guest,
   and it shares no file with the host.
 - The host itself, which a task names `.host`.
 
 `--host` carries the bus of the machine's service manager over ssh and
-nothing else. The manager resolves every path of a unit on its own
-file system. A unit of `tasks/common/unit` names these:
+nothing else, and a step on a node carries a command line. The machine
+resolves every path of either on its own file system:
 
-- the tree, as the unit's working directory;
-- `build/logs/` of the tree, for the two output files;
+- the task, a file of the checkout, and beside `tasks/fio/start` its
+  two commands, `tasks/fio/files/before` and `after`;
+- the tree, which `tasks/kernel/install` installs from, and
+  `build/logs/` of the tree, where the unit of a job of fio keeps its
+  output;
 - the tool, by its name on the machine's `PATH`, or a suite under
   `~/.local/lib`;
-- a file of the checkout, as `tasks/kernel/files/efi-stub`;
-- the records, which krecord writes under `XDG_STATE_HOME`.
+- a suite's units, `/etc/SUITE` and `/usr/lib/SUITE`, which a guest's
+  disk holds;
+- `/var/lib/SUITE`, where a suite's unit keeps its results.
 
-A guest of the host has them all at the host's paths. A remote machine
-has none of them, so a task that runs a tool there has two things to
-get past: the right to start a unit, and the files.
+A guest of the host has the first three at the host's paths, the units
+and the config in its disk, and the results in a directory the host
+shares. A remote machine has none of them, so a task that runs a tool
+there has two things to get past: the right to start a unit, and the
+files.
 
 Measured on a remote machine with systemd 260, reached as the
 developer:
@@ -225,8 +227,8 @@ matches names limits nothing. The rule is preferred where root's login
 over ssh is closed.
 
 An unprivileged unit of a remote machine is a unit of the developer's
-manager there. Only a task started on that machine reaches it, with
-`--host .host`, and the manager outlives the login where
+manager there. Only `tasks/systemd/run` started on that machine as the
+developer makes one, and the manager outlives the login where
 `loginctl enable-linger` is set, which polkit allows a developer for
 their own account.
 
@@ -237,13 +239,13 @@ and no task changes for a remote one. The machine gets its files in
 one of two ways:
 
 - The host's paths are mounted on the machine, from a file system both
-  reach. `--host NAME` then works as for a guest, the engine stays
-  on the host, and the logs and records are written where `record`
-  reads them. A kernel that crashes the machine takes no engine with
-  it. Each build and each test's output crosses the network.
+  reach. `--host NAME` and a step on the machine's node then work as
+  for a guest, and the engine stays on the host. A kernel that crashes
+  the machine takes no engine with it. Each build and each test's
+  output crosses the network.
 - The machine is a host (5). It holds a checkout, the tools and the
-  tree, the workflow runs there, and its tasks take `--host .host`,
-  as `fio-host` does. The engine sends the workflow: a Dagu worker on
+  tree, and the workflow runs there, as `fio-host` does. The engine
+  sends the workflow: a Dagu worker on
   the machine takes the steps whose workflow asks for its labels, or
   the developer starts Dagu there over ssh. A crash of the kernel
   under test ends the engine with the step, and the records stay on
@@ -260,8 +262,8 @@ one layer assumes nothing shared and brings everything itself:
 - A play becomes root on each machine. Here that is root's key or the
   polkit rule, granted once and outside a run.
 - Ansible copies a module to the machine for each task and runs it
-  there. Here the unit names a tool already on the machine, and the
-  log holds its command line (principle 5).
+  there. Here a step names a task and a tool already on the machine,
+  and the log holds the command line (principle 5).
 - A role clones and builds the tree on each machine, or builds on the
   host and shares the build over 9p, which only a guest of the host
   can mount. It installs the packages a suite needs. Here the
@@ -289,13 +291,16 @@ needs, and leaves no line a developer can run again.
   it under `~/.local`, as root's files are never touched. A runner
   could keep that and automate only what needs root.
 - No workflow installs a kernel on a runner and restarts it. The task
-  exists (`tasks/kernel/install --host .host`). What follows a
-  restart is missing: the engine dies with the machine, so the run has
-  to continue from another machine or from a unit that starts at boot.
+  exists (`tasks/kernel/install`). What follows a restart is missing:
+  the engine dies with the machine, so the run has to continue from
+  another machine or from a unit that starts at boot.
 - No engine sends a workflow to a second machine, so controller and
   host are one machine in every run. Dagu's configuration names no
   worker, and nothing carries a tree, a build or the records between
   machines (5 and 6).
+- Nothing adds a machine to Dagu's inventory, and nothing copies a
+  suite's results from a machine that shares no directory
+  (`designs/units.md`, 9).
 - No suite has run on a remote machine. Which of the two ways of
   section 6 a suite takes there is undecided: the mount keeps the
   engine away from the kernel under test, and the host's way needs

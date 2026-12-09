@@ -70,3 +70,20 @@ its own that holds the lock, or the lock and the one line of
   patches that an overlay carried, so the commit in `vendor/knix`
   drops what the release now has. nixpkgs ends the fixes of the old
   release about a month after the new one.
+
+## 5. Rust library sources
+
+kbuild reads the Rust library's sources under the compiler's sysroot,
+where rustup keeps them. nixpkgs' `rustc` has none there. knix's
+`rustc` (`vendor/knix/lib/toolchain.nix`) is that compiler wrapped with
+a sysroot that links the compiler's `lib/` and holds the sources at
+`lib/rustlib/src/rust/library`.
+
+- No shell exports `RUST_LIB_SRC`. The variable says where Nix keeps
+  the sources, and not what to build, and a systemd unit started from
+  a shell does not get it (`designs/units.md`, 3).
+- The wrapper adds its sysroot only where the caller names none, so
+  kbuild's own `--sysroot` for `core` still holds.
+- With `RUST_LIB_SRC` unset, a v7.4-rc4 kernel with `CONFIG_RUST=y`
+  builds `rust/core.o` and `rust/kernel.o` under `LLVM=1`, and the
+  `rust-analyzer` and `CLIPPY=1` targets pass.
