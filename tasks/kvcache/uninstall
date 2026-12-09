@@ -15,4 +15,4 @@ fi
 PS4='$ ' && set -o xtrace
 rm --force --verbose ~/.local/bin/kvcache-bench
 systemctl --user disable nvidia-smi-dmon@.service \
-	iouring_monitor@.service nvme_tp_monitor@.service
+	iouring_monitor@.service nvme_tp_monitor@.service nvme_smart_log@.service

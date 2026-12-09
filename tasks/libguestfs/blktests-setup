@@ -43,6 +43,6 @@ virt-customize --format qcow2 --add "$add" \
 	--append-line "$tmpfiles:d $state" \
 	--append-line "$tmpfiles:L+ /var/lib/blktests - - - - $state" \
 	--append-line "$tmpfiles:d /var/lib/blktests/%v/results" \
-	--run-command "chown --recursive 0:0 /etc/blktests /usr/lib/blktests $system/blktests* $system/blktrace* $system/*_monitor*" \
-	--run-command "chmod 0644 /etc/blktests/* $system/blktests* $system/blktrace* $system/*_monitor*" \
+	--run-command "chown --recursive 0:0 /etc/blktests /usr/lib/blktests $system/blktests* $system/blktrace* $system/*_monitor* $system/nvme_smart_log*" \
+	--run-command "chmod 0644 /etc/blktests/* $system/blktests* $system/blktrace* $system/*_monitor* $system/nvme_smart_log*" \
 	--run-command "chmod 0755 /usr/lib/blktests/*" "$@"

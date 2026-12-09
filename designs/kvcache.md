@@ -143,6 +143,11 @@ there for one argument of krecord:
   `--monitor` serves every configuration of a pass.
 - `iouring_monitor` counts every process's requests, not the server's
   alone.
+- `nvme_smart_log` on a host is root's copy of nvme with
+  `cap_sys_admin` for the log and `cap_dac_read_search` to open the
+  device, which is of the group `disk`. From a user's manager in a
+  guest the copy read the log with both and not with the first alone.
+  The same copy formats a device for whoever may run it.
 - With stand-ins for the server and the replay in a guest, the monitors
   were started 0.2 s after the server answered, the replay 1 ms after
   the last of them, and they stopped after it. From a user's manager
@@ -220,7 +225,8 @@ short. kvcache-bench tells the two apart in `failures.json`.
   `tasks/knix/build/ebpf-syscall` built, under
   `/usr/local/lib/ebpf-syscall/bin` with a `version` file beside `bin`
   that names the build, executable by one group, with the file
-  capabilities of section 4b and links in `/usr/local/bin`. A member of
+  capabilities of section 4b and links in `/usr/local/bin`, and a copy
+  of nvme likewise. A member of
   the group reads every process's requests. blktrace reads debugfs,
   which root alone enters, so it stays a monitor of guests.
 - `prepare` derives the device from the server's working directory. An

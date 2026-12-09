@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+#
+# The instance names the unit of a run, which requires this one: the
+# device's SMART log is read before the run starts and again once it
+# is gone, into monitors/ of its files. The run's unit keeps
+# %t/%i/environment.
+
+[Unit]
+Description=SMART log of the device before and after %i.service
+Documentation=man:nvme-smart-log(1)
+ConditionPathExists=%t/%i/disk
+PartOf=%i.service
+Before=%i.service
+StopWhenUnneeded=yes
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# The unit keeps a copy of the environment file, which is gone with
+# the unit it names by the time this one stops.
+EnvironmentFile=-%t/%i/environment
+EnvironmentFile=-%t/nvme_smart_log@%i/environment
+RuntimeDirectory=nvme_smart_log@%i
+ExecStartPre=cp %t/%i/environment %t/nvme_smart_log@%i/environment
+# The kernel gives the log to CAP_SYS_ADMIN alone.
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/run/current-system/sw/bin
+ExecSearchPath=/usr/bin:/run/current-system/sw/bin
+ExecStart=/bin/sh -c 'exec nvme smart-log --output-format=json /dev/${DISK} >${LOG}/monitors/smart-log.before.json'
+ExecStop=/bin/sh -c 'exec nvme smart-log --output-format=json /dev/${DISK} >${LOG}/monitors/smart-log.after.json'
+CapabilityBoundingSet=CAP_SYS_ADMIN
+LockPersonality=yes
+NoNewPrivileges=yes
+RestrictSUIDSGID=yes

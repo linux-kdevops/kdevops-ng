@@ -141,7 +141,11 @@ class Units(unittest.TestCase):
         for unit in units:
             text = unit.read_text()
             with self.subTest(unit=unit.name):
-                self.assertIn(f"# tool: {unit.name.removesuffix('@.service')}", text)
+                # nvme is a tool of every run, monitored or not.
+                if unit.name != "nvme_smart_log@.service":
+                    self.assertIn(
+                        f"# tool: {unit.name.removesuffix('@.service')}", text
+                    )
                 for line in (
                     "PartOf=%i.service",
                     "Before=%i.service",

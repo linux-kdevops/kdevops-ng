@@ -21,6 +21,7 @@ in
   systemd.units = {
     "blktrace@.service" = unit "blktrace@.service";
     "iouring_monitor@.service" = unit "iouring_monitor@.service";
+    "nvme_smart_log@.service" = unit "nvme_smart_log@.service";
     "nvme_tp_monitor@.service" = unit "nvme_tp_monitor@.service";
   };
 }

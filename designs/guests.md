@@ -872,6 +872,14 @@ differs from blktests in these.
 - `before` keeps the kernel's command line and `/etc/os-release` with
   the machine's files, and `tasks/kvcache/prepare` keeps the type and
   the options of the file system under the server's cache.
+- The device's SMART log is read by a monitor, `nvme_smart_log`, a
+  unit of one command as it starts and one as it stops, so the log is
+  of the run and of no warm-up. The kernel gives Identify to a user who
+  may open the device and the SMART log to `CAP_SYS_ADMIN` alone, and a
+  run's unit maps its user to a namespace, where no capability reaches
+  the device: `before` and `after` cannot read it. The record takes the
+  log before the run as the device's `smart`, and the `smart_` metrics
+  from the two. Its unit names no tool: nvme is one of every run.
 - The monitors of ebpf-syscall run with `--align`, and the record
   keeps their histograms beside the metrics: a percentile is one edge
   of a slot, and how many requests had which length or alignment is no

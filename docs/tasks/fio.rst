@@ -714,6 +714,12 @@ runs. :src:`tasks/fio/files/units` holds a unit for each:
    13 GiB of the Linux tree's filesystem until the report is made, and
    the report some minutes.
 
+``nvme_smart_log``
+   The device's SMART log, read as the run starts and again once it
+   ended. The record holds the log before the run with the device, and
+   what the device counted over the run as ``smart_read_bytes``. It
+   costs the run nothing: no command of it is counted while fio runs.
+
 The first two are programs of `ebpf-syscall`_ in their summary mode: the
 kernel counts, and the monitor writes once as it stops. A machine has
 them when its disk was made with the ``ebpf_syscall`` input of
