@@ -1,7 +1,0 @@
-# shellcheck shell=bash disable=SC2034 # the task that sources this reads them
-# SPDX-License-Identifier: copyleft-next-0.3.1
-# A tool installed for the developer alone gets a prefix of its own, as
-# UAPI.9 sorts a user's files, and only $link reaches PATH.
-tool=$(basename "$(dirname "$0")")
-prefix=$HOME/.local/lib/$tool
-link=$HOME/.local/bin/$tool
