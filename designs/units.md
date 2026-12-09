@@ -215,6 +215,9 @@ systemd-run --user --unit=NAME --wait --collect --quiet --same-dir \
 - A caller that joins a unit exits with the `EXIT_STATUS` of the unit's
   last lines. `systemctl start --wait` exits with status 1 for any
   failure, and with status 5 for a unit that ended before the call.
+- `systemd-run --wait` exits with status 0 when a unit that the unit
+  requires fails to start, and runs none of the unit's commands.
+  `tasks/systemd/run` fails when `stderr` lacks `unit: EXIT_CODE=`.
 - `tasks/systemd/run` waits for a unit that is stopping, and then
   starts it. A start job queued on the stopping unit would run the
   task a second time, and the unit's stop command still writes the
@@ -320,6 +323,12 @@ those of the summary.
 
 The specifier `%c`, the cgroup's path, is not expanded in a property that
 `systemd-run` sets, so the command reads `/proc/self/cgroup`.
+
+The stop command also prints `ConsistsOf` and `BoundBy`, the units with
+`PartOf=` or `BindsTo=` this unit. `systemd-run --wait` returns as soon
+as the unit itself ends, while those companion units are still running
+their `ExecStop=` and `ExecStopPost=`, so `tasks/systemd/run` runs
+`systemctl stop` on them before it exits.
 
 ## 6. Record
 
