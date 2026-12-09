@@ -6,33 +6,19 @@
   lib,
   buildGo127Module,
   fetchFromGitHub,
-  fetchurl,
-  go_1_27,
 }:
-let
-  # Dagu's go.mod asks for Go 1.27.4, and nixos-unstable has 1.27.3.
-  go = go_1_27.overrideAttrs (
-    finalAttrs: _: {
-      version = "1.27.4";
-      src = fetchurl {
-        url = "https://go.dev/dl/go${finalAttrs.version}.src.tar.gz";
-        hash = "sha256-c8+4VxrsDAEXdofbhxY9Rqog6XeWcncokaoXZU2aYJk=";
-      };
-    }
-  );
-in
-(buildGo127Module.override { inherit go; }) (finalAttrs: {
+buildGo127Module (finalAttrs: {
   pname = "dagu";
-  version = "2.27.0-unstable-2026-11-26";
+  version = "2.28.1-unstable-2026-12-08";
   # The branch kdevops-ng/main: what Dagu's upstream has not merged
   # (docs/engines/dagu.rst).
   src = fetchFromGitHub {
     owner = "dagomez137";
     repo = "dagu";
-    rev = "3744544c2ba5b5d92d8374f30e73a4778a569e87";
-    hash = "sha256-vcNz4ID34/PAVeu5faM7aZWP+Lp6CF52oYXHTS6ck3g=";
+    rev = "86298c02fe3db7043be4e0cfe55f67d0ef9bd121";
+    hash = "sha256-MFEafwmFGJyPYoqq8AvWbRIeSQV+Cw+JEw2NnMRERuY=";
   };
-  vendorHash = "sha256-M9NviqkZghhLwwzopvmyqGZ4jfAqWrQOae0XFYUR+zY=";
+  vendorHash = "sha256-6nMtGwFVn3MG0eKMSUNWKogxc3ovjNlbhoo2QYmxuMY=";
   subPackages = [ "cmd" ];
   ldflags = [ "-X main.version=${finalAttrs.version}" ];
   # Upstream's tests call /bin/bash and /bin/echo, which the build sandbox

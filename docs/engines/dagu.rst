@@ -35,6 +35,10 @@ The branch carries changes that upstream Dagu has not merged yet:
 - ``dagu start`` shows the running step and its output.
 - A run prints the tree of its steps when it ends.
 - ``dagu status --browse`` walks through the steps of a run and their logs.
+- A node of an inventory is reached over vsock when its host is
+  ``vsock/CID``.
+- A step that runs on a node starts in the working directory of its
+  workflow.
 
 On Nix, the flake builds the commit of that branch that
 :src:`nix/dagu/package.nix` pins, and the shell of :cmd:`nix` ``develop``
