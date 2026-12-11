@@ -123,6 +123,8 @@ class Blktrace(unittest.TestCase):
         self.assertEqual(
             printed.splitlines(),
             [
+                "blk_q2g_mean\t119\tns\tlower",
+                "blk_q2g_max\t2529091\tns\tlower",
                 "blk_d2c_mean\t170910\tns\tlower",
                 "blk_d2c_max\t9497631\tns\tlower",
                 "blk_q2c_mean\t171150\tns\tlower",
