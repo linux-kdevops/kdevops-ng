@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+#
+# The instance is the escaped path of a checkout, from
+# systemd-escape --path. A drop-in sets another PORT.
+
+[Unit]
+Description=Sphinx live documentation server for /%I
+Documentation=https://github.com/sphinx-doc/sphinx-autobuild
+
+[Service]
+Type=exec
+Environment=PORT=8001
+WorkingDirectory=/%I
+ExecSearchPath=%h/.local/bin:%h/.nix-profile/bin:/usr/local/bin:/usr/bin
+ExecStart=sphinx-autobuild --write-all docs docs/_build/html --host 127.0.0.1 --port ${PORT}
+Restart=on-failure
+NoNewPrivileges=yes
+PrivateUsers=yes
+ProtectHome=read-only
+ReadWritePaths=/%I/docs
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=default.target

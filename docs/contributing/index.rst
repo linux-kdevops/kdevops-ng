@@ -120,6 +120,20 @@ These pages are reStructuredText, built with :cmd:`sphinx-build`:
    $ scripts/docs                 # render to docs/_build/html
    $ scripts/serve --port 8001    # serve on 127.0.0.1:8001, and render on save
 
+To keep the live server running under your service manager, link
+:src:`units/user/sphinx-autobuild@.service` and start an instance for the
+:term:`checkout <Checkout>`:
+
+.. code-block:: console
+   :class: cmd-host
+
+   $ systemctl --user link --force \
+       "$(realpath units/user/sphinx-autobuild@.service)"
+   $ systemctl --user enable --now \
+       "sphinx-autobuild@$(systemd-escape --path "$PWD").service"
+
+To change the listening port, set ``PORT`` in a systemd drop-in for the unit.
+
 :src:`scripts/docs` fails on a warning, and :cmd:`doc8` checks that the pages
 fit in 80 columns:
 
