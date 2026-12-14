@@ -17,4 +17,74 @@ cat device/firmware_rev device/rev >"$dir/firmware" 2>/dev/null || :
 cat device/transport device/nvme*/transport 2>/dev/null | sort --unique >"$dir/transport" || :
 nvme id-ctrl --output-format=json "/dev/$name" >"$dir/id-ctrl.json" || :
 nvme id-ns --output-format=json "/dev/$name" >"$dir/id-ns.json" || :
+: >"$dir/pcie"
+emit_pci_sysfs() {
+	local pdir=$1 prefix=$2 key val
+	for key in current_link_speed max_link_speed current_link_width max_link_width numa_node power_state; do
+		if [ -r "$pdir/$key" ]; then
+			val=$(cat "$pdir/$key" 2>/dev/null) || continue
+			[ -z "$val" ] || printf '%s%s:%s\n' "$prefix" "$key" "$val"
+		fi
+	done
+	if [ -z "$prefix" ]; then
+		for key in l0s_aspm l1_aspm l1_1_aspm l1_2_aspm l1_1_pcipm l1_2_pcipm clkpm; do
+			if [ -r "$pdir/link/$key" ]; then
+				val=$(cat "$pdir/link/$key" 2>/dev/null) || continue
+				[ -z "$val" ] && continue
+				case $key in
+				l*_aspm) printf 'aspm_%s:%s\n' "${key%_aspm}" "$val" ;;
+				l*_pcipm) printf 'pcipm_%s:%s\n' "${key%_pcipm}" "$val" ;;
+				*) printf '%s:%s\n' "$key" "$val" ;;
+				esac
+			fi
+		done
+	fi
+}
+emit_pci_cap() {
+	local bdf=$1 prefix=$2 text
+	command -v lspci >/dev/null 2>&1 || return 0
+	text=$(lspci -vv -s "$bdf" 2>/dev/null) || return 0
+	awk -v p="$prefix" '
+		/DevCap:/ {
+			if (match($0, /MaxPayload [0-9]+ bytes/))
+				printf "%smps_max:%s\n", p, substr($0, RSTART + 11, RLENGTH - 17)
+		}
+		/DevCtl:/ {
+			in_ctl = 1
+		}
+		in_ctl {
+			if (match($0, /MaxPayload [0-9]+ bytes/))
+				printf "%smps:%s\n", p, substr($0, RSTART + 11, RLENGTH - 17)
+			if (match($0, /MaxReadReq [0-9]+ bytes/))
+				printf "%smrrs:%s\n", p, substr($0, RSTART + 11, RLENGTH - 17)
+			if (p == "") {
+				if (index($0, "ExtTag+")) printf "ext_tag:1\n"
+				else if (index($0, "ExtTag-")) printf "ext_tag:0\n"
+				if (index($0, "RelaxOrd+")) printf "relax_ord:1\n"
+				else if (index($0, "RelaxOrd-")) printf "relax_ord:0\n"
+				if (index($0, "NoSnoop+")) printf "no_snoop:1\n"
+				else if (index($0, "NoSnoop-")) printf "no_snoop:0\n"
+			}
+		}
+		in_ctl && /DevSta:|LnkCap:|Capabilities:/ { in_ctl = 0 }
+	' <<<"$text"
+}
+ep=
+for cand in device/device device/nvme*/device; do
+	if [ -e "$cand/subsystem" ] && [ "$(basename "$(readlink -f "$cand/subsystem")")" = pci ]; then
+		ep=$(readlink -f "$cand")
+		break
+	fi
+done
+if [ -n "$ep" ]; then
+	{
+		emit_pci_sysfs "$ep" ""
+		emit_pci_cap "$(basename "$ep")" ""
+		up=$(dirname "$ep")
+		if [ -e "$up/subsystem" ] && [ "$(basename "$(readlink -f "$up/subsystem")")" = pci ]; then
+			emit_pci_sysfs "$up" "upstream_"
+			emit_pci_cap "$(basename "$up")" "upstream_"
+		fi
+	} >"$dir/pcie"
+fi
 : >"$dir/filesystem"

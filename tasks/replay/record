@@ -61,9 +61,12 @@ device=()
 controller=/dev/null
 if [ -d "$kept" ]; then
 	controller=$kept/controller
+	pcie=/dev/null
+	[ ! -f "$kept/pcie" ] || pcie=$kept/pcie
 	jq --null-input --rawfile model "$kept/model" --rawfile size "$kept/size" \
 		--rawfile firmware "$kept/firmware" --rawfile transport "$kept/transport" \
-		--rawfile queue "$kept/queue" --slurpfile ctrl "$kept/id-ctrl.json" \
+		--rawfile queue "$kept/queue" --rawfile pcie "$pcie" \
+		--slurpfile ctrl "$kept/id-ctrl.json" \
 		--slurpfile ns "$kept/id-ns.json" --slurpfile smart "$smart_before" \
 		--rawfile filesystem "$kept/filesystem" \
 		--from-file "$krecords/device.jq" >"$log/device.json"
@@ -100,7 +103,7 @@ if [ -f "$unit/monitors/procstat.after" ]; then
 		"${procstat_args[@]}" >>"$log/metrics"
 fi
 [ ! -f "$unit/monitors/blockstat.after" ] ||
-	"$tasks/../monitors/kmon" blockstat diff \
+	"$tasks/../monitors/kmon" blockstat diff --seconds "$seconds" \
 		"$unit/monitors/blockstat.before" "$unit/monitors/blockstat.after" >>"$log/metrics"
 if [ -d "$unit/monitors" ]; then
 	find "$unit/monitors" -name '*_monitor' -exec cat {} + >"$log/monitors"

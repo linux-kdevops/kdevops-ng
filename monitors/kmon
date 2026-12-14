@@ -15,7 +15,7 @@ Usage:
     kmon procstat dump [--output FILE]
     kmon procstat diff BEFORE AFTER [--controller NAME]
     kmon blockstat dump --device DEV [--output FILE]
-    kmon blockstat diff BEFORE AFTER
+    kmon blockstat diff [--seconds SEC] BEFORE AFTER
     kmon memory [--output FILE]
     kmon machine dump --output DIR
 """
@@ -126,9 +126,19 @@ BLOCKSTAT_METRICS: tuple[tuple[int, str, int, str, str], ...] = (
     (0, "blockstat_read_ios", 1, "count", "lower"),
     (1, "blockstat_read_merges", 1, "count", "higher"),
     (2, "blockstat_read_bytes", BLOCKSTAT_SECTOR_BYTES, "B", "lower"),
+    (3, "blockstat_read_ticks", 1, "ms", "lower"),
     (4, "blockstat_write_ios", 1, "count", "lower"),
     (5, "blockstat_write_merges", 1, "count", "higher"),
     (6, "blockstat_write_bytes", BLOCKSTAT_SECTOR_BYTES, "B", "lower"),
+    (7, "blockstat_write_ticks", 1, "ms", "lower"),
+    (9, "blockstat_io_ticks", 1, "ms", "lower"),
+    (10, "blockstat_time_in_queue", 1, "ms", "lower"),
+    (11, "blockstat_discard_ios", 1, "count", "lower"),
+    (12, "blockstat_discard_merges", 1, "count", "higher"),
+    (13, "blockstat_discard_bytes", BLOCKSTAT_SECTOR_BYTES, "B", "lower"),
+    (14, "blockstat_discard_ticks", 1, "ms", "lower"),
+    (15, "blockstat_flush_ios", 1, "count", "lower"),
+    (16, "blockstat_flush_ticks", 1, "ms", "lower"),
 )
 
 
@@ -667,17 +677,81 @@ def parse_blockstat(path: Path) -> list[int]:
     return []
 
 
-def blockstat_diff(before_path: Path, after_path: Path) -> int:
-    """Emit non-zero block layer I/O counter deltas between two snapshots."""
+def _blockstat_rates(prefix: str, window_s: float, deltas: dict[int, int]) -> list[str]:
+    """Emit throughput and IOPS metrics over window_s for non-zero ops."""
+    r_ios = max(0, deltas.get(0, 0))
+    r_bytes = max(0, deltas.get(2, 0)) * BLOCKSTAT_SECTOR_BYTES
+    w_ios = max(0, deltas.get(4, 0))
+    w_bytes = max(0, deltas.get(6, 0)) * BLOCKSTAT_SECTOR_BYTES
+    out: list[str] = []
+    if r_bytes > 0:
+        out.append(
+            f"blockstat_{prefix}_read_bw\t{r_bytes / window_s:.2f}\tB/s\thigher\n"
+        )
+    if w_bytes > 0:
+        out.append(
+            f"blockstat_{prefix}_write_bw\t{w_bytes / window_s:.2f}\tB/s\thigher\n"
+        )
+    if r_ios > 0:
+        out.append(
+            f"blockstat_{prefix}_read_iops\t{r_ios / window_s:.2f}\t1/s\thigher\n"
+        )
+    if w_ios > 0:
+        out.append(
+            f"blockstat_{prefix}_write_iops\t{w_ios / window_s:.2f}\t1/s\thigher\n"
+        )
+    return out
+
+
+def _blockstat_derived(
+    deltas: dict[int, int], seconds: float | None = None
+) -> list[str]:
+    """Emit await, active-time, and optional wall-time blockstat metrics."""
+    lines: list[str] = []
+    r_ios, r_ticks = max(0, deltas.get(0, 0)), max(0, deltas.get(3, 0))
+    w_ios, w_ticks = max(0, deltas.get(4, 0)), max(0, deltas.get(7, 0))
+    io_ticks = max(0, deltas.get(9, 0))
+    time_in_queue = max(0, deltas.get(10, 0))
+    if r_ios > 0 and r_ticks > 0:
+        lines.append(f"blockstat_read_await\t{r_ticks / r_ios:.3f}\tms\tlower\n")
+    if w_ios > 0 and w_ticks > 0:
+        lines.append(f"blockstat_write_await\t{w_ticks / w_ios:.3f}\tms\tlower\n")
+    if io_ticks > 0:
+        lines.extend(_blockstat_rates("active", io_ticks / 1000.0, deltas))
+        if time_in_queue > 0:
+            lines.append(
+                f"blockstat_active_qd\t{time_in_queue / io_ticks:.2f}\t\thigher\n"
+            )
+    if seconds is not None and seconds > 0:
+        lines.extend(_blockstat_rates("wall", seconds, deltas))
+        if time_in_queue > 0:
+            qd = (time_in_queue / 1000.0) / seconds
+            lines.append(f"blockstat_wall_qd\t{qd:.2f}\t\thigher\n")
+        if io_ticks > 0:
+            util = min(100.0, (io_ticks / 1000.0) / seconds * 100.0)
+            lines.append(f"blockstat_util_pct\t{util:.2f}\t%\thigher\n")
+    return lines
+
+
+def blockstat_diff(
+    before_path: Path, after_path: Path, seconds: float | None = None
+) -> int:
+    """Emit block layer I/O deltas and active/wall BW, IOPS, and QD metrics."""
     before = parse_blockstat(before_path)
     after = parse_blockstat(after_path)
-    if len(before) < MIN_BLOCKSTAT_FIELDS or len(after) < MIN_BLOCKSTAT_FIELDS:
+    nfields = min(len(before), len(after))
+    if nfields < MIN_BLOCKSTAT_FIELDS:
         return 0
     lines: list[str] = []
+    deltas: dict[int, int] = {}
     for idx, name, scale, unit, better in BLOCKSTAT_METRICS:
+        if idx >= nfields:
+            continue
         delta = after[idx] - before[idx]
+        deltas[idx] = delta
         if delta > 0:
             lines.append(f"{name}\t{delta * scale}\t{unit}\t{better}\n")
+    lines.extend(_blockstat_derived(deltas, seconds))
     sys.stdout.write("".join(lines))
     return 0
 
@@ -809,7 +883,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Sum IRQ counts for rows matching <NAME>q<N>.",
     )
 
-    blockstat_dump_p, _ = _configure_dump_diff(
+    blockstat_dump_p, blockstat_diff_p = _configure_dump_diff(
         sub.add_parser("blockstat", help="Read or diff /sys/class/block/<dev>/stat."),
         "Snapshot /sys/class/block/<dev>/stat.",
         "Diff two blockstat snapshots.",
@@ -819,6 +893,12 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="DEV",
         required=True,
         help="Block device name or path (for example nvme0n1 or /dev/nvme0n1).",
+    )
+    blockstat_diff_p.add_argument(
+        "--seconds",
+        type=float,
+        metavar="SEC",
+        help="Elapsed wall time in seconds for wall-time rates and utilization.",
     )
 
     memory_parser = sub.add_parser("memory", help="Snapshot static MM configuration.")
@@ -875,7 +955,7 @@ def main() -> int:
         "blockstat": lambda a: (
             blockstat_dump(a.device, a.output)
             if a.action == "dump"
-            else blockstat_diff(Path(a.before), Path(a.after))
+            else blockstat_diff(Path(a.before), Path(a.after), a.seconds)
         ),
         "memory": lambda a: memory_dump(a.output),
         "machine": lambda a: machine_dump(Path(a.output)),

@@ -897,22 +897,12 @@ class MemoryMonitors(unittest.TestCase):
                 check=True,
             ).stdout.splitlines()
 
-        self.assertEqual(
-            diff_reads,
-            [
-                "blockstat_read_ios\t50\tcount\tlower",
-                "blockstat_read_merges\t5\tcount\thigher",
-                "blockstat_read_bytes\t204800\tB\tlower",
-            ],
-        )
-        self.assertEqual(
-            diff_writes,
-            [
-                "blockstat_write_ios\t20\tcount\tlower",
-                "blockstat_write_merges\t4\tcount\thigher",
-                "blockstat_write_bytes\t65536\tB\tlower",
-            ],
-        )
+        self.assertIn("blockstat_read_ios\t50\tcount\tlower", diff_reads)
+        self.assertIn("blockstat_read_merges\t5\tcount\thigher", diff_reads)
+        self.assertIn("blockstat_read_bytes\t204800\tB\tlower", diff_reads)
+        self.assertIn("blockstat_write_ios\t20\tcount\tlower", diff_writes)
+        self.assertIn("blockstat_write_merges\t4\tcount\thigher", diff_writes)
+        self.assertIn("blockstat_write_bytes\t65536\tB\tlower", diff_writes)
 
     def test_machine_dump(self) -> None:
         """Snapshot static machine facts from synthetic proc/etc/sys fixtures."""
@@ -1295,6 +1285,126 @@ class RecordHelpers(unittest.TestCase):
         self.assertIn("smart_avail_spare_after\t99\t%\thigher", health)
         self.assertIn("smart_avail_spare_delta\t-1\t%\thigher", health)
         self.assertFalse(any("smart_percent_used" in line for line in health))
+
+    def test_blockstat_active_and_wall_metrics(self) -> None:
+        """Emit active/wall BW, IOPS, QD, await, and clamped util_pct."""
+        kmon = TASKS.parent / "monitors/kmon"
+        with tempfile.TemporaryDirectory() as tmp:
+            before = Path(tmp, "before")
+            after = Path(tmp, "after")
+            before.write_text(
+                "# source: /sys/class/block/nvme0n1/stat\n"
+                "10 0 100 20 100 5 1000 500 0 1000 2000 0 0 0 0 1 2\n",
+                encoding="utf-8",
+            )
+            after.write_text(
+                "# source: /sys/class/block/nvme0n1/stat\n"
+                "110 0 900 120 1100 15 17000 2500 0 1500 4000 2 0 16 4 3 10\n",
+                encoding="utf-8",
+            )
+            lines = subprocess.run(
+                [
+                    sys.executable,
+                    str(kmon),
+                    "blockstat",
+                    "diff",
+                    "--seconds",
+                    "2.0",
+                    str(before),
+                    str(after),
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout.splitlines()
+        self.assertIn("blockstat_read_ticks\t100\tms\tlower", lines)
+        self.assertIn("blockstat_write_ticks\t2000\tms\tlower", lines)
+        self.assertIn("blockstat_io_ticks\t500\tms\tlower", lines)
+        self.assertIn("blockstat_time_in_queue\t2000\tms\tlower", lines)
+        self.assertIn("blockstat_discard_ios\t2\tcount\tlower", lines)
+        self.assertIn("blockstat_discard_bytes\t8192\tB\tlower", lines)
+        self.assertIn("blockstat_flush_ios\t2\tcount\tlower", lines)
+        self.assertIn("blockstat_read_await\t1.000\tms\tlower", lines)
+        self.assertIn("blockstat_write_await\t2.000\tms\tlower", lines)
+        self.assertIn("blockstat_active_write_bw\t16384000.00\tB/s\thigher", lines)
+        self.assertIn("blockstat_active_write_iops\t2000.00\t1/s\thigher", lines)
+        self.assertIn("blockstat_active_qd\t4.00\t\thigher", lines)
+        self.assertIn("blockstat_wall_write_bw\t4096000.00\tB/s\thigher", lines)
+        self.assertIn("blockstat_wall_write_iops\t500.00\t1/s\thigher", lines)
+        self.assertIn("blockstat_wall_qd\t1.00\t\thigher", lines)
+        self.assertIn("blockstat_util_pct\t25.00\t%\thigher", lines)
+
+    def test_device_jq_pcie(self) -> None:
+        """Parse PCIe sysfs/lspci fields and derive link_downgraded."""
+        dev_jq = FILES / "device.jq"
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            (t / "model").write_text("NVMe Test\n", encoding="utf-8")
+            (t / "size").write_text("2048\n", encoding="utf-8")
+            (t / "firmware").write_text("1.0\n", encoding="utf-8")
+            (t / "transport").write_text("pcie\n", encoding="utf-8")
+            (t / "queue").write_text("queue/logical_block_size:512\n", encoding="utf-8")
+            (t / "empty").write_text("", encoding="utf-8")
+            (t / "pcie").write_text(
+                "current_link_speed:8.0 GT/s PCIe\n"
+                "max_link_speed:16.0 GT/s PCIe\n"
+                "current_link_width:4\n"
+                "max_link_width:4\n"
+                "numa_node:0\n"
+                "aspm_l1:1\n"
+                "mps:256\n"
+                "mps_max:512\n"
+                "mrrs:512\n"
+                "upstream_mps_max:256\n",
+                encoding="utf-8",
+            )
+            out = subprocess.run(
+                [
+                    "jq",
+                    "--null-input",
+                    "--rawfile",
+                    "model",
+                    str(t / "model"),
+                    "--rawfile",
+                    "size",
+                    str(t / "size"),
+                    "--rawfile",
+                    "firmware",
+                    str(t / "firmware"),
+                    "--rawfile",
+                    "transport",
+                    str(t / "transport"),
+                    "--rawfile",
+                    "queue",
+                    str(t / "queue"),
+                    "--rawfile",
+                    "pcie",
+                    str(t / "pcie"),
+                    "--slurpfile",
+                    "ctrl",
+                    str(t / "empty"),
+                    "--slurpfile",
+                    "ns",
+                    str(t / "empty"),
+                    "--slurpfile",
+                    "smart",
+                    str(t / "empty"),
+                    "--rawfile",
+                    "filesystem",
+                    str(t / "empty"),
+                    "--from-file",
+                    str(dev_jq),
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout
+        doc = json.loads(out)
+        self.assertEqual(doc["pcie"]["current_link_width"], 4)
+        self.assertEqual(doc["pcie"]["mps"], 256)
+        self.assertEqual(doc["pcie"]["upstream_mps_max"], 256)
+        self.assertEqual(doc["pcie"]["aspm_l1"], 1)
+        self.assertEqual(doc["pcie"]["link_downgraded"], "speed")
 
 
 if __name__ == "__main__":

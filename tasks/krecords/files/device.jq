@@ -8,7 +8,29 @@
 # No field identifies one device: no serial number, NQN or GUID.
 def text: gsub("^\\s+|\\s+$"; "");
 def named($name): text | if . == "" then {} else {($name): .} end;
+def pcie_int($k):
+	$k | test("(_width|_node|^aspm_|^pcipm_|^clkpm$|mps|mrrs|^ext_tag$|^relax_ord$|^no_snoop$)");
+def speed_gts($s):
+	($s // "") | if test("^[0-9]+(\\.[0-9]+)?") then capture("^(?<n>[0-9]+(\\.[0-9]+)?)").n | tonumber else null end;
+def link_downgraded($p):
+	(speed_gts($p.current_link_speed)) as $cs
+	| (speed_gts($p.max_link_speed)) as $ms
+	| ($p.current_link_width) as $cw
+	| ($p.max_link_width) as $mw
+	| (if $cs != null and $ms != null and $cs > 0 and $ms > 0 then $cs < $ms else null end) as $sd
+	| (if ($cw | type) == "number" and ($mw | type) == "number" and $cw > 0 and $cw < 255 and $mw > 0 and $mw < 255 then $cw < $mw else null end) as $wd
+	| if $sd == null and $wd == null then {}
+	  elif ($sd == true) and ($wd == true) then {link_downgraded: "speed+width"}
+	  elif $sd == true then {link_downgraded: "speed"}
+	  elif $wd == true then {link_downgraded: "width"}
+	  else {link_downgraded: "no"} end;
 ($ns[0] // {}) as $n | ($ctrl[0] // {}) as $c
+| (($ARGS.named.pcie // "") | split("\n")
+	| map(select(. != "") | (capture("^(?<key>[a-z0-9_]+):(?<value>.*)$") // empty)
+		| .value |= text
+		| select(.value != "")
+		| if pcie_int(.key) and (.value | test("^-?[0-9]+$")) then .value |= tonumber else . end)
+	| sort_by(.key) | from_entries) as $pcie
 | {model: ($model | text), size: (($size | text | tonumber) * 512)}
 + ($firmware | split("\n")[0] // "" | named("firmware"))
 + ($transport | split("\n")[0] // "" | named("transport"))
@@ -16,6 +38,7 @@ def named($name): text | if . == "" then {} else {($name): .} end;
 	| map(select(. != "") | capture("^queue/(?<key>[^:]+):(?<value>.*)$")
 		| .value |= text)
 	| sort_by(.key) | from_entries)}
++ (if ($pcie | length) > 0 then {pcie: ($pcie + link_downgraded($pcie))} else {} end)
 + (($n | {nsze, ncap, nsfeat, flbas, mc, dpc, dps, nmic, dlfeat, nawun,
 		nawupf, nacwu, nabsn, nabo, nabspf, noiob, npwg, npwa, npdg,
 		npda, nows}
