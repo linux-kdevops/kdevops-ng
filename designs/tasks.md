@@ -67,7 +67,10 @@ A task is `tasks/<subsystem>/<name>`, the subsystem being what its tasks
 work on. The name is a verb where the tool's name does not say what is
 asked, `tasks/kernel/build`, and the tool's own name where its verdict is
 what is asked, `tasks/kernel/sparse`. No directory is made up to sort
-tasks, as `check/` would be. A test a developer runs once by hand, to
+tasks, as `check/` would be. The one directory below a subsystem is
+`build/`, whose tasks each build the package they are named for, as
+`tasks/knix/build/vllm`: the package's own name is kept, and it stays
+apart from the subsystem's verbs. A test a developer runs once by hand, to
 see one thing, gets no task: what is run again goes through a suite.
 
 ### T3. A task binds what a developer would have to look up
@@ -503,8 +506,9 @@ format: its `validate` accepts every file a task leaves.
 - These tasks write a file through a redirection, which Bash's trace
   does not show, so their logs do not name the file (section 5):
   `record` and `resume` of `tasks/blktests`, `install`, `perf`, `record`
-  and `warm-up` of `tasks/fio`, and `compile_commands-from` and
-  `rust-analyzer-from` of `tasks/kernel`.
+  and `warm-up` of `tasks/fio`, `compile_commands-from` and
+  `rust-analyzer-from` of `tasks/kernel`, `prepare`, `record` and
+  `start` of `tasks/kvcache`, and `config` of `tasks/vllm`.
 - No task removes a machine's drop-in. A developer removes the file and
   starts `qemu-system-generator.service`.
 
@@ -547,12 +551,20 @@ from (I1), and each says why it is named as it is:
   `HEADER_CHECK` and `SPHINXDIRS`, in the form an option has. The task
   hands each to make as an argument, `HEADER_CHECK=FILE`, so the log's
   command line names the file.
+- `--cuda-capabilities` and `--cuda-version` of `tasks/knix/build/vllm`
+  are nixpkgs' settings `cudaCapabilities` and `cudaVersion`, in the
+  form an option has. The task hands both to `tasks/knix/files/vllm.nix`
+  with `--argstr`.
+- `--config` of the kvcache and vllm tasks is the file `vllm serve`
+  takes as `--config`. systemd runs the server, not the task, so the
+  task hands vLLM nothing: the file's name is the instance of
+  `vllm@.service`, which reads the copy `tasks/vllm/config` wrote.
 
 `--unit` of `tasks/krecords/run`, `tasks/kernel/record`,
-`tasks/fio/record` and `tasks/fio/passed` has the name of krecord's
-option and another value (I1). The task takes the directory that
-`tasks/systemd/run --directory` named, and krecord's `--unit` takes the
-`stderr` file in it.
+`tasks/fio/record`, `tasks/fio/passed` and `tasks/kvcache/record` has
+the name of krecord's option and another value (I1). The task takes the
+directory that `tasks/systemd/run --directory` named, and krecord's
+`--unit` takes the `stderr` file in it.
 
 A kernel task reads `ARCH` and `LLVM` from the environment (I2), and a
 QEMU task `CC` and `CXX`. A step names one on the unit's line, as

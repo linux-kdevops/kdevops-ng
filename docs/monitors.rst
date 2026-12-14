@@ -127,6 +127,8 @@ the path relative to ``/sys/fs/cgroup``. Passing a leaf service cgroup or a
 parent systemd slice matches every process inside that cgroup or slice and
 excludes other :term:`host <Host>` activity.
 
+- For :doc:`/tasks/kvcache`, :src:`tasks/kvcache/prepare` exports the vLLM
+  server's ``ControlGroup`` (``vllm@CONFIG.service``) as ``CGROUP``.
 - For :doc:`/tasks/fio`, :src:`tasks/fio/warm-up` starts a transient
   ``fio.slice`` and exports its ``ControlGroup`` as ``CGROUP``. The
   ``fio-sample`` workflow runs ``fio-start-JOB.service`` in
