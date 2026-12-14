@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/replay/compare --name NAME --capture FILE --replay FILE [-- ARGUMENT...]
+##
+## Compare an original nvme_tp_monitor capture against a replay capture
+## at the NVMe layer using kvio compare:
+##
+##   tasks/replay/compare --name lmcache-fs --capture orig.jsonl \
+##       --replay replay.jsonl
+set -o errexit -o nounset -o pipefail
+usage() { sed --quiet 's/^## \{0,1\}//p' "$0" >&2 && exit 2; }
+name='' capture='' replay=''
+while [ $# -gt 0 ] && [ "$1" != -- ]; do
+	case $1 in
+	--name)
+		[ $# -ge 2 ] || usage
+		name=$2
+		shift 2
+		;;
+	--capture)
+		[ $# -ge 2 ] || usage
+		capture=$2
+		shift 2
+		;;
+	--replay)
+		[ $# -ge 2 ] || usage
+		replay=$2
+		shift 2
+		;;
+	*) usage ;;
+	esac
+done
+[ -n "$name" ] && [ -n "$capture" ] && [ -n "$replay" ] || usage
+[ $# -eq 0 ] || shift
+capture=$(realpath "$capture")
+replay=$(realpath "$replay")
+
+PS4='$ ' && set -o xtrace
+kvio compare "${name}:${capture}:${replay}" "$@"

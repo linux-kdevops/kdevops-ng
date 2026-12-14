@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/replay/syscall --capture FILE [--summary FILE] [--cwd DIR] [--map FROM=TO] [--root DIR] [--allow-writes[=BOOL]] [--only-mapped[=BOOL]] [--paced[=BOOL]] [-- ARGUMENT...]
+##
+## Replay a syscall-capture-v2 JSONL file recorded by syscall_monitor
+## using syscall_replayer, without needing the original workload or GPU.
+## Extra arguments after -- are passed to syscall_replayer:
+##
+##   tasks/replay/syscall --capture syscall.jsonl --summary replay.json \
+##       --map /data/orig=/mnt/test --allow-writes --paced
+set -o errexit -o nounset -o pipefail
+usage() { sed --quiet 's/^## \{0,1\}//p' "$0" >&2 && exit 2; }
+capture='' summary='' cwd=''
+extra=()
+while [ $# -gt 0 ] && [ "$1" != -- ]; do
+	case $1 in
+	--capture)
+		[ $# -ge 2 ] || usage
+		capture=$2
+		shift 2
+		;;
+	--summary)
+		[ $# -ge 2 ] || usage
+		summary=$2
+		shift 2
+		;;
+	--cwd)
+		[ $# -ge 2 ] || usage
+		cwd=$2
+		shift 2
+		;;
+	--map)
+		[ $# -ge 2 ] || usage
+		[ -z "$2" ] || extra+=(--map "$2")
+		shift 2
+		;;
+	--root)
+		[ $# -ge 2 ] || usage
+		[ -z "$2" ] || extra+=(--root "$2")
+		shift 2
+		;;
+	--allow-writes | --allow-writes=true)
+		extra+=(--allow-writes)
+		shift
+		;;
+	--allow-writes=false) shift ;;
+	--only-mapped | --only-mapped=true)
+		extra+=(--only-mapped)
+		shift
+		;;
+	--only-mapped=false) shift ;;
+	--paced | --paced=true)
+		extra+=(--paced)
+		shift
+		;;
+	--paced=false) shift ;;
+	*) usage ;;
+	esac
+done
+[ -n "$capture" ] || usage
+[ $# -eq 0 ] || shift
+capture=$(realpath "$capture")
+args=("$capture")
+if [ -n "$summary" ]; then
+	summary=$(realpath --canonicalize-missing "$summary")
+	args+=(--summary "$summary")
+fi
+
+PS4='$ ' && set -o xtrace
+[ -z "$summary" ] || mkdir --parents --verbose "$(dirname "$summary")"
+if [ -n "$cwd" ]; then
+	mkdir --parents --verbose "$cwd"
+	cd "$cwd"
+fi
+status=0
+syscall_replayer "${args[@]}" "${extra[@]}" "$@" || status=$?
+echo "tool: EXIT_STATUS=$status" >&2
+exit "$status"

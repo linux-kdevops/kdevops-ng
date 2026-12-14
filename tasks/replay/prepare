@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/replay/prepare --output DIR --unit NAME [--device PATH] [--monitor LIST]
+##
+## Prepare DIR and the runtime environment for a monitored run of
+## tasks/replay/syscall under unit NAME: capture machine and optional
+## block device facts, record tool builds (including any +-joined
+## monitors), start replay.slice, and write %t/NAME/environment:
+##
+##   tasks/replay/prepare --output ~/linux/build/logs/syscall-replay \
+##       --unit syscall-replay.service \
+##       --device /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme0_1 \
+##       --monitor vmstat+buddyinfo+syscall_monitor+nvme_tp_monitor
+set -o errexit -o nounset -o pipefail
+usage() { sed --quiet 's/^## \{0,1\}//p' "$0" >&2 && exit 2; }
+output='' run='' device='' monitor=''
+while [ $# -gt 0 ]; do
+	case $1 in
+	--output)
+		[ $# -ge 2 ] || usage
+		output=$(realpath --canonicalize-missing "$2")
+		shift 2
+		;;
+	--unit)
+		[ $# -ge 2 ] || usage
+		run=${2%.service}
+		shift 2
+		;;
+	--device)
+		[ $# -ge 2 ] || usage
+		device=$2
+		shift 2
+		;;
+	--monitor)
+		[ $# -ge 2 ] || usage
+		monitor=$2
+		shift 2
+		;;
+	*) usage ;;
+	esac
+done
+[ -n "$output" ] && [ -n "$run" ] || usage
+top=$(realpath "$(dirname "$0")/../..")
+krecords=$top/tasks/krecords/files
+manager=(--user) runtime=${XDG_RUNTIME_DIR:-/run}
+[ "$EUID" -ne 0 ] || manager=() runtime=/run
+fail() {
+	echo "$0: $*" >&2
+	exit 1
+}
+
+PS4='$ ' && set -o xtrace
+command -v syscall_replayer >/dev/null || fail "syscall_replayer is not on PATH"
+rm --recursive --force --verbose "${runtime:?}/${run:?}" \
+	"$output/machine" "$output/device" "$output/monitors"
+mkdir --parents --verbose "$output/monitors" "$runtime/$run"
+"$top/monitors/kmon" machine dump --output "$output/machine"
+printf 'syscall_replayer none\n' >"$output/monitors/tools.list"
+if [ -n "$monitor" ]; then
+	IFS=+ read -r -a mon_list <<<"$monitor"
+	for mon in "${mon_list[@]}"; do
+		case "$mon" in
+		nvme_tp_monitor | iouring_monitor | syscall_monitor | mmap_readamp)
+			echo "$mon ?--version" >>"$output/monitors/tools.list"
+			;;
+		nvme_smart_log)
+			echo "nvme ?--version" >>"$output/monitors/tools.list"
+			;;
+		blktrace)
+			echo "blktrace" >>"$output/monitors/tools.list"
+			;;
+		esac
+	done
+fi
+PATH=$HOME/.local/bin:/usr/local/bin:$PATH \
+	"$krecords/tools" "$output/machine/tools" "$output/monitors/tools.list"
+printf 'LOG=%s\n' "$output" >"$runtime/$run/environment"
+systemctl "${manager[@]}" start replay.slice
+cgroup=$(systemctl "${manager[@]}" show --property=ControlGroup --value replay.slice)
+[ -z "$cgroup" ] || printf 'CGROUP=/sys/fs/cgroup%s\n' "$cgroup" >>"$runtime/$run/environment"
+if [ -n "$device" ]; then
+	path=$(readlink --canonicalize "$device")
+	[ -e "$path" ] || fail "$device does not exist"
+	if [ -d "$path" ]; then
+		src=$(findmnt --noheadings --output SOURCE --target "$path")
+		path=$(readlink --canonicalize "$src")
+	fi
+	if [ -b "$path" ]; then
+		name=$(basename "$path")
+		if [ -f "/sys/class/block/$name/partition" ]; then
+			name=$(basename "$(dirname "$(readlink --canonicalize "/sys/class/block/$name")")")
+		fi
+		mkdir --verbose "$output/device"
+		echo "$name" >"$output/device/name"
+		PATH=$HOME/.local/bin:/usr/local/bin:$PATH \
+			"$krecords/device" "$output/device" "$name"
+		if [ -d "$device" ]; then
+			findmnt --noheadings --output FSTYPE,OPTIONS --target "$device" \
+				>"$output/device/filesystem"
+		fi
+		cp --verbose "$output/device/name" "$runtime/$run/disk"
+		printf 'DISK=%s\n' "$name" >>"$runtime/$run/environment"
+	fi
+fi

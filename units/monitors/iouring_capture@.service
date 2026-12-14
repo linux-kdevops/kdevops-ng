@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# tool: iouring_monitor none
+#
+# Full-fidelity io_uring submission and completion capture beside
+# %i.service. Written under ${LOG}/captures/ so summary extractors
+# ignore it.
+
+[Unit]
+Description=Full io_uring event capture beside %i.service
+Documentation=man:iouring_monitor(1)
+PartOf=%i.service
+Before=%i.service
+StopWhenUnneeded=yes
+
+[Service]
+Type=notify
+NotifyAccess=main
+EnvironmentFile=%t/%i/environment
+ExecSearchPath=%h/.local/bin:/usr/local/bin:/usr/bin:/run/current-system/sw/bin
+ExecStartPre=mkdir --parents ${LOG}/captures
+ExecStart=iouring_monitor --cgroup ${CGROUP} --jsonl ${LOG}/captures/iouring.jsonl

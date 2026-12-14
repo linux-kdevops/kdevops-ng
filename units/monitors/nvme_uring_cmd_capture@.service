@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# tool: nvme_uring_cmd_monitor none
+#
+# Full-fidelity NVMe io_uring passthrough command capture beside
+# %i.service. Written under ${LOG}/captures/ so summary extractors
+# ignore it.
+
+[Unit]
+Description=Full NVMe io_uring passthrough capture beside %i.service
+Documentation=man:nvme_uring_cmd_monitor(1)
+PartOf=%i.service
+Before=%i.service
+StopWhenUnneeded=yes
+
+[Service]
+Type=notify
+NotifyAccess=main
+EnvironmentFile=%t/%i/environment
+ExecSearchPath=%h/.local/bin:/usr/local/bin:/usr/bin:/run/current-system/sw/bin
+ExecStartPre=mkdir --parents ${LOG}/captures
+ExecStart=nvme_uring_cmd_monitor --jsonl ${LOG}/captures/nvme_uring_cmd.jsonl

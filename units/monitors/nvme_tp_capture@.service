@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# tool: nvme_tp_monitor none
+#
+# Full-fidelity NVMe driver command capture beside %i.service,
+# translatable into a certified fio v3 iolog bundle via kvio iolog.
+# Written under ${LOG}/captures/ so summary extractors ignore it.
+
+[Unit]
+Description=Full NVMe command capture beside %i.service
+Documentation=man:nvme_tp_monitor(1)
+# Skip when the run does not name a block device in %t/%i/disk.
+ConditionPathExists=%t/%i/disk
+PartOf=%i.service
+Before=%i.service
+StopWhenUnneeded=yes
+
+[Service]
+Type=notify
+NotifyAccess=main
+EnvironmentFile=%t/%i/environment
+ExecSearchPath=%h/.local/bin:/usr/local/bin:/usr/bin:/run/current-system/sw/bin
+ExecStartPre=mkdir --parents ${LOG}/captures
+ExecStart=nvme_tp_monitor --disk ${DISK} --jsonl ${LOG}/captures/nvme_tp.jsonl

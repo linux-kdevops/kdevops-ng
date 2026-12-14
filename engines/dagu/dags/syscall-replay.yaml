@@ -1,0 +1,227 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+description: >-
+  Replay a syscall-capture-v2 JSONL file on a guest or this host using
+  syscall_replayer inside a systemd unit with optional monitors and
+  krecords filing (docs/monitors.rst).
+working_dir: ../../..
+type: chain
+params:
+  schema:
+    type: object
+    required: [machine, capture, output]
+    additionalProperties: false
+    properties:
+      machine:
+        type: string
+        description: "The machine, or .host for this host."
+      capture:
+        type: string
+        description: >-
+          Path to a syscall-capture-v2 JSONL file written by syscall_monitor
+          (https://github.com/SamsungDS/ebpf-syscall/blob/main/man/syscall_replayer.1).
+      output:
+        type: string
+        description: Directory for unit logs, monitors, and replay summary.json.
+      directory:
+        type: string
+        default: ""
+        description: >-
+          Optional Linux tree whose kernel the machine boots; when set, files
+          the run and monitor metrics into krecords.
+      shape:
+        type: string
+        pattern: "^([0-9a-f]{64})?$"
+        default: ""
+        description: >-
+          The machine's shape, as tasks/qemu-system/shape prints it, or empty
+          for this host.
+      device:
+        type: string
+        default: ""
+        description: >-
+          Optional block device or mountpoint backing the replay target, used
+          for device facts and NVMe/block monitors.
+      cwd:
+        type: string
+        default: ""
+        description: >-
+          Optional working directory for syscall_replayer so relative paths
+          (such as LMCache l2/ renameat targets) resolve inside the target.
+      map:
+        type: string
+        default: ""
+        description: >-
+          Optional --map FROM=TO path rewrite for syscall_replayer
+          (https://github.com/SamsungDS/ebpf-syscall/blob/main/man/syscall_replayer.1).
+      root:
+        type: string
+        default: ""
+        description: >-
+          Optional --root DIR prefix for unmatched absolute paths in
+          syscall_replayer
+          (https://github.com/SamsungDS/ebpf-syscall/blob/main/man/syscall_replayer.1).
+      allow_writes:
+        type: boolean
+        default: false
+        description: >-
+          Pass --allow-writes to syscall_replayer (run only against
+          disposable storage;
+          https://github.com/SamsungDS/ebpf-syscall/blob/main/man/syscall_replayer.1).
+      only_mapped:
+        type: boolean
+        default: false
+        description: >-
+          Pass --only-mapped to syscall_replayer so unmapped absolute and
+          cwd-resolved paths are skipped cleanly
+          (https://github.com/SamsungDS/ebpf-syscall/blob/main/man/syscall_replayer.1).
+      paced:
+        type: boolean
+        default: true
+        description: >-
+          Pass --paced to syscall_replayer to preserve captured timing
+          (https://github.com/SamsungDS/ebpf-syscall/blob/main/man/syscall_replayer.1).
+      mdts:
+        type: string
+        default: ""
+        description: >-
+          Optional QEMU nvme controller mdts property (power of two of 4 KiB
+          maximum data transfer size, e.g. 7 for 512 KiB;
+          https://www.qemu.org/docs/master/system/devices/nvme.html).
+      logical_block_size:
+        type: string
+        default: ""
+        description: >-
+          Optional QEMU nvme-ns logical_block_size property in bytes (e.g.
+          512 or 4096;
+          https://www.qemu.org/docs/master/system/devices/nvme.html).
+      physical_block_size:
+        type: string
+        default: ""
+        description: >-
+          Optional QEMU nvme-ns physical_block_size property in bytes (e.g.
+          512 or 4096;
+          https://www.qemu.org/docs/master/system/devices/nvme.html).
+      monitor:
+        type: string
+        default: ""
+        description: >-
+          The monitors under units/monitors that watch the replay, joined by
+          +, or empty for none.
+      records_commit:
+        type: boolean
+        default: false
+        description: Commit new records to krecords on exit.
+
+steps:
+  - id: nvme_geometry
+    run: >-
+      tasks/qemu-system/nvme-geometry --machine "${machine}"
+      --mdts "${mdts}" --logical-block-size "${logical_block_size}"
+      --physical-block-size "${physical_block_size}"
+    preconditions:
+      - condition: "${machine}"
+        expected: .host
+        negate: true
+      - condition: "${mdts}${logical_block_size}${physical_block_size}"
+        expected: "re:.+"
+    continue_on:
+      skipped: true
+
+  - id: systemd_instances
+    run: >-
+      engines/dagu/facts units --
+      tasks/systemd/instances --instance syscall-replay
+      --template "${monitor}"
+    outputs:
+      - name: units
+
+  - id: replay_prepare
+    run: >-
+      tasks/replay/prepare --output "${output}"
+      --unit syscall-replay.service
+      --device "${device}" --monitor "${monitor}"
+    nodes:
+      labels: machine=${machine}
+    preconditions:
+      - condition: "${machine}"
+        expected: .host
+        negate: true
+    continue_on:
+      skipped: true
+
+  - id: replay_prepare_host
+    run: >-
+      tasks/replay/prepare --output "${output}"
+      --unit syscall-replay.service
+      --device "${device}" --monitor "${monitor}"
+    preconditions:
+      - condition: "${machine}"
+        expected: .host
+    continue_on:
+      skipped: true
+
+  - id: replay_guest
+    run: >-
+      tasks/systemd/run --directory "${output}"
+      --unit=syscall-replay.service
+      --property=Slice=replay.slice
+      --property=RuntimeDirectory=syscall-replay
+      --property="Requires=${steps.systemd_instances.outputs.units}"
+      --property="After=${steps.systemd_instances.outputs.units}"
+      --property=IOAccounting=yes --property=MemoryAccounting=yes --
+      tasks/replay/syscall --capture "${capture}"
+      --summary "${output}/summary.json"
+      --cwd "${cwd}" --map "${map}" --root "${root}"
+      --allow-writes="${allow_writes}" --only-mapped="${only_mapped}"
+      --paced="${paced}"
+    nodes:
+      labels: machine=${machine}
+    preconditions:
+      - condition: "${machine}"
+        expected: .host
+        negate: true
+    continue_on:
+      skipped: true
+
+  - id: replay_host
+    run: >-
+      tasks/systemd/run --directory "${output}"
+      --unit=syscall-replay.service
+      --property=Slice=replay.slice
+      --property=RuntimeDirectory=syscall-replay
+      --property="Requires=${steps.systemd_instances.outputs.units}"
+      --property="After=${steps.systemd_instances.outputs.units}"
+      --property=IOAccounting=yes --property=MemoryAccounting=yes --
+      tasks/replay/syscall --capture "${capture}"
+      --summary "${output}/summary.json"
+      --cwd "${cwd}" --map "${map}" --root "${root}"
+      --allow-writes="${allow_writes}" --only-mapped="${only_mapped}"
+      --paced="${paced}"
+    preconditions:
+      - condition: "${machine}"
+        expected: .host
+    continue_on:
+      skipped: true
+
+  - id: replay_record
+    run: >-
+      tasks/replay/record --directory "${directory}"
+      --unit "${output}" --machine "${machine}"
+      --capture "${capture}" --shape "${shape}"
+    preconditions:
+      - condition: "${directory}"
+        expected: "re:.+"
+    continue_on:
+      skipped: true
+
+handler_on:
+  exit:
+    action: dag.run
+    with:
+      dag: records-commit
+      params:
+        since: ${context.attempt.started_at}
+        ran: syscall-replay ${capture} in ${machine}
+    preconditions:
+      - condition: "${records_commit}"
+        expected: "true"
