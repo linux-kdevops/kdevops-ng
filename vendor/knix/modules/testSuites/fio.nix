@@ -4,7 +4,7 @@
 #
 # Upstream: https://github.com/axboe/fio
 #
-# Ships fio and perf, and declares the fio@<name>.service template unit,
+# Ships fio, perf and the tools that watch a job, and declares the fio@<name>.service template unit,
 # so a job is a systemd object that is started, inspected and stopped by
 # name, and whose output is in the journal under one invocation id. The
 # job file is written to the unit's state directory before the run, so
@@ -13,9 +13,15 @@
 {
   # perf beside fio: a job's report says how long the kernel took, and a
   # profile taken while the job runs says where.
+  # The BPF monitors and blktrace watch the commands of a job, bpftool
+  # says what a monitor's programs cost, and jq reads what they print.
   environment.systemPackages = [
     pkgs.fio
     pkgs.perf
+    pkgs.ebpf-syscall
+    pkgs.bpftools
+    pkgs.blktrace
+    pkgs.jq
   ];
 
   # %i names a job. Whatever drives the unit writes the job file to

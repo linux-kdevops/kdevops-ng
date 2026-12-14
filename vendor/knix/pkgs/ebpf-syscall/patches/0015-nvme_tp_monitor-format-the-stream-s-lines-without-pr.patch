@@ -1,0 +1,286 @@
+From fc73b0fd474f3a6ccca1f7ab147cfa01e4d8e671 Mon Sep 17 00:00:00 2001
+From: Daniel Gomez <da.gomez@samsung.com>
+Date: Tue, 8 Dec 2026 09:24:45 +0100
+Subject: [PATCH 15/30] nvme_tp_monitor: format the stream's lines without
+ printf
+
+The stream writes two JSON lines per command, and each went through
+fprintf(), which parses its format string again for every line.  A perf
+profile of the monitor under the load below had about 70% of its
+samples in glibc's printf and number conversion.
+
+Build each line in a buffer on the stack from literals and a few
+functions that convert a number or copy a string, in the new
+jsonl_put.h, and hand it to fwrite().  The lines are byte for byte what
+fprintf() wrote: 2 million random records of each kind, formatted by
+this and by the old code, compare equal.
+
+Measured, synthetic: fio 3.43, 4k random read with io_uring, 4 jobs at
+iodepth 64 pinned one per CPU, 10 s, on an nvme-loop namespace over
+null_blk in a QEMU/KVM guest with 4 vCPUs on a Ryzen 7 PRO 8700GE,
+Debian's 6.18.15 kernel, the stream written to tmpfs.  Means of 4 runs,
+and of 2 more with kernel.bpf_stats_enabled=1 for the ns per run.
+Another guest ran a benchmark on the same host throughout, so
+differences of a few percent in IOPS are within the noise.
+
+                                  before     after
+  monitor, user instructions/I/O    6571      1907
+  monitor, CPU ns/I/O                945       858
+  monitor, context switches/run    31314     72431
+  runs that dropped records       2 of 4    0 of 4
+  nvme_setup, ns/run                 563       707
+  nvme_complete, ns/run              380       564
+  fio IOPS                        572512    549420
+
+The monitor now empties the ring buffer as fast as it fills, so nothing
+is dropped, and for the same reason nearly every record finds the
+reader caught up and queues a wakeup for it: the programs and the
+context switches cost more, and the IOPS do not move.  Before, a
+program that found the ring full returned early, which is part of the
+563 and the 380.  The wakeups are the subject of a later change.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Signed-off-by: Daniel Gomez <da.gomez@samsung.com>
+---
+ Makefile          |  2 +-
+ jsonl_put.h       | 81 ++++++++++++++++++++++++++++++++++++++
+ nvme_tp_monitor.c | 99 ++++++++++++++++++++++++++++++++++-------------
+ 3 files changed, 155 insertions(+), 27 deletions(-)
+ create mode 100644 jsonl_put.h
+
+diff --git a/Makefile b/Makefile
+index f9ba3f9..3e117aa 100644
+--- a/Makefile
++++ b/Makefile
+@@ -137,7 +137,7 @@ $(NVMETP_BPF_OBJ): nvme_tp_monitor.bpf.c vmlinux.h
+ $(NVMETP_SKEL): $(NVMETP_BPF_OBJ)
+ 	$(BPFTOOL) gen skeleton $< > $@
+ 
+-$(NVMETP_TARGET): nvme_tp_monitor.c $(NVMETP_SKEL) sd_notify.h
++$(NVMETP_TARGET): nvme_tp_monitor.c $(NVMETP_SKEL) sd_notify.h jsonl_put.h
+ 	$(CC) $(CFLAGS) $(INCLUDES) nvme_tp_monitor.c $(LIBS_DIR) $(LIBS) -o $@
+ 
+ # NVMe passthrough workload generator (firing test for the monitor's
+diff --git a/jsonl_put.h b/jsonl_put.h
+new file mode 100644
+index 0000000..b73e8b1
+--- /dev/null
++++ b/jsonl_put.h
+@@ -0,0 +1,81 @@
++/* SPDX-License-Identifier: Apache-2.0 */
++/*
++ * jsonl_put.h -- append the pieces of a JSON line to a buffer.  A stream
++ * monitor writes a line or two per command, and printf() parsing a
++ * format for each was most of its CPU time.  Each function returns the
++ * new end; the caller sizes the buffer for its longest line.
++ */
++#ifndef JSONL_PUT_H
++#define JSONL_PUT_H
++
++#include <string.h>
++
++/* a string literal, without its terminator */
++#define PUT(p, lit) put_mem((p), (lit), sizeof(lit) - 1)
++
++static inline char *put_mem(char *p, const char *s, size_t n)
++{
++	memcpy(p, s, n);
++	return p + n;
++}
++
++/* as %llu: at most 20 bytes */
++static inline char *put_u64(char *p, unsigned long long v)
++{
++	char tmp[20];
++	int n = 0;
++
++	do {
++		tmp[n++] = '0' + v % 10;
++		v /= 10;
++	} while (v);
++	while (n)
++		*p++ = tmp[--n];
++	return p;
++}
++
++/* as %d: at most 11 bytes */
++static inline char *put_i32(char *p, int v)
++{
++	unsigned int u = v;
++
++	if (v < 0) {
++		*p++ = '-';
++		u = 0U - u;
++	}
++	return put_u64(p, u);
++}
++
++/* as %llx: at most 16 bytes */
++static inline char *put_hex(char *p, unsigned long long v)
++{
++	char tmp[16];
++	int n = 0;
++
++	do {
++		tmp[n++] = "0123456789abcdef"[v & 15];
++		v >>= 4;
++	} while (v);
++	while (n)
++		*p++ = tmp[--n];
++	return p;
++}
++
++/* as %s of a field of max bytes that may lack a terminator */
++static inline char *put_str(char *p, const char *s, size_t max)
++{
++	return put_mem(p, s, strnlen(s, max));
++}
++
++/* as %s of a terminated string */
++static inline char *put_cstr(char *p, const char *s)
++{
++	return put_mem(p, s, strlen(s));
++}
++
++static inline char *put_bool(char *p, int v)
++{
++	return v ? PUT(p, "true") : PUT(p, "false");
++}
++
++#endif
+diff --git a/nvme_tp_monitor.c b/nvme_tp_monitor.c
+index 6681006..da2206b 100644
+--- a/nvme_tp_monitor.c
++++ b/nvme_tp_monitor.c
+@@ -22,6 +22,7 @@
+ #include <bpf/bpf.h>
+ #include "nvme_tp_monitor.skel.h"
+ #include "sd_notify.h"
++#include "jsonl_put.h"
+ 
+ #define EV_CMD 0
+ #define EV_CMP 1
+@@ -135,8 +136,14 @@ static unsigned long long data_len_of(const struct tp_cmd_event *e,
+ 	}
+ }
+ 
++/* No line reaches 600 bytes: under 300 of names and punctuation, a disk
++ * name of 16, an opcode name of 12 and 13 numbers of at most 20 digits. */
++#define LINE_MAX_BYTES 1024
++
+ static int handle_event(void *ctx, void *data, size_t sz)
+ {
++	char line[LINE_MAX_BYTES], *p = line;
++
+ 	(void)ctx;
+ 	if (sz < sizeof(unsigned int))
+ 		return 0;
+@@ -151,39 +158,79 @@ static int handle_event(void *ctx, void *data, size_t sz)
+ 		unsigned long long nlb = e->geom == GEOM_RANGE ?
+ 			(unsigned long long)e->nlb_zero + 1 : 0;
+ 		unsigned long long range_bytes = nlb * lba_size;
+-		const char *geom = e->geom == GEOM_RANGE ? "range" :
+-				   e->geom == GEOM_DSM ? "dsm" : "none";
+-		fprintf(out,
+-			"{\"event_type\":\"nvme_cmd\",\"disk\":\"%s\",\"nsid\":%u,"
+-			"\"seq\":%llu,\"kseq\":%llu,"
+-			"\"nvme_opcode\":%u,\"op_name\":\"%s\",\"geom\":\"%s\","
+-			"\"slba\":%llu,\"nlb\":%llu,"
+-			"\"bytes\":%llu,\"data_len\":%llu,",
+-			e->disk, e->nsid, command_seq++, e->kseq,
+-			e->nvme_opcode, nvme_op(e->nvme_opcode), geom,
+-			e->slba, nlb, range_bytes, data_len_of(e, range_bytes));
++
++		p = PUT(p, "{\"event_type\":\"nvme_cmd\",\"disk\":\"");
++		p = put_str(p, e->disk, sizeof(e->disk));
++		p = PUT(p, "\",\"nsid\":");
++		p = put_u64(p, e->nsid);
++		p = PUT(p, ",\"seq\":");
++		p = put_u64(p, command_seq++);
++		p = PUT(p, ",\"kseq\":");
++		p = put_u64(p, e->kseq);
++		p = PUT(p, ",\"nvme_opcode\":");
++		p = put_u64(p, e->nvme_opcode);
++		p = PUT(p, ",\"op_name\":\"");
++		p = put_cstr(p, nvme_op(e->nvme_opcode));
+ 		if (e->geom == GEOM_RANGE)
+-			fprintf(out, "\"control\":%u,\"fua\":%s,",
+-				e->control, (e->control & NVME_RW_FUA) ? "true" : "false");
+-		if (e->geom == GEOM_DSM)
+-			fprintf(out,
+-				"\"dsm_ranges\":%llu,\"dsm_attr\":%u,\"deallocate\":%s,",
+-				(unsigned long long)e->dsm_nr + 1, e->dsm_attr,
+-				(e->dsm_attr & NVME_DSMGMT_AD) ? "true" : "false");
+-		fprintf(out, "\"hwq\":%u,\"cid\":%d,\"ts\":%llu}\n",
+-			e->hwq, e->cid, e->ts);
++			p = PUT(p, "\",\"geom\":\"range\",\"slba\":");
++		else if (e->geom == GEOM_DSM)
++			p = PUT(p, "\",\"geom\":\"dsm\",\"slba\":");
++		else
++			p = PUT(p, "\",\"geom\":\"none\",\"slba\":");
++		p = put_u64(p, e->slba);
++		p = PUT(p, ",\"nlb\":");
++		p = put_u64(p, nlb);
++		p = PUT(p, ",\"bytes\":");
++		p = put_u64(p, range_bytes);
++		p = PUT(p, ",\"data_len\":");
++		p = put_u64(p, data_len_of(e, range_bytes));
++		if (e->geom == GEOM_RANGE) {
++			p = PUT(p, ",\"control\":");
++			p = put_u64(p, e->control);
++			p = PUT(p, ",\"fua\":");
++			p = put_bool(p, e->control & NVME_RW_FUA);
++		}
++		if (e->geom == GEOM_DSM) {
++			p = PUT(p, ",\"dsm_ranges\":");
++			p = put_u64(p, (unsigned long long)e->dsm_nr + 1);
++			p = PUT(p, ",\"dsm_attr\":");
++			p = put_u64(p, e->dsm_attr);
++			p = PUT(p, ",\"deallocate\":");
++			p = put_bool(p, e->dsm_attr & NVME_DSMGMT_AD);
++		}
++		p = PUT(p, ",\"hwq\":");
++		p = put_u64(p, e->hwq);
++		p = PUT(p, ",\"cid\":");
++		p = put_i32(p, e->cid);
++		p = PUT(p, ",\"ts\":");
++		p = put_u64(p, e->ts);
++		p = PUT(p, "}\n");
+ 	} else if (ev_type == EV_CMP && sz >= sizeof(struct tp_cmp_event)) {
+ 		const struct tp_cmp_event *e = data;
+ 		/* kseq names the setup record this completion belongs to; pair
+ 		 * by it.  hwq and cid stay for older consumers, but the driver
+ 		 * reuses that pair. */
+-		fprintf(out,
+-			"{\"event_type\":\"nvme_cmp\",\"disk\":\"%s\",\"nsid\":%u,"
+-			"\"kseq\":%llu,\"status\":%u,\"retries\":%u,\"lat_ns\":%llu,"
+-			"\"hwq\":%u,\"cid\":%d,\"ts\":%llu}\n",
+-			e->disk, e->nsid, e->kseq, e->status, e->retries, e->lat_ns,
+-			e->hwq, e->cid, e->ts);
++		p = PUT(p, "{\"event_type\":\"nvme_cmp\",\"disk\":\"");
++		p = put_str(p, e->disk, sizeof(e->disk));
++		p = PUT(p, "\",\"nsid\":");
++		p = put_u64(p, e->nsid);
++		p = PUT(p, ",\"kseq\":");
++		p = put_u64(p, e->kseq);
++		p = PUT(p, ",\"status\":");
++		p = put_u64(p, e->status);
++		p = PUT(p, ",\"retries\":");
++		p = put_u64(p, e->retries);
++		p = PUT(p, ",\"lat_ns\":");
++		p = put_u64(p, e->lat_ns);
++		p = PUT(p, ",\"hwq\":");
++		p = put_u64(p, e->hwq);
++		p = PUT(p, ",\"cid\":");
++		p = put_i32(p, e->cid);
++		p = PUT(p, ",\"ts\":");
++		p = put_u64(p, e->ts);
++		p = PUT(p, "}\n");
+ 	}
++	fwrite(line, 1, p - line, out);
+ 	return 0;
+ }
+ 
+-- 
+2.53.0
+

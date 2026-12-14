@@ -1,0 +1,328 @@
+From bd0fab0575c6355fa9e4eeda7b4d4af09e2f581f Mon Sep 17 00:00:00 2001
+From: Daniel Gomez <da.gomez@samsung.com>
+Date: Tue, 8 Dec 2026 15:00:25 +0100
+Subject: [PATCH 27/30] analyzers: print the alignment of the requests of a
+ blktrace capture
+
+blktrace is on machines where no BPF program may be loaded, and its
+capture has the sector and the bytes of every request, but neither
+blkparse nor btt reports what they are aligned to.
+
+blktrace_align.py reads the files blktrace writes for each CPU, or the
+dump of blkparse -d, and prints for each device and operation the
+histograms nvme_tp_monitor --summary --align prints, of the issue
+events by default and of the queue events with --action Q, which are
+the bios before any merge or split.  The third histogram is the
+alignment blkalgn reports from block_rq_issue (libbpf-tools/blkalgn.c,
+Copyright (c) 2024 Samsung, by Daniel Gomez).
+
+On Debian's 7.3.4 and 6.18.15 in a QEMU/KVM guest, blktrace 1.3.0 on
+an nvme-loop namespace over null_blk under fio's random reads and
+writes of 512 bytes to 128 KiB at any 512-byte offset and trims of
+1 MiB: the histograms of the 12010 reads, 10510 writes and 61 discards
+issued equal those nvme_tp_monitor --summary --align counted in the
+same run, slot for slot, from the per-CPU files and from the dump.
+The 90535 events of 4.2 MiB are read in 0.07 s.  That capture is of
+struct blk_io_trace, version 7; the reader of struct blk_io_trace2,
+version 8, has a unit test and no capture.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Signed-off-by: Daniel Gomez <da.gomez@samsung.com>
+---
+ analyzers/blktrace_align.py  | 189 +++++++++++++++++++++++++++++++++++
+ tests/test_blktrace_align.py |  87 ++++++++++++++++
+ 2 files changed, 276 insertions(+)
+ create mode 100755 analyzers/blktrace_align.py
+ create mode 100644 tests/test_blktrace_align.py
+
+diff --git a/analyzers/blktrace_align.py b/analyzers/blktrace_align.py
+new file mode 100755
+index 0000000..9726399
+--- /dev/null
++++ b/analyzers/blktrace_align.py
+@@ -0,0 +1,189 @@
++#!/usr/bin/env python3
++# SPDX-License-Identifier: Apache-2.0
++"""Alignment of the requests in a blktrace capture.
++
++    blktrace_align.py [--action D|Q] [--granularity N] [--table] FILE...
++
++FILE is what blktrace writes for each CPU, NAME.blktrace.N, or the dump
++of blkparse -d: both are struct blk_io_trace records, each followed by
++pdu_len bytes, as <linux/blktrace_api.h> has them.  btt reports no
++alignment.
++
++For each device and operation this counts the largest power of two that
++divides a request's first byte, its length, and both.  The last is the
++alignment blkalgn reports from block_rq_issue (libbpf-tools/blkalgn.c,
++Copyright (c) 2024 Samsung, by Daniel Gomez), and the method is taken
++from it.  D, the default, is that event: a request sent to the driver.
++Q is a bio queued, before any merge or split.
++"""
++from __future__ import annotations
++
++import argparse
++import struct
++import sys
++
++MAGIC = 0x65617400
++# struct blk_io_trace and struct blk_io_trace2 without the magic
++V1 = "IQQIIIIIHH"       # sequence time sector bytes action pid device cpu error pdu_len
++V2 = "IQQIIQIIHH12x"    # sequence time sector bytes pid action device cpu error pdu_len
++TA = {"Q": 1, "D": 7}   # __BLK_TA_QUEUE, __BLK_TA_ISSUE
++TC_SHIFT = 16
++TC_READ = 1 << 0
++TC_WRITE = 1 << 1
++TC_PC = 1 << 9
++TC_NOTIFY = 1 << 10
++TC_DISCARD = 1 << 13
++TC_WRITE_ZEROES = 1 << 22
++MINORBITS = 20
++
++ALIGN_SLOTS = 32
++CLASSES = ("read", "write", "discard", "write_zeroes")
++
++
++class TraceError(ValueError):
++    pass
++
++
++def align_slot(value: int) -> int:
++    """log2 of the largest power of two that divides value; 0 divides by
++    all of them and goes with the largest."""
++    if value == 0:
++        return ALIGN_SLOTS - 1
++    return min((value & -value).bit_length() - 1, ALIGN_SLOTS - 1)
++
++
++def op_class(category: int) -> str | None:
++    """The operation of a trace's category bits; None for what has no
++    range of its own: a passthrough command or a message."""
++    if category & (TC_PC | TC_NOTIFY):
++        return None
++    if category & TC_DISCARD:
++        return "discard"
++    if category & TC_WRITE_ZEROES:
++        return "write_zeroes"
++    if category & TC_WRITE:
++        return "write"
++    if category & TC_READ:
++        return "read"
++    return None
++
++
++def traces(path: str):
++    """Yield (action, category, device, sector, bytes) of each record."""
++    with open(path, "rb") as source:
++        data = source.read()
++    offset, size = 0, len(data)
++    order = None
++    while offset + 4 <= size:
++        if order is None:
++            for order in "<>":
++                magic = struct.unpack_from(order + "I", data, offset)[0]
++                if magic & 0xFFFFFF00 == MAGIC:
++                    break
++            else:
++                raise TraceError(f"{path}: not a blktrace file")
++            v1 = struct.Struct(order + V1)
++            v2 = struct.Struct(order + V2)
++        magic = struct.unpack_from(order + "I", data, offset)[0]
++        if magic & 0xFFFFFF00 != MAGIC:
++            raise TraceError(f"{path}: bad magic at byte {offset}")
++        version = magic & 0xFF
++        offset += 4
++        if version == 7:
++            if offset + v1.size > size:
++                break
++            (_seq, _time, sector, length, action, _pid, device, _cpu,
++             _error, pdu_len) = v1.unpack_from(data, offset)
++            offset += v1.size + pdu_len
++        elif version == 8:
++            if offset + v2.size > size:
++                break
++            (_seq, _time, sector, length, _pid, action, device, _cpu,
++             _error, pdu_len) = v2.unpack_from(data, offset)
++            offset += v2.size + pdu_len
++        else:
++            raise TraceError(f"{path}: trace version {version}")
++        yield (action & 0xFFFF, action >> TC_SHIFT, device, sector, length)
++
++
++def collect(paths, action: int):
++    """{(device, class): [count, start slots, length slots, both slots]}"""
++    result: dict[tuple[int, str], list] = {}
++    for path in paths:
++        for act, category, device, sector, length in traces(path):
++            if act != action or not length:
++                continue
++            cls = op_class(category)
++            if cls is None:
++                continue
++            entry = result.get((device, cls))
++            if entry is None:
++                entry = result[(device, cls)] = [
++                    0, [0] * ALIGN_SLOTS, [0] * ALIGN_SLOTS,
++                    [0] * ALIGN_SLOTS]
++            start = sector << 9
++            entry[0] += 1
++            entry[1][align_slot(start)] += 1
++            entry[2][align_slot(length)] += 1
++            entry[3][align_slot(start | length)] += 1
++    return result
++
++
++def hist_json(slots) -> str:
++    return "[" + ",".join(map(str, slots)) + "]"
++
++
++def table(title: str, count: int, start, length, both, out) -> None:
++    out.write(f"{title}: {count} requests\n")
++    out.write(f"  {'bytes':>12} {'start':>12} {'length':>12} {'both':>12}\n")
++    for slot in range(ALIGN_SLOTS):
++        if start[slot] or length[slot] or both[slot]:
++            label = f"{1 << slot}" + ("+" if slot == ALIGN_SLOTS - 1 else "")
++            out.write(f"  {label:>12} {start[slot]:>12} {length[slot]:>12} "
++                      f"{both[slot]:>12}\n")
++
++
++def main(argv=None) -> int:
++    parser = argparse.ArgumentParser(
++        description="Alignment of the requests in a blktrace capture.")
++    parser.add_argument("files", nargs="+", metavar="FILE")
++    parser.add_argument("--action", choices=sorted(TA), default="D",
++                        help="D: sent to the driver (default); Q: queued")
++    parser.add_argument("--granularity", type=int, default=4096,
++                        help="also count what is aligned to this many "
++                             "bytes, a power of two (4096)")
++    parser.add_argument("--table", action="store_true",
++                        help="a table for each device and operation "
++                             "instead of JSON Lines")
++    args = parser.parse_args(argv)
++    gran = args.granularity
++    if gran <= 0 or gran & (gran - 1):
++        parser.error("--granularity must be a power of two")
++    try:
++        result = collect(args.files, TA[args.action])
++    except (TraceError, OSError) as error:
++        print(f"blktrace_align: {error}", file=sys.stderr)
++        return 1
++    out = sys.stdout
++    first = min(gran.bit_length() - 1, ALIGN_SLOTS - 1)
++    for (device, cls) in sorted(
++            result, key=lambda k: (k[0], CLASSES.index(k[1]))):
++        count, start, length, both = result[(device, cls)]
++        dev = f"{device >> MINORBITS},{device & ((1 << MINORBITS) - 1)}"
++        if args.table:
++            table(f"{dev} {args.action} {cls}", count, start, length, both,
++                  out)
++            continue
++        out.write(
++            '{"event_type":"blktrace_alignment","dev":"%s","action":"%s",'
++            '"op_class":"%s","count":%d,"granularity":%d,'
++            '"start_aligned":%d,"len_aligned":%d,"both_aligned":%d,'
++            '"start_log2":%s,"len_log2":%s,"both_log2":%s}\n'
++            % (dev, args.action, cls, count, gran, sum(start[first:]),
++               sum(length[first:]), sum(both[first:]), hist_json(start),
++               hist_json(length), hist_json(both)))
++    return 0
++
++
++if __name__ == "__main__":
++    sys.exit(main())
+diff --git a/tests/test_blktrace_align.py b/tests/test_blktrace_align.py
+new file mode 100644
+index 0000000..ae21d7f
+--- /dev/null
++++ b/tests/test_blktrace_align.py
+@@ -0,0 +1,87 @@
++# SPDX-License-Identifier: Apache-2.0
++import importlib.util
++import struct
++import tempfile
++import unittest
++from pathlib import Path
++
++ROOT = Path(__file__).resolve().parents[1]
++MODULE_PATH = ROOT / "analyzers" / "blktrace_align.py"
++SPEC = importlib.util.spec_from_file_location("blktrace_align", MODULE_PATH)
++MODULE = importlib.util.module_from_spec(SPEC)
++SPEC.loader.exec_module(MODULE)
++
++DEV = 259 << 20 | 3
++ISSUE, QUEUE, COMPLETE = 7, 1, 8
++
++
++def v1(act, category, sector, length, *, order="<", pdu=b"", device=DEV):
++    return struct.pack(order + "I" + MODULE.V1, 0x65617407, 0, 0, sector,
++                       length, category << 16 | act, 1, device, 0, 0,
++                       len(pdu)) + pdu
++
++
++def v2(act, category, sector, length, *, pdu=b""):
++    return struct.pack("<I" + MODULE.V2, 0x65617408, 0, 0, sector, length, 1,
++                       category << 16 | act, DEV, 0, 0, len(pdu)) + pdu
++
++
++class BlktraceAlignTest(unittest.TestCase):
++    def setUp(self):
++        self.dir = tempfile.TemporaryDirectory()
++        self.addCleanup(self.dir.cleanup)
++
++    def path(self, name: str, data: bytes) -> str:
++        path = Path(self.dir.name) / name
++        path.write_bytes(data)
++        return str(path)
++
++    def test_issue_and_queue(self):
++        read, write = MODULE.TC_READ, MODULE.TC_WRITE
++        cpu0 = self.path("t.blktrace.0", b"".join((
++            v1(QUEUE, read, 8, 4096),
++            v1(ISSUE, read, 8, 4096, pdu=b"\0" * 8),    # 4096, 4096
++            v1(ISSUE, read, 1, 4096),                   # 512, 4096
++            v1(COMPLETE, read, 8, 4096),
++            v1(0x10, MODULE.TC_NOTIFY, 0, 0, pdu=b"fio\0"),
++            v1(ISSUE, write | MODULE.TC_PC, 0, 512),    # passthrough
++            v1(ISSUE, write, 0, 0),                     # a flush
++        )))
++        cpu1 = self.path("t.blktrace.1", b"".join((
++            v1(ISSUE, read, 0, 8192),                   # 0, 8192
++            v1(ISSUE, write | MODULE.TC_DISCARD, 2048, 1 << 20),
++            v1(ISSUE, write, 3, 1536),
++        )))
++        result = MODULE.collect([cpu0, cpu1], MODULE.TA["D"])
++        self.assertEqual(sorted(cls for _, cls in result),
++                         ["discard", "read", "write"])
++        count, start, length, both = result[(DEV, "read")]
++        self.assertEqual(count, 3)
++        self.assertEqual((start[12], start[9], start[31]), (1, 1, 1))
++        self.assertEqual((length[12], length[13]), (2, 1))
++        self.assertEqual((both[12], both[9], both[13]), (1, 1, 1))
++        self.assertEqual(result[(DEV, "discard")][3][20], 1)
++        self.assertEqual(result[(DEV, "write")][3][9], 1)
++        queued = MODULE.collect([cpu0, cpu1], MODULE.TA["Q"])
++        self.assertEqual(queued[(DEV, "read")][0], 1)
++
++    def test_second_format_and_byte_order(self):
++        path = self.path("v2", v2(ISSUE, MODULE.TC_WRITE_ZEROES | 2, 16, 8192)
++                         + v2(ISSUE, MODULE.TC_READ, 16, 512, pdu=b"x" * 3))
++        result = MODULE.collect([path], MODULE.TA["D"])
++        self.assertEqual(result[(DEV, "write_zeroes")][3][13], 1)
++        self.assertEqual(result[(DEV, "read")][2][9], 1)
++        path = self.path("be", v1(ISSUE, MODULE.TC_READ, 8, 4096, order=">"))
++        self.assertEqual(
++            MODULE.collect([path], MODULE.TA["D"])[(DEV, "read")][1][12], 1)
++
++    def test_refuses_other_files(self):
++        with self.assertRaisesRegex(MODULE.TraceError, "not a blktrace"):
++            MODULE.collect([self.path("x", b"hello, world")], 7)
++        bad = v1(ISSUE, MODULE.TC_READ, 8, 4096) + b"\0" * 48
++        with self.assertRaisesRegex(MODULE.TraceError, "bad magic"):
++            MODULE.collect([self.path("y", bad)], 7)
++
++
++if __name__ == "__main__":
++    unittest.main()
+-- 
+2.53.0
+

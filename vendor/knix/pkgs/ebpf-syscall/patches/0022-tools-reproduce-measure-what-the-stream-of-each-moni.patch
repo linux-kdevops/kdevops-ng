@@ -1,0 +1,306 @@
+From 2c52c6096f65955aad5d5936042552939ba81e64 Mon Sep 17 00:00:00 2001
+From: Daniel Gomez <da.gomez@samsung.com>
+Date: Tue, 8 Dec 2026 11:34:52 +0100
+Subject: [PATCH 22/30] tools/reproduce: measure what the stream of each
+ monitor costs
+
+The two overhead recipes time the BPF programs and compare IOPS, which
+is all a summary mode costs.  A stream also has a process that reads
+the ring buffer and writes a line or two per record, and records it
+drops when that process falls behind, and no recipe shows either.
+
+Add stream-overhead: fio's 4k random read with io_uring on one NVMe
+namespace with no monitor and with each stream, and for each the bytes
+and lines written per I/O, the records dropped, the CPU time and the
+context switches of the monitor's process, beside the IOPS and the
+ns per program run.  fio runs with --readonly.
+
+Run in a QEMU/KVM guest on Debian's 6.18.15 kernel against an nvme-loop
+namespace, with the monitors of this branch and with those before it.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Signed-off-by: Daniel Gomez <da.gomez@samsung.com>
+---
+ tools/reproduce/stream-overhead/README.md |  60 +++++++
+ tools/reproduce/stream-overhead/bench.sh  | 202 ++++++++++++++++++++++
+ 2 files changed, 262 insertions(+)
+ create mode 100644 tools/reproduce/stream-overhead/README.md
+ create mode 100755 tools/reproduce/stream-overhead/bench.sh
+
+diff --git a/tools/reproduce/stream-overhead/README.md b/tools/reproduce/stream-overhead/README.md
+new file mode 100644
+index 0000000..2dff9c4
+--- /dev/null
++++ b/tools/reproduce/stream-overhead/README.md
+@@ -0,0 +1,60 @@
++# What the event stream costs per command
++
++`bench.sh` runs fio's 4k random read with io_uring on one NVMe namespace
++with no monitor, with the stream of `nvme_tp_monitor` and with the stream
++of `iouring_monitor`, and prints what each stream cost the run. The
++workload is synthetic: one block size, one queue depth, reads only, as
++many requests as the CPUs can issue. The summary modes have their own
++recipes, `nvme-tp-overhead` and `iouring-monitor-overhead`, which also
++run the stream as one arm; this one adds what only a stream has: what it
++writes, what it drops, and the process that reads the ring buffer.
++
++```sh
++make nvme_tp_monitor iouring_monitor
++sudo tools/reproduce/stream-overhead/bench.sh /dev/nvme1n1
++```
++
++fio runs with `--readonly`, and the script refuses a partition or a
++device that is not NVMe. It needs root, fio, bpftool and jq. The header
++of the script lists the variables.
++
++## The numbers
++
++Two runs with `kernel.bpf_stats_enabled=1` come first, one per monitor,
++and give only the first table. With the statistics on the kernel reads
++the clock before and after every program run, which slows the workload,
++so nothing else is read from those runs.
++
++- `ns/run` is `run_time_ns / run_cnt` of each program that ran, from
++  `bpftool prog show`. It is the program alone, without the tracepoint or
++  trampoline around it, and it holds the two clock reads. A run that
++  finds the ring full returns early, so a stream that drops looks cheaper
++  here than one that does not.
++- `runs/I/O` is `run_cnt` over fio's `total_ios`. Both streams run two
++  programs per request, one when it is issued and one when it completes.
++
++The second table is the mean of `REPS` runs per arm, interleaved, with
++the statistics off.
++
++- `IOPS` and its change against no monitor hold everything: the programs,
++  the cache lines they take, and the monitor's process, which competes
++  with fio when fio has a job on every CPU. It attributes nothing.
++- `bytes/I/O` and `lines/I/O` are the size and the line count of the
++  JSON Lines written, over fio's `total_ios`. Fewer than two lines per
++  I/O means records were dropped.
++- `drops/run` is the monitor's own count of the records that found the
++  ring buffer full, from the last line it writes.
++- `CPU ms` is the user and system time of the monitor's process when fio
++  ends, from `/proc/PID/stat`, and `CPU ns/I/O` that time over fio's
++  `total_ios`. It holds the formatting and the `write()` into `SINK`;
++  with `SINK=/dev/null` the write costs nothing and the drops of
++  `nvme_tp_monitor`, which it reports only in its output, read as 0.
++- `switches` is the process's voluntary and involuntary context switches.
++
++## Before reading a result
++
++- A regular file as `SINK` grows by hundreds of bytes per I/O: a
++  ten-second run at a million IOPS writes several gigabytes. The file is
++  removed after each run. On tmpfs it is the machine's memory.
++- Name the hardware and the kernel with any number taken from this;
++  `env.txt` in the log directory records them.
+diff --git a/tools/reproduce/stream-overhead/bench.sh b/tools/reproduce/stream-overhead/bench.sh
+new file mode 100755
+index 0000000..57764c0
+--- /dev/null
++++ b/tools/reproduce/stream-overhead/bench.sh
+@@ -0,0 +1,202 @@
++#!/usr/bin/env bash
++# SPDX-License-Identifier: Apache-2.0
++#
++# What the event stream of nvme_tp_monitor and of iouring_monitor costs
++# per command: fio's 4k random read with io_uring on one NVMe namespace
++# with no monitor and with each stream, and for each run the IOPS, the
++# bytes and lines written, the records dropped, the CPU time of the
++# monitor's process and the run time of its BPF programs.  README.md
++# says what each number does and does not tell.
++#
++#   sudo tools/reproduce/stream-overhead/bench.sh /dev/nvme1n1
++#
++# fio runs with --readonly and only reads; nothing writes to the device.
++#
++# Environment:
++#   BIN       directory of the two monitors      (.)
++#   RUNTIME   seconds of each fio run            (10)
++#   REPS      runs per arm, interleaved          (3)
++#   JOBS      fio jobs, one CPU each             (4)
++#   IODEPTH   io_uring queue depth per job       (64)
++#   CPUS      CPUs fio is pinned to              (the first JOBS online)
++#   SINK      where a stream is written          (a file under OUT,
++#             removed after each run; /dev/null leaves the writing out)
++#   OUT       directory for the logs             (a new one under $TMPDIR)
++set -euo pipefail
++
++usage() {
++	sed -n '3,24p' "$0" | sed 's/^# \{0,1\}//' >&2
++	exit 2
++}
++
++[[ $# -eq 1 ]] || usage
++dev=$1
++BIN=${BIN:-.}
++RUNTIME=${RUNTIME:-10}
++REPS=${REPS:-3}
++JOBS=${JOBS:-4}
++IODEPTH=${IODEPTH:-64}
++
++die() { echo "bench: $*" >&2; exit 1; }
++note() { echo "bench: $*" >&2; }
++
++[[ $EUID -eq 0 ]] || die "run as root: the monitors load BPF programs"
++[[ -b $dev ]] || die "$dev is not a block device"
++disk=$(basename "$(readlink -f "$dev")")
++[[ $disk == nvme* ]] || die "$disk is not an NVMe namespace"
++[[ ! -e /sys/class/block/$disk/partition ]] ||
++	die "$disk is a partition; pass the whole namespace"
++dev=/dev/$disk
++for tool in fio bpftool jq awk; do
++	command -v "$tool" >/dev/null || die "$tool is not installed"
++done
++for m in nvme_tp_monitor iouring_monitor; do
++	[[ -x $BIN/$m ]] || die "no $m in $BIN; build it or set BIN"
++done
++
++expand_cpus() {
++	local part lo hi i
++	local IFS=,
++
++	for part in $1; do
++		lo=${part%-*}
++		hi=${part#*-}
++		for ((i = lo; i <= hi; i++)); do
++			echo "$i"
++		done
++	done
++}
++mapfile -t cpus < <(expand_cpus "${CPUS:-$(</sys/devices/system/cpu/online)}")
++((${#cpus[@]} >= JOBS)) || die "$JOBS jobs need $JOBS CPUs; CPUS names ${#cpus[@]}"
++fio_cpus=$(IFS=,; echo "${cpus[*]:0:JOBS}")
++
++OUT=${OUT:-$(mktemp -d "${TMPDIR:-/tmp}/stream-overhead.XXXXXX")}
++mkdir -p "$OUT"
++SINK=${SINK:-$OUT/stream.jsonl}
++stats_was=$(sysctl -n kernel.bpf_stats_enabled)
++tick_ms=$((1000 / $(getconf CLK_TCK)))
++mon_pid=
++
++{
++	echo "kernel $(uname -r) $(uname -m)"
++	echo "disk $disk $(tr -s ' ' <"/sys/class/block/$disk/device/model" 2>/dev/null || echo none)"
++	echo "online_cpus $(</sys/devices/system/cpu/online) fio_cpus $fio_cpus"
++	echo "fio $(fio --version)"
++	echo "runtime $RUNTIME reps $REPS jobs $JOBS iodepth $IODEPTH sink $SINK"
++} >"$OUT/env.txt"
++
++cleanup() {
++	[[ -z $mon_pid ]] || kill -TERM "$mon_pid" 2>/dev/null || true
++	sysctl -q kernel.bpf_stats_enabled="$stats_was"
++	[[ $SINK == /dev/null ]] || rm -f "$SINK"
++}
++trap cleanup EXIT
++trap 'exit 130' INT TERM
++
++# run PASS ARM TAG: one fio run under ARM (none, nvme_tp, iouring); a
++# line of cost.tsv, and with the statistics on a line of progs.tsv for
++# each program that ran.
++run() {
++	local pass=$1 arm=$2 tag=$3 before i ios iops
++	local bytes=0 lines=0 drops=0 cpu_ms=0 switches=0
++
++	[[ $SINK == /dev/null ]] || rm -f "$SINK"
++	before=$(bpftool -j prog show | jq -c '[.[].id]')
++	case $arm in
++	nvme_tp) "$BIN/nvme_tp_monitor" --disk "$disk" --jsonl "$SINK" 2>"$OUT/$tag.err" & ;;
++	iouring) "$BIN/iouring_monitor" --jsonl "$SINK" 2>"$OUT/$tag.err" & ;;
++	esac
++	if [[ $arm != none ]]; then
++		mon_pid=$!
++		for ((i = 0; i < 100; i++)); do
++			grep -q attached "$OUT/$tag.err" 2>/dev/null && break
++			kill -0 "$mon_pid" 2>/dev/null || die "the monitor did not attach: $(<"$OUT/$tag.err")"
++			sleep 0.1
++		done
++	fi
++	fio --name=stream --filename="$dev" --readonly --rw=randread --bs=4k \
++		--direct=1 --ioengine=io_uring --iodepth="$IODEPTH" \
++		--numjobs="$JOBS" --cpus_allowed="$fio_cpus" \
++		--cpus_allowed_policy=split --group_reporting --time_based \
++		--runtime="$RUNTIME" --output-format=json \
++		--output="$OUT/$tag.fio.json" >/dev/null
++	ios=$(jq -r '.jobs[0].read.total_ios' "$OUT/$tag.fio.json")
++	iops=$(jq -r '.jobs[0].read.iops | floor' "$OUT/$tag.fio.json")
++	if [[ $arm != none ]]; then
++		if [[ $pass == stats ]]; then
++			bpftool -j prog show | jq -r --argjson old "$before" \
++				--arg arm "$arm" --argjson ios "$ios" '
++				.[] | select(.id as $i | $old | index($i) | not)
++				| select((.run_cnt // 0) > 0)
++				| [$arm, .name, .run_cnt, .run_time_ns, $ios,
++				   (.recursion_misses // 0)] | @tsv' >>"$OUT/progs.tsv"
++		fi
++		# utime and stime, in ticks, and both kinds of context switch
++		cpu_ms=$(awk -v t="$tick_ms" '{ sub(/.*\) /, ""); print ($12 + $13) * t }' \
++			"/proc/$mon_pid/stat")
++		switches=$(awk '/ctxt_switches/ { n += $2 } END { print n }' \
++			"/proc/$mon_pid/status")
++		kill -TERM "$mon_pid"
++		wait "$mon_pid" || note "$arm exited $?"
++		mon_pid=
++		if [[ $SINK != /dev/null ]]; then
++			bytes=$(stat -c %s "$SINK")
++			lines=$(wc -l <"$SINK")
++			drops=$(tail -n 1 "$SINK" | jq -r .dropped)
++		else
++			drops=$(sed -n 's/.*ringbuf drops=\([0-9]*\).*/\1/p' "$OUT/$tag.err")
++			drops=${drops:--}
++		fi
++	fi
++	[[ $pass == stats ]] ||
++		printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$arm" "$ios" "$iops" \
++			"$bytes" "$lines" "$drops" "$cpu_ms" "$switches" >>"$OUT/cost.tsv"
++	note "$pass: $arm: $iops IOPS"
++}
++
++: >"$OUT/progs.tsv"
++: >"$OUT/cost.tsv"
++note "$dev, ${RUNTIME}s runs, $JOBS jobs on CPUs $fio_cpus, iodepth $IODEPTH, logs in $OUT"
++
++# The statistics add two clock reads to every program run, so the runs
++# that are timed by them give no other number.
++sysctl -q kernel.bpf_stats_enabled=1
++for arm in nvme_tp iouring; do
++	run stats "$arm" "stats-$arm"
++done
++sysctl -q kernel.bpf_stats_enabled=0
++for ((rep = 1; rep <= REPS; rep++)); do
++	for arm in none nvme_tp iouring; do
++		run cost "$arm" "cost-$arm-$rep"
++	done
++done
++
++echo
++echo "program run time, kernel.bpf_stats_enabled=1"
++awk -F'\t' '
++	BEGIN { printf "%-8s %-16s %12s %9s %9s %7s\n",
++		"arm", "program", "runs", "ns/run", "runs/I/O", "misses" }
++	{ printf "%-8s %-16s %12d %9.1f %9.3f %7d\n", $1, $2, $3, $4 / $3,
++		$3 / $5, $6 }' "$OUT/progs.tsv"
++echo
++echo "means of $REPS runs, bpf_stats off; the monitor's CPU time is its process's, per I/O of fio"
++awk -F'\t' '
++	{ n[$1]++; ios[$1] += $2; iops[$1] += $3; bytes[$1] += $4
++	  lines[$1] += $5; drops[$1] += $6; cpu[$1] += $7; sw[$1] += $8 }
++	END {
++		printf "%-8s %9s %8s %11s %11s %10s %9s %11s %9s\n", "arm", "IOPS",
++			"change", "bytes/I/O", "lines/I/O", "drops/run", "CPU ms",
++			"CPU ns/I/O", "switches"
++		split("none nvme_tp iouring", arms, " ")
++		for (a = 1; a <= 3; a++) {
++			k = arms[a]
++			printf "%-8s %9.0f %+7.1f%% %11.1f %11.2f %10.0f %9.0f %11.0f %9.0f\n",
++				k, iops[k] / n[k],
++				(iops[k] / n[k] - iops["none"] / n["none"]) * 100 /
++					(iops["none"] / n["none"]),
++				bytes[k] / ios[k], lines[k] / ios[k], drops[k] / n[k],
++				cpu[k] / n[k], cpu[k] * 1e6 / ios[k], sw[k] / n[k]
++		}
++	}' "$OUT/cost.tsv"
++echo
++echo "environment: $OUT/env.txt; each run: $OUT/cost.tsv, $OUT/progs.tsv"
+-- 
+2.53.0
+

@@ -1,0 +1,254 @@
+From 7236c66a3e033c4e41ba8de1ceb043d1194cc071 Mon Sep 17 00:00:00 2001
+From: Daniel Gomez <da.gomez@samsung.com>
+Date: Wed, 9 Dec 2026 09:14:11 +0100
+Subject: [PATCH 28/30] bincap_decode: count the lengths and the alignment of
+ each length
+
+--align says to which power of two the requests of a class are aligned,
+not how long they are, nor whether the 64 KiB ones are aligned as the
+4 KiB ones: blkalgn's histogram of I/O sizes and its alignment
+distribution per I/O size (libbpf-tools/blkalgn.c, Copyright (c) 2024
+Samsung, by Daniel Gomez).
+
+Each alignment line gains size_log2, the requests by floor(log2) of
+their length, and a line follows for each class and exact length with
+its count and the both_log2 of those requests.  A power of two alone
+would put 4 KiB and 6 KiB in one slot; blkalgn's slot for each multiple
+of the logical block is what the lines for each length are, in bytes.
+sizes and size_overflow are there for the live summary, which bounds
+the lengths it keeps; the decoder does not, and prints 0.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Signed-off-by: Daniel Gomez <da.gomez@samsung.com>
+---
+ analyzers/bincap_decode.py  | 146 +++++++++++++++++++++++-------------
+ tests/test_bincap_decode.py |  17 +++++
+ 2 files changed, 110 insertions(+), 53 deletions(-)
+
+diff --git a/analyzers/bincap_decode.py b/analyzers/bincap_decode.py
+index 40df8a1..b430755 100755
+--- a/analyzers/bincap_decode.py
++++ b/analyzers/bincap_decode.py
+@@ -460,24 +460,70 @@ def iou_summary(cap: Capture, out) -> None:
+ 
+ # ----------------------------------------------------------- alignment
+ 
+-def align_fields(gran: int, start, length, both) -> str:
+-    first = min(gran.bit_length() - 1, ALIGN_SLOTS - 1)
+-    return ('"granularity":%d,"start_aligned":%d,"len_aligned":%d,'
+-            '"both_aligned":%d,"start_log2":%s,"len_log2":%s,'
+-            '"both_log2":%s}\n'
+-            % (gran, sum(start[first:]), sum(length[first:]),
+-               sum(both[first:]), hist_json(start), hist_json(length),
+-               hist_json(both)))
+-
+-
+-def align_table(title: str, count: int, start, length, both, out) -> None:
+-    out.write(f"{title}: {count} requests\n")
+-    out.write(f"  {'bytes':>12} {'start':>12} {'length':>12} {'both':>12}\n")
+-    for slot in range(ALIGN_SLOTS):
+-        if start[slot] or length[slot] or both[slot]:
+-            label = f"{1 << slot}" + ("+" if slot == ALIGN_SLOTS - 1 else "")
+-            out.write(f"  {label:>12} {start[slot]:>12} {length[slot]:>12} "
+-                      f"{both[slot]:>12}\n")
++def size_slot(value: int) -> int:
++    """floor(log2(value)) of a length that is not zero."""
++    return min(value.bit_length() - 1, ALIGN_SLOTS - 1)
++
++
++class Alignment:
++    """What --summary --align counts for one class."""
++
++    def __init__(self):
++        self.start = [0] * ALIGN_SLOTS
++        self.length = [0] * ALIGN_SLOTS
++        self.both = [0] * ALIGN_SLOTS
++        self.size = [0] * ALIGN_SLOTS
++        self.no_offset = 0
++        self.sizes: dict[int, list] = {}    # bytes: [count, both slots]
++
++    def add(self, start: int | None, size: int) -> None:
++        """A request of size bytes, at byte start if it has a start."""
++        self.length[align_slot(size)] += 1
++        self.size[size_slot(size)] += 1
++        entry = self.sizes.get(size)
++        if entry is None:
++            entry = self.sizes[size] = [0, [0] * ALIGN_SLOTS]
++        entry[0] += 1
++        if start is None:
++            self.no_offset += 1
++            return
++        both = align_slot(start | size)
++        self.start[align_slot(start)] += 1
++        self.both[both] += 1
++        entry[1][both] += 1
++
++    @property
++    def count(self) -> int:
++        return sum(self.length)
++
++    def fields(self, gran: int) -> str:
++        """The fields of an alignment line after its count."""
++        first = min(gran.bit_length() - 1, ALIGN_SLOTS - 1)
++        return ('"granularity":%d,"start_aligned":%d,"len_aligned":%d,'
++                '"both_aligned":%d,"start_log2":%s,"len_log2":%s,'
++                '"both_log2":%s,"size_log2":%s,"sizes":%d,'
++                '"size_overflow":0}\n'
++                % (gran, sum(self.start[first:]), sum(self.length[first:]),
++                   sum(self.both[first:]), hist_json(self.start),
++                   hist_json(self.length), hist_json(self.both),
++                   hist_json(self.size), len(self.sizes)))
++
++    def table(self, title: str, out) -> None:
++        out.write(f"{title}: {self.count} requests\n")
++        out.write(f"  {'bytes':>12} {'start':>12} {'length':>12} "
++                  f"{'both':>12}\n")
++        for slot in range(ALIGN_SLOTS):
++            if self.start[slot] or self.length[slot] or self.both[slot]:
++                label = f"{1 << slot}" + ("+" if slot == ALIGN_SLOTS - 1
++                                          else "")
++                out.write(f"  {label:>12} {self.start[slot]:>12} "
++                          f"{self.length[slot]:>12} {self.both[slot]:>12}\n")
++        out.write(f"  {'size':>12} {'requests':>12}  both\n")
++        for size in sorted(self.sizes):
++            count, both = self.sizes[size]
++            parts = " ".join(f"{1 << slot}:{n}"
++                             for slot, n in enumerate(both) if n)
++            out.write(f"  {size:>12} {count:>12}  {parts}\n")
+ 
+ 
+ def nvme_align(cap: Capture, out, gran: int | None, table: bool) -> None:
+@@ -485,30 +531,27 @@ def nvme_align(cap: Capture, out, gran: int | None, table: bool) -> None:
+     of each read, write and other command that has one."""
+     lba = cap.lba_bytes
+     gran = gran or lba
+-    width = len(NVME_SUM_CLASSES)
+-    start = [[0] * ALIGN_SLOTS for _ in range(width)]
+-    length = [[0] * ALIGN_SLOTS for _ in range(width)]
+-    both = [[0] * ALIGN_SLOTS for _ in range(width)]
++    classes = [Alignment() for _ in NVME_SUM_CLASSES]
+     for (_ts, slba, _lat, nlb_zero, _control, _status, opcode, _retries,
+          _hwq, _cid) in cap.records(NVME):
+         if opcode not in NVME_RANGE:
+             continue
+-        cls = nvme_class(opcode)
+-        first = slba * lba
+-        size = (nlb_zero + 1) * lba
+-        start[cls][align_slot(first)] += 1
+-        length[cls][align_slot(size)] += 1
+-        both[cls][align_slot(first | size)] += 1
+-    for cls, name in enumerate(NVME_SUM_CLASSES):
+-        count = sum(length[cls])
++        classes[nvme_class(opcode)].add(slba * lba, (nlb_zero + 1) * lba)
++    for name, cls in zip(NVME_SUM_CLASSES, classes):
+         if table:
+-            if count:
+-                align_table(f"{cap.disk} {name}", count, start[cls],
+-                            length[cls], both[cls], out)
++            if cls.count:
++                cls.table(f"{cap.disk} {name}", out)
+             continue
+         out.write('{"event_type":"nvme_alignment","disk":"%s",'
+-                  '"op_class":"%s","count":%d,' % (cap.disk, name, count)
+-                  + align_fields(gran, start[cls], length[cls], both[cls]))
++                  '"op_class":"%s","count":%d,' % (cap.disk, name, cls.count)
++                  + cls.fields(gran))
++    for name, cls in zip(NVME_SUM_CLASSES, classes):
++        for size in sorted(cls.sizes) if not table else ():
++            count, both = cls.sizes[size]
++            out.write('{"event_type":"nvme_size_alignment","disk":"%s",'
++                      '"op_class":"%s","bytes":%d,"count":%d,'
++                      '"both_log2":%s}\n'
++                      % (cap.disk, name, size, count, hist_json(both)))
+ 
+ 
+ def iou_align(cap: Capture, out, gran: int | None, table: bool) -> None:
+@@ -516,11 +559,7 @@ def iou_align(cap: Capture, out, gran: int | None, table: bool) -> None:
+     offset and the requested bytes of each request."""
+     gran = gran or 4096
+     index = {opcode: c for c, (opcode, _, _) in enumerate(IOU_CLASSES)}
+-    width = len(IOU_CLASSES)
+-    start = [[0] * ALIGN_SLOTS for _ in range(width)]
+-    length = [[0] * ALIGN_SLOTS for _ in range(width)]
+-    both = [[0] * ALIGN_SLOTS for _ in range(width)]
+-    no_offset = [0] * width
++    classes = [Alignment() for _ in IOU_CLASSES]
+     current = (1 << 64) - 1     # offset -1: the file's position
+     for (_ts, _user_data, offset, size, _lat, _res, _tid, _iovcnt, opcode,
+          flags) in cap.records(IOU):
+@@ -529,23 +568,24 @@ def iou_align(cap: Capture, out, gran: int | None, table: bool) -> None:
+         cls = index.get(opcode)
+         if cls is None:
+             continue
+-        length[cls][align_slot(size)] += 1
+-        if offset == current:
+-            no_offset[cls] += 1
+-            continue
+-        start[cls][align_slot(offset)] += 1
+-        both[cls][align_slot(offset | size)] += 1
+-    for cls, (opcode, name, ddir) in enumerate(IOU_CLASSES):
+-        count = sum(length[cls])
++        classes[cls].add(None if offset == current else offset, size)
++    for (opcode, name, ddir), cls in zip(IOU_CLASSES, classes):
+         if table:
+-            if count:
+-                align_table(name, count, start[cls], length[cls], both[cls],
+-                            out)
++            if cls.count:
++                cls.table(name, out)
+             continue
+         out.write('{"event_type":"alignment","opcode":%d,"op_name":"%s",'
+                   '"ddir":"%s","count":%d,"no_offset":%d,'
+-                  % (opcode, name, ddir, count, no_offset[cls])
+-                  + align_fields(gran, start[cls], length[cls], both[cls]))
++                  % (opcode, name, ddir, cls.count, cls.no_offset)
++                  + cls.fields(gran))
++    for (opcode, name, ddir), cls in zip(IOU_CLASSES, classes):
++        for size in sorted(cls.sizes) if not table else ():
++            count, both = cls.sizes[size]
++            out.write('{"event_type":"size_alignment","opcode":%d,'
++                      '"op_name":"%s","ddir":"%s","bytes":%d,"count":%d,'
++                      '"no_offset":%d,"both_log2":%s}\n'
++                      % (opcode, name, ddir, size, count, count - sum(both),
++                         hist_json(both)))
+ 
+ 
+ def main(argv=None) -> int:
+diff --git a/tests/test_bincap_decode.py b/tests/test_bincap_decode.py
+index a9c38b5..cdb1572 100644
+--- a/tests/test_bincap_decode.py
++++ b/tests/test_bincap_decode.py
+@@ -177,6 +177,15 @@ class DecodeTest(unittest.TestCase):
+         self.assertEqual((write["count"], write["len_log2"][9],
+                           write["len_aligned"]), (1, 1, 0))
+         self.assertEqual(rows[2]["count"], 0)
++        self.assertEqual((read["size_log2"][12], read["size_log2"][13],
++                          read["sizes"], read["size_overflow"]), (2, 1, 2, 0))
++        sizes = [r for r in rows if r["event_type"] == "nvme_size_alignment"]
++        self.assertEqual([(r["op_class"], r["bytes"], r["count"])
++                          for r in sizes],
++                         [("read", 4096, 2), ("read", 8192, 1),
++                          ("write", 512, 1)])
++        self.assertEqual((sizes[0]["both_log2"][12], sizes[0]["both_log2"][9],
++                          sizes[1]["both_log2"][13]), (1, 1, 1))
+         # the default granularity is the LBA size
+         self.assertEqual(
+             self.lines(MODULE.nvme_align, cap, None, False)[0]["granularity"],
+@@ -287,6 +296,14 @@ class DecodeTest(unittest.TestCase):
+                          (1, 1, 1, 1))
+         # a request of no bytes has no alignment
+         self.assertEqual(rows[1]["count"], 0)
++        self.assertEqual((read["size_log2"][9], read["size_log2"][12],
++                          read["size_log2"][13], read["sizes"]), (1, 1, 1, 3))
++        sizes = [r for r in rows if r["event_type"] == "size_alignment"]
++        self.assertEqual([(r["op_name"], r["bytes"], r["count"],
++                           r["no_offset"], sum(r["both_log2"]))
++                          for r in sizes],
++                         [("READ", 512, 1, 1, 0), ("READ", 4096, 1, 0, 1),
++                          ("READ", 8192, 1, 0, 1)])
+ 
+ 
+ if __name__ == "__main__":
+-- 
+2.53.0
+

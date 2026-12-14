@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+#
+# A unit of its own, bound to the server: systemd lets an ExecStartPost=
+# of the server run to its end after the server has died.
+
+[Unit]
+Description=vLLM Server Readiness for Configuration %i
+Documentation=https://docs.vllm.ai/en/latest/serving/openai_compatible_server.html
+BindsTo=vllm@%i.service
+After=vllm@%i.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# A day of tries: the first start downloads the model.
+ExecStart=curl --fail --silent --show-error --retry 17280 --retry-delay 5 --retry-all-errors http://127.0.0.1:8200/health
+TimeoutStartSec=infinity
+LockPersonality=yes
+NoNewPrivileges=yes
+RestrictSUIDSGID=yes

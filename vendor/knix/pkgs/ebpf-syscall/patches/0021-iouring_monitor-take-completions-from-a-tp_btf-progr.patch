@@ -1,0 +1,288 @@
+From 643a74969d60bab25c85587693a027857fe47555 Mon Sep 17 00:00:00 2001
+From: Daniel Gomez <da.gomez@samsung.com>
+Date: Tue, 8 Dec 2026 09:35:54 +0100
+Subject: [PATCH 21/30] iouring_monitor: take completions from a tp_btf program
+
+The stream's completion program was a classic tracepoint program.  The
+kernel runs those from the perf handler of the tracepoint, which fills
+a perf record with every field of io_uring_complete before it calls the
+program, and the loader attaches them with perf_event_open(2), which
+needs tracefs and, at kernel.perf_event_paranoid 3, CAP_SYS_ADMIN.
+
+Attach a tp_btf program instead, which gets the tracepoint's arguments
+and nothing else.  The request of that tracepoint is a void pointer, so
+the result is loaded through bpf_rdonly_cast(), as the summary's
+completion program does.  A kernel older than v6.2 has no such kfunc
+and rejects the program: the loader then loads the skeleton again with
+the classic program, so the stream runs where it ran before.
+
+Measured, synthetic: fio 3.43, 4k random read with io_uring, 4 jobs at
+iodepth 64 pinned one per CPU, 10 s, on an nvme-loop namespace over
+null_blk in a QEMU/KVM guest with 4 vCPUs on a Ryzen 7 PRO 8700GE,
+Debian's 6.18.15 kernel, the stream written to tmpfs.  Means of 4 runs,
+and of 2 more with kernel.bpf_stats_enabled=1 for the ns per run.
+Another guest ran a benchmark on the same host throughout, so
+differences of a few percent in IOPS are within the noise.
+
+                              before          after
+  completion program     on_complete   iou_complete
+  completion, ns/run             411            345
+  prep_read, ns/run              461            446
+  kernel instructions/I/O      15029          14650  (system-wide)
+  fio IOPS                    748594         753308
+
+In a system-wide perf profile the perf handler and the record it fills
+were 0.86% of the samples, and bpf_trace_run3() in their place 0.15%.
+
+The stream now also runs as a dynamic user with CAP_BPF and
+CAP_PERFMON under systemd 262, at perf_event_paranoid 3 and 2, where it
+failed with EACCES; the man page says so.  The fallback was run by
+building the tp_btf program with a section name the kernel does not
+have, not on an old kernel.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Signed-off-by: Daniel Gomez <da.gomez@samsung.com>
+---
+ iouring_monitor.bpf.c                         | 36 ++++++--
+ iouring_monitor.c                             | 82 ++++++++++++++-----
+ man/iouring_monitor.1                         |  9 +-
+ .../iouring-monitor-overhead/README.md        |  5 +-
+ .../iouring-monitor-overhead/bench.sh         |  2 +-
+ 5 files changed, 99 insertions(+), 35 deletions(-)
+
+diff --git a/iouring_monitor.bpf.c b/iouring_monitor.bpf.c
+index 4dd12d3..b0f2c58 100644
+--- a/iouring_monitor.bpf.c
++++ b/iouring_monitor.bpf.c
+@@ -92,6 +92,10 @@ struct {
+ 
+ volatile const __u32 targ_pid = 0;   /* 0 = all pids */
+ 
++extern void *bpf_rdonly_cast(const void *obj__ign, __u32 btf_id__k) __ksym;
++#define iou_cast(ptr, type) \
++	((type *)bpf_rdonly_cast((ptr), bpf_core_type_id_kernel(type)))
++
+ static __always_inline void bump_drop(void)
+ {
+ 	__u32 k = 0;
+@@ -227,15 +231,12 @@ int BPF_PROG(prep_write_fixed, struct io_kiocb *req, const struct io_uring_sqe *
+ { return handle_intent(req, sqe, ret, 1, false); }
+ 
+ /* ---- completion: correlate by req pointer ---- */
+-SEC("tp/io_uring/io_uring_complete")
+-int on_complete(struct trace_event_raw_io_uring_complete *ctx)
++static __always_inline int handle_complete(__u64 reqp, int res)
+ {
+-	__u64 reqp = (__u64)(unsigned long)BPF_CORE_READ(ctx, req);
+ 	struct iou_inflight *fl = bpf_map_lookup_elem(&inflight, &reqp);
+ 	if (!fl)
+ 		return 0;   /* only report completions for intents we tracked */
+ 
+-	int res = BPF_CORE_READ(ctx, res);
+ 	__u64 ts = bpf_ktime_get_ns();
+ 
+ 	struct iou_event *e = bpf_ringbuf_reserve(&events, sizeof(*e), 0);
+@@ -265,6 +266,30 @@ int on_complete(struct trace_event_raw_io_uring_complete *ctx)
+ 	return 0;
+ }
+ 
++/*
++ * The loader takes this one where it loads.  The kernel calls a tp_btf
++ * program with the tracepoint's arguments; for the tp program below it
++ * first fills the tracepoint's record for perf, on every CQE of the
++ * system, whether the request is tracked or not.  The result is read
++ * from the request for the reason given at sum_complete.
++ */
++SEC("tp_btf/io_uring_complete")
++int BPF_PROG(iou_complete, void *ring __attribute__((unused)), void *req)
++{
++	if (!req)
++		return 0;
++	return handle_complete((__u64)(unsigned long)req,
++			       iou_cast(req, struct io_kiocb)->cqe.res);
++}
++
++/* For a kernel without bpf_rdonly_cast(), which came with v6.2. */
++SEC("tp/io_uring/io_uring_complete")
++int on_complete(struct trace_event_raw_io_uring_complete *ctx)
++{
++	return handle_complete((__u64)(unsigned long)BPF_CORE_READ(ctx, req),
++			       BPF_CORE_READ(ctx, res));
++}
++
+ /*
+  * ---- summary mode (--summary) ----
+  *
+@@ -281,9 +306,6 @@ int on_complete(struct trace_event_raw_io_uring_complete *ctx)
+  * nest on a CPU (the kernel skips the inner run and counts it in the
+  * program's recursion_misses), and the two programs write disjoint fields.
+  */
+-extern void *bpf_rdonly_cast(const void *obj__ign, __u32 btf_id__k) __ksym;
+-#define iou_cast(ptr, type) \
+-	((type *)bpf_rdonly_cast((ptr), bpf_core_type_id_kernel(type)))
+ 
+ /* index of sum_class[] in iouring_monitor.c */
+ enum iou_class {
+diff --git a/iouring_monitor.c b/iouring_monitor.c
+index dd8ffde..9a85e34 100644
+--- a/iouring_monitor.c
++++ b/iouring_monitor.c
+@@ -12,6 +12,7 @@
+ #include <unistd.h>
+ #include <errno.h>
+ #include <time.h>
++#include <stdarg.h>
+ #include <bpf/libbpf.h>
+ #include <bpf/bpf.h>
+ #include "iouring_monitor.skel.h"
+@@ -268,6 +269,59 @@ static int print_summary(struct iouring_monitor_bpf *skel, unsigned int pid,
+ 	return err;
+ }
+ 
++static int quiet_print(enum libbpf_print_level level, const char *fmt,
++		       va_list args)
++{
++	(void)level; (void)fmt; (void)args;
++	return 0;
++}
++
++/*
++ * Load the programs of one mode and create only the maps they use.  With
++ * btf_complete the stream's completion program is iou_complete, and what
++ * libbpf says of a failure is kept back, as the caller has on_complete
++ * to try.
++ */
++static struct iouring_monitor_bpf *open_load(unsigned int pid, int summary,
++					     int btf_complete)
++{
++	struct iouring_monitor_bpf *skel = iouring_monitor_bpf__open();
++	int quiet = !summary && btf_complete;
++	libbpf_print_fn_t old = NULL;
++	int err;
++
++	if (!skel)
++		return NULL;
++	skel->rodata->targ_pid = pid;
++
++	bpf_program__set_autoload(skel->progs.prep_read, !summary);
++	bpf_program__set_autoload(skel->progs.prep_write, !summary);
++	bpf_program__set_autoload(skel->progs.prep_readv, !summary);
++	bpf_program__set_autoload(skel->progs.prep_writev, !summary);
++	bpf_program__set_autoload(skel->progs.prep_read_fixed, !summary);
++	bpf_program__set_autoload(skel->progs.prep_write_fixed, !summary);
++	bpf_program__set_autoload(skel->progs.iou_complete, !summary && btf_complete);
++	bpf_program__set_autoload(skel->progs.on_complete, !summary && !btf_complete);
++	bpf_program__set_autoload(skel->progs.sum_submit, summary);
++	bpf_program__set_autoload(skel->progs.sum_complete, summary);
++	bpf_map__set_autocreate(skel->maps.events, !summary);
++	bpf_map__set_autocreate(skel->maps.inflight, !summary);
++	bpf_map__set_autocreate(skel->maps.dropcnt, !summary);
++	bpf_map__set_autocreate(skel->maps.starts, summary);
++	bpf_map__set_autocreate(skel->maps.stats, summary);
++
++	if (quiet)
++		old = libbpf_set_print(quiet_print);
++	err = iouring_monitor_bpf__load(skel);
++	if (quiet)
++		libbpf_set_print(old);
++	if (err) {
++		iouring_monitor_bpf__destroy(skel);
++		return NULL;
++	}
++	return skel;
++}
++
+ int main(int argc, char **argv)
+ {
+ 	unsigned int pid = 0;
+@@ -289,31 +343,15 @@ int main(int argc, char **argv)
+ 	out = stdout;
+ 	if (jsonl) { out = fopen(jsonl, "w"); if (!out) { perror("fopen jsonl"); return 1; } }
+ 
+-	struct iouring_monitor_bpf *skel = iouring_monitor_bpf__open();
+-	if (!skel) { fprintf(stderr, "open failed\n"); return 1; }
+-	skel->rodata->targ_pid = pid;
+-
+-	/* load the programs of one mode and create only the maps they use */
+-	bpf_program__set_autoload(skel->progs.prep_read, !summary);
+-	bpf_program__set_autoload(skel->progs.prep_write, !summary);
+-	bpf_program__set_autoload(skel->progs.prep_readv, !summary);
+-	bpf_program__set_autoload(skel->progs.prep_writev, !summary);
+-	bpf_program__set_autoload(skel->progs.prep_read_fixed, !summary);
+-	bpf_program__set_autoload(skel->progs.prep_write_fixed, !summary);
+-	bpf_program__set_autoload(skel->progs.on_complete, !summary);
+-	bpf_program__set_autoload(skel->progs.sum_submit, summary);
+-	bpf_program__set_autoload(skel->progs.sum_complete, summary);
+-	bpf_map__set_autocreate(skel->maps.events, !summary);
+-	bpf_map__set_autocreate(skel->maps.inflight, !summary);
+-	bpf_map__set_autocreate(skel->maps.dropcnt, !summary);
+-	bpf_map__set_autocreate(skel->maps.starts, summary);
+-	bpf_map__set_autocreate(skel->maps.stats, summary);
+-
+-	if (iouring_monitor_bpf__load(skel)) {
++	/* The stream takes the tp_btf completion program where the kernel
++	 * loads it, and the tp one where it does not. */
++	struct iouring_monitor_bpf *skel = open_load(pid, summary, 1);
++	if (!skel && !summary)
++		skel = open_load(pid, summary, 0);
++	if (!skel) {
+ 		fprintf(stderr, "load failed (%s). Need root + BTF + io_uring kernel.\n",
+ 			summary ? "io_uring_submit_req / io_uring_complete tp_btf"
+ 				: "io_prep_* fexit / io_uring_complete tp");
+-		iouring_monitor_bpf__destroy(skel);
+ 		return 1;
+ 	}
+ 	if (iouring_monitor_bpf__attach(skel)) {
+diff --git a/man/iouring_monitor.1 b/man/iouring_monitor.1
+index 91d75c0..3d009bf 100644
+--- a/man/iouring_monitor.1
++++ b/man/iouring_monitor.1
+@@ -226,10 +226,13 @@ CapabilityBoundingSet=CAP_BPF CAP_PERFMON
+ AmbientCapabilities=CAP_BPF CAP_PERFMON
+ .EE
+ .PP
+-Stream mode needs the same two, and one of its programs
+-attaches through
++Stream mode needs the same two and runs as any user as well, on a kernel
++with
++.BR bpf_rdonly_cast (),
++v6.2.
++Before that its completion program attaches through
+ .BR perf_event_open (2).
+-It reads tracefs, which belongs to root, and where
++It then reads tracefs, which belongs to root, and where
+ .B kernel.perf_event_paranoid
+ is 3, a level Debian's kernels add, it needs CAP_SYS_ADMIN in place of
+ the two.
+diff --git a/tools/reproduce/iouring-monitor-overhead/README.md b/tools/reproduce/iouring-monitor-overhead/README.md
+index ed1880c..cc1e349 100644
+--- a/tools/reproduce/iouring-monitor-overhead/README.md
++++ b/tools/reproduce/iouring-monitor-overhead/README.md
+@@ -127,8 +127,9 @@ how much of it a request runs, and nothing of the helpers it calls.
+ 
+ `bpftool prog profile` attaches an fentry and an fexit program to one BPF
+ program and reads perf counters in both. The pass profiles the two
+-programs this workload runs in each mode (`prep_read` and `on_complete`
+-for the stream, `sum_submit` and `sum_complete` for the summary), first
++programs this workload runs in each mode (`prep_read` and `iou_complete`
++for the stream, or `on_complete` on a kernel that does not load that one,
++`sum_submit` and `sum_complete` for the summary), first
+ for cycles and instructions and then for last-level-cache, iTLB and dTLB
+ misses, since bpftool takes four metrics at most. The table gives each
+ counter's total, the program's runs, their quotient, and `counted_pct`:
+diff --git a/tools/reproduce/iouring-monitor-overhead/bench.sh b/tools/reproduce/iouring-monitor-overhead/bench.sh
+index 767049a..52700d0 100755
+--- a/tools/reproduce/iouring-monitor-overhead/bench.sh
++++ b/tools/reproduce/iouring-monitor-overhead/bench.sh
+@@ -271,7 +271,7 @@ if has_pass profile; then
+ 		for mode in stream summary; do
+ 			# fio issues IORING_OP_READ here, so only these two run
+ 			case $mode in
+-			stream) hot="prep_read on_complete" ;;
++			stream) hot="prep_read iou_complete on_complete" ;;
+ 			summary) hot="sum_submit sum_complete" ;;
+ 			esac
+ 			for s in "${!PROFILE_SETS[@]}"; do
+-- 
+2.53.0
+

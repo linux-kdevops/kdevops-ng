@@ -13,6 +13,7 @@
 # Reference: https://nixos.org/manual/nixpkgs/stable/#chap-overlays
 final: prev:
 prev.lib.composeManyExtensions [
+  (import ./bpftools/overlay.nix)
   (import ./fio/overlay.nix)
   (import ./xfstests/overlay.nix)
   (import ./xfsprogs/overlay.nix)

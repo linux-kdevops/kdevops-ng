@@ -1,0 +1,147 @@
+From e4d18bb86d279e4e381e808d30b509816470ce32 Mon Sep 17 00:00:00 2001
+From: Daniel Gomez <da.gomez@samsung.com>
+Date: Tue, 8 Dec 2026 09:33:08 +0100
+Subject: [PATCH 18/30] nvme_tp_monitor: read the ring on a timer, with no
+ wakeup per record
+
+bpf_ringbuf_submit() with no flags wakes the reader whenever the reader
+has caught up, through an irq_work.  A reader that keeps up, which the
+stream's now does, is therefore woken for nearly every record: 79493
+context switches of the monitor in a 10 s run, and the cost of queuing
+the wakeup in each of the two programs of every command.
+
+Submit with BPF_RB_NO_WAKEUP, the batching Documentation/bpf/ringbuf.rst
+describes, and have the loader read the ring with
+ring_buffer__consume() on a timer instead of sleeping in
+ring_buffer__poll(): 1 ms after a read that found records and 10 ms
+after one that found none.  The 8 MiB of the ring hold 10 ms of records
+up to 7 million commands a second.  On a signal or at the end of --dur
+the loader detaches the programs and reads once more, so the records of
+the last period are written.  The summary modes do not use the ring and
+do not change.
+
+Measured, synthetic: fio 3.43, 4k random read with io_uring, 4 jobs at
+iodepth 64 pinned one per CPU, 10 s, on an nvme-loop namespace over
+null_blk in a QEMU/KVM guest with 4 vCPUs on a Ryzen 7 PRO 8700GE,
+Debian's 6.18.15 kernel, the stream written to tmpfs.  Means of 4 runs,
+and of 2 more with kernel.bpf_stats_enabled=1 for the ns per run, in
+another boot of the guest than the numbers of the changes before this
+one.  Another guest ran a benchmark on the same host throughout.
+
+                                  before     after
+  nvme_setup, ns/run                 379       275
+  nvme_complete, ns/run              422       267
+  monitor, CPU ns/I/O                776       356
+  monitor, context switches/run    79493     12636
+  runs that dropped records       0 of 4    0 of 4
+  fio IOPS                        613434    755669
+
+With no monitor the same runs gave 822168 IOPS and with the stream as
+it was before these changes 605976: it cost 26.3% of them and costs
+8.1% now.
+
+A period of 10 ms whatever the read found was measured too, in a third
+boot, and gave 741731 IOPS where this gave 763942; in a fourth, with 3
+fio jobs and a CPU left to the monitor, 566336 where this gave 643549.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Signed-off-by: Daniel Gomez <da.gomez@samsung.com>
+---
+ man/nvme_tp_monitor.1 |  5 +++++
+ nvme_tp_monitor.bpf.c |  9 +++++++--
+ nvme_tp_monitor.c     | 16 +++++++++++++++-
+ 3 files changed, 27 insertions(+), 3 deletions(-)
+
+diff --git a/man/nvme_tp_monitor.1 b/man/nvme_tp_monitor.1
+index a6e7b2b..7c7de66 100644
+--- a/man/nvme_tp_monitor.1
++++ b/man/nvme_tp_monitor.1
+@@ -51,6 +51,11 @@ The completion hook looks up and deletes that entry, computes latency in the
+ kernel, and emits the completion record through the ring buffer.  Require the
+ final loss record to be zero before calling the stream complete.
+ .PP
++The programs do not wake the monitor.  It reads the ring buffer a
++millisecond after a read that found records and 10 milliseconds after one
++that found none, so a record is written up to that long after its command,
++and a monitor with nothing to read still wakes a hundred times a second.
++.PP
+ The tracepoints do not carry an io_uring
+ .B user_data
+ cookie.  Use kvio's offset-and-time join to attribute a command to an object,
+diff --git a/nvme_tp_monitor.bpf.c b/nvme_tp_monitor.bpf.c
+index b8a35dd..92619a0 100644
+--- a/nvme_tp_monitor.bpf.c
++++ b/nvme_tp_monitor.bpf.c
+@@ -140,6 +140,11 @@ struct inflight_val {
+ 	char  disk[16];
+ };
+ 
++/* Records are submitted with BPF_RB_NO_WAKEUP: the loader reads the ring
++ * on a timer.  Left to itself the kernel wakes the reader from each
++ * submit that finds the ring read up to that record, so a reader that
++ * keeps up is woken, and the submitting CPU interrupted, each time it
++ * has emptied the ring.  See Documentation/bpf/ringbuf.rst. */
+ struct {
+ 	__uint(type, BPF_MAP_TYPE_RINGBUF);
+ 	__uint(max_entries, 8 * 1024 * 1024);
+@@ -247,7 +252,7 @@ int BPF_PROG(nvme_setup, struct request *req, struct nvme_command *cmd)
+ 	}
+ 	e->hwq = req->mq_hctx->queue_num;
+ 	e->cid = req->tag;
+-	bpf_ringbuf_submit(e, 0);
++	bpf_ringbuf_submit(e, BPF_RB_NO_WAKEUP);
+ 	return 0;
+ }
+ 
+@@ -291,7 +296,7 @@ int BPF_PROG(nvme_complete, struct request *req)
+ 	__u64 pdu = (__u64)(unsigned long)req + bpf_core_type_size(struct request);
+ 	e->status = BPF_CORE_READ((struct nvme_request *)pdu, status);
+ 	e->retries = BPF_CORE_READ((struct nvme_request *)pdu, retries);
+-	bpf_ringbuf_submit(e, 0);
++	bpf_ringbuf_submit(e, BPF_RB_NO_WAKEUP);
+ 	bpf_map_delete_elem(&inflight, &key);
+ 	return 0;
+ }
+diff --git a/nvme_tp_monitor.c b/nvme_tp_monitor.c
+index 7d5b56f..7161499 100644
+--- a/nvme_tp_monitor.c
++++ b/nvme_tp_monitor.c
+@@ -150,6 +150,12 @@ static unsigned long long data_len_of(const struct tp_cmd_event *e,
+  * name of 16, an opcode name of 12 and 13 numbers of at most 20 digits. */
+ #define LINE_MAX_BYTES 1024
+ #define DISK_NAME_BYTES 16
++/* The ring is read this long after a read that found records, and ten
++ * times as long after one that found none.  Its 8 MiB hold the 10 ms an
++ * idle reader can be late up to 800 MB/s, which is 7 million commands a
++ * second at the 120 bytes a command and its completion take. */
++#define READ_PERIOD_NS 1000000L
++#define IDLE_PERIOD_NS (10 * READ_PERIOD_NS)
+ 
+ static int handle_event(void *ctx, void *data, size_t sz)
+ {
+@@ -639,13 +645,21 @@ int main(int argc, char **argv)
+ 	emit_anchor();
+ 	time_t t0 = time(NULL), last_anchor = t0;
+ 	while (!stop) {
+-		int n = ring_buffer__poll(rb, 200);
++		/* The programs do not wake a reader; see the events map. */
++		int n = ring_buffer__consume(rb);
++		const struct timespec nap = {
++			.tv_nsec = n > 0 ? READ_PERIOD_NS : IDLE_PERIOD_NS,
++		};
+ 		if (n < 0 && n != -EINTR) break;
+ 		time_t now = time(NULL);
+ 		if (difftime(now, last_anchor) >= 10) { emit_anchor(); last_anchor = now; }
+ 		if (dur && difftime(now, t0) >= dur) break;
++		nanosleep(&nap, NULL);
+ 	}
+ 	sd_notify_stopping("nvme_tp_monitor");
++	/* what was submitted since the last read */
++	nvme_tp_monitor_bpf__detach(skel);
++	ring_buffer__consume(rb);
+ 	ring_buffer__free(rb);
+ 	fprintf(out,
+ 		"{\"event_type\":\"drops\",\"dropped\":%llu,"
+-- 
+2.53.0
+

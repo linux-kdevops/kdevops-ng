@@ -39,5 +39,6 @@ pkgs: {
   nvme-bpf = pkgs.callPackage ./nvme-bpf/package.nix { };
   pynfs = pkgs.callPackage ./pynfs/package.nix { };
   systing = pkgs.callPackage ./systing/package.nix { };
+  vllm = pkgs.callPackage ./vllm/package.nix { };
   xnvme = pkgs.callPackage ./xnvme/package.nix { };
 }

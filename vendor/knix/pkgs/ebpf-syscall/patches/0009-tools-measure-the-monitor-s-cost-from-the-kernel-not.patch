@@ -1,0 +1,563 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Daniel Gomez <da.gomez@samsung.com>
+Date: Mon, 7 Dec 2026 23:26:14 +0100
+Subject: [PATCH] tools: measure the monitor's cost from the kernel, not from
+ IOPS alone
+
+The recipe compared fio's IOPS with and without the monitor and
+divided run_time_ns by run_cnt. An IOPS difference is only as fine as
+two runs repeat and says nothing of where the cost is, and the run
+time is the program alone, clock reads included. The kernel, bpftool
+and perf can say more, and each needs its own runs because each
+changes what the others would read.
+
+Run four passes, any subset with PASSES:
+
+- iops: as before, with each arm's spread beside its mean, so that a
+  change smaller than the spread is seen for what it is.
+- stats: with kernel.bpf_stats_enabled=1, the run time per run and the
+  recursion misses of each program, which __bpf_prog_run() and
+  bpf_prog_inc_misses_counter() keep per program; fio's total_ios
+  beside the monitor's commands_seen and dropped; and, from bpftool
+  prog dump xlated and jited, the instructions each program has after
+  the verifier and after the JIT and the calls left in it.
+- profile: bpftool prog profile on each program, for cycles,
+  instructions, L1 data loads, last-level cache misses and TLB misses
+  per run. bpftool takes at most four counters at a time
+  (MAX_NUM_PROFILE_METRICS, src/prog.c); the pass asks for two, so
+  that they need not be multiplexed.
+- perf: perf stat -a -C on fio's CPUs for cycles, instructions and
+  cache misses per I/O, each arm less the arm with no monitor.
+
+Pin fio with cpus_allowed, one CPU a job, so that perf has CPUs to
+count; refuse to start when a program or a trace event is already on
+an nvme tracepoint, since the arm with no monitor is every pass's
+floor; select the monitor's programs among those loaded since it
+started, not by name alone; and record the kernel, the disk, its queue
+count, the governor and the tool versions in env.txt. The profile and
+perf passes say why and go on where bpftool or the machine cannot do
+them.
+
+The stats and perf passes drop fio's ramp so that its count and the
+monitor's cover the same run.
+
+The script passes shellcheck, and its control flow and tables were run
+with fio, bpftool, perf, sysctl and the monitor replaced by scripts
+that print made-up figures. It needs root and was not run against a
+device, so no pass has met a real bpftool, perf or kernel.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Signed-off-by: Daniel Gomez <da.gomez@samsung.com>
+---
+ tools/reproduce/nvme-tp-overhead/bench.sh | 416 +++++++++++++++++-----
+ 1 file changed, 332 insertions(+), 84 deletions(-)
+
+diff --git a/tools/reproduce/nvme-tp-overhead/bench.sh b/tools/reproduce/nvme-tp-overhead/bench.sh
+index 96fd1ea..72d9dd7 100755
+--- a/tools/reproduce/nvme-tp-overhead/bench.sh
++++ b/tools/reproduce/nvme-tp-overhead/bench.sh
+@@ -2,42 +2,48 @@
+ # SPDX-License-Identifier: Apache-2.0
+ #
+ # What nvme_tp_monitor costs a 4k random read: fio with no monitor,
+-# with the stream and with --summary, at one job and at four.
++# with the stream and with --summary, at one job and at four, measured
++# in four passes.  README.md says what each number does and does not
++# tell.
+ #
+ #   sudo tools/reproduce/nvme-tp-overhead/bench.sh /dev/nvme1n1
+ #
+ # fio runs with --readonly and only reads; nothing writes to the device.
+ #
+-# Each arm runs twice over.  The IOPS runs keep kernel.bpf_stats_enabled
+-# off, because the two clock reads it adds to every program run are a
+-# cost of the measurement, not of the monitor.  The ns runs turn it on
+-# and divide run_time_ns by run_cnt for each attached program.
+-#
+ # Environment:
+ #   MONITOR   the nvme_tp_monitor binary       (./nvme_tp_monitor)
++#   PASSES    the passes to run                ("iops stats profile perf")
+ #   RUNTIME   seconds of each fio run          (30)
+-#   RAMP      seconds fio discards first       (5)
+-#   REPS      IOPS runs per arm, interleaved   (3)
++#   RAMP      seconds the iops pass discards   (5)
++#   REPS      iops runs per arm, interleaved   (3)
+ #   IODEPTH   io_uring queue depth per job     (64)
+ #   JOBS      job counts to run                ("1 4")
++#   CPUS      CPUs fio is pinned to, one a job (the first online ones)
++#   SLICE     seconds of each bpftool profile  (5)
++#   EVENTS    perf stat events                 (cycles,instructions,cache-misses)
+ #   OUT       directory for the logs           (a new one under $TMPDIR)
+ set -euo pipefail
+ 
+ usage() {
+-	sed -n '3,22p' "$0" | sed 's/^# \{0,1\}//' >&2
++	sed -n '3,24p' "$0" | sed 's/^# \{0,1\}//' >&2
+ 	exit 2
+ }
+ 
+ [[ $# -eq 1 ]] || usage
+ dev=$1
+ MONITOR=${MONITOR:-./nvme_tp_monitor}
++PASSES=${PASSES:-iops stats profile perf}
+ RUNTIME=${RUNTIME:-30}
+ RAMP=${RAMP:-5}
+ REPS=${REPS:-3}
+ IODEPTH=${IODEPTH:-64}
+ JOBS=${JOBS:-1 4}
++SLICE=${SLICE:-5}
++EVENTS=${EVENTS:-cycles,instructions,cache-misses}
+ 
+ die() { echo "bench: $*" >&2; exit 1; }
++note() { echo "bench: $*" >&2; }
++want() { [[ " $PASSES " == *" $1 "* ]]; }
+ 
+ [[ $EUID -eq 0 ]] || die "run as root: the monitor loads BPF programs"
+ [[ -b $dev ]] || die "$dev is not a block device"
+@@ -51,12 +57,77 @@ dev=/dev/$disk
+ for tool in fio bpftool jq awk; do
+ 	command -v "$tool" >/dev/null || die "$tool is not installed"
+ done
++for pass in $PASSES; do
++	case $pass in
++	iops | stats | profile | perf) ;;
++	*) die "unknown pass $pass" ;;
++	esac
++done
++if want perf && ! command -v perf >/dev/null; then
++	note "perf is not installed; skipping the perf pass"
++	PASSES=${PASSES//perf/}
++fi
++
++# One CPU a job, so that perf can count the CPUs the jobs run on.
++maxjobs=0
++for jobs in $JOBS; do
++	((jobs > maxjobs)) && maxjobs=$jobs
++done
++expand_cpus() {
++	local part lo hi i
++	local IFS=,
++
++	for part in $1; do
++		lo=${part%-*}
++		hi=${part#*-}
++		for ((i = lo; i <= hi; i++)); do
++			echo "$i"
++		done
++	done
++}
++mapfile -t cpus < <(expand_cpus "${CPUS:-$(</sys/devices/system/cpu/online)}")
++((${#cpus[@]} >= maxjobs)) ||
++	die "$maxjobs jobs need $maxjobs CPUs; CPUS names ${#cpus[@]}"
++cpus_for() {
++	local IFS=,
++
++	echo "${cpus[*]:0:$1}"
++}
++
++# The floor is the tracepoint with nothing on it.
++if bpftool -j link show 2>/dev/null |
++	jq -e 'any(.[]; (.tp_name // "") | startswith("nvme_"))' >/dev/null; then
++	die "a BPF program is already attached to an nvme tracepoint"
++fi
++for t in /sys/kernel/tracing /sys/kernel/debug/tracing; do
++	for e in "$t"/events/nvme/nvme_setup_cmd "$t"/events/nvme/nvme_complete_rq; do
++		[[ -r $e/enable ]] || continue
++		[[ $(<"$e/enable") == 0 ]] || die "$e is enabled"
++	done
++done
+ 
+ OUT=${OUT:-$(mktemp -d "${TMPDIR:-/tmp}/nvme-tp-overhead.XXXXXX")}
+ mkdir -p "$OUT"
+ stats_was=$(sysctl -n kernel.bpf_stats_enabled)
+ mon_pid=
+ tail_pid=
++fio_pid=
++
++sysfs() { cat "$1" 2>/dev/null || echo none; }
++{
++	echo "kernel $(uname -r) $(uname -m)"
++	echo "disk $disk $(sysfs "/sys/class/block/$disk/device/model" | tr -s ' ')"
++	echo "hw_queues $(find "/sys/class/block/$disk/mq" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l)"
++	echo "online_cpus $(</sys/devices/system/cpu/online)"
++	echo "fio_cpus $(cpus_for "$maxjobs")"
++	echo "governor $(sysfs "/sys/devices/system/cpu/cpu${cpus[0]}/cpufreq/scaling_governor")"
++	echo "wbt_lat_usec $(sysfs "/sys/class/block/$disk/queue/wbt_lat_usec")"
++	echo "scheduler $(sysfs "/sys/class/block/$disk/queue/scheduler")"
++	echo "fio $(fio --version)"
++	echo "bpftool $(bpftool version | tr '\n' ' ')"
++	echo "passes $PASSES"
++	echo "runtime $RUNTIME ramp $RAMP reps $REPS iodepth $IODEPTH jobs $JOBS"
++} >"$OUT/env.txt"
+ 
+ stop_monitor() {
+ 	[[ -n $mon_pid ]] || return 0
+@@ -70,19 +141,37 @@ stop_monitor() {
+ }
+ 
+ cleanup() {
++	if [[ -n $fio_pid ]]; then
++		kill -TERM "$fio_pid" 2>/dev/null || true
++		wait "$fio_pid" 2>/dev/null || true
++	fi
+ 	stop_monitor
+ 	sysctl -q kernel.bpf_stats_enabled="$stats_was"
+ }
+ trap cleanup EXIT
+ trap 'exit 130' INT TERM
+ 
++# The monitor's programs, by the names it gives them, among those loaded
++# since start_monitor: id, name, run_cnt, run_time_ns, recursion_misses.
++prog_names='["nvme_setup", "nvme_complete", "nvme_sum_cast", "nvme_sum_probe"]'
++progs_before='[]'
++monitor_progs() {
++	bpftool -j prog show | jq -r --argjson old "$progs_before" \
++		--argjson names "$prog_names" '
++		.[] | select(.name as $n | $names | index($n))
++		| select(.id as $i | $old | index($i) | not)
++		| [.id, .name, (.run_cnt // 0), (.run_time_ns // 0),
++		   (.recursion_misses // 0)] | @tsv'
++}
++
+ # start_monitor ARM TAG: attach and leave the pid in mon_pid.  The stream
+-# is some gigabytes at these rates, so it goes through a FIFO to a tail
+-# that keeps the last line, the drops record.
++# goes through a FIFO to a tail that keeps its last line, the drops
++# record, so that the run does not fill the disk with the rest.
+ start_monitor() {
+ 	local arm=$1 tag=$2 i
+ 	local err=$OUT/$tag.stderr
+ 
++	progs_before=$(bpftool -j prog show | jq -c '[.[].id]')
+ 	case $arm in
+ 	stream)
+ 		rm -f "$OUT/$tag.fifo"
+@@ -106,96 +195,255 @@ start_monitor() {
+ 	die "the monitor did not attach ($arm)"
+ }
+ 
+-# The monitor's programs, by the names it gives them.
+-prog_stats() {
+-	bpftool -j prog show | jq -r '
+-		.[] | select(.name == "nvme_setup" or .name == "nvme_complete" or
+-			     .name == "nvme_sum_cast" or .name == "nvme_sum_probe")
+-		| [.name, (.run_cnt // 0), (.run_time_ns // 0)] | @tsv'
+-}
++# The monitor's own count of the run, from its drops record:
++# commands_seen and dropped.
++monitor_counts() {
++	local arm=$1 tag=$2 f=$OUT/$2.drops.json
+ 
+-run_fio() {
+-	local jobs=$1 tag=$2
++	[[ $arm == stream ]] || f=$OUT/$tag.summary.jsonl
++	jq -r 'select(.event_type == "drops") |
++		[.commands_seen, .dropped] | @tsv' "$f" 2>/dev/null || true
++}
+ 
+-	fio --name=overhead --filename="$dev" --readonly --rw=randread \
+-		--bs=4k --direct=1 --ioengine=io_uring --iodepth="$IODEPTH" \
+-		--numjobs="$jobs" --group_reporting --time_based \
+-		--runtime="$RUNTIME" --ramp_time="$RAMP" \
+-		--output-format=json --output="$OUT/$tag.fio.json" >/dev/null
+-	jq -r '.jobs[0].read.iops' "$OUT/$tag.fio.json"
++# fio_cmd JOBS TAG RAMP RUNTIME: leave the command in fio_argv.
++fio_cmd() {
++	fio_argv=(fio --name=overhead --filename="$dev" --readonly --rw=randread
++		--bs=4k --direct=1 --ioengine=io_uring --iodepth="$IODEPTH"
++		--numjobs="$1" --cpus_allowed="$(cpus_for "$1")"
++		--cpus_allowed_policy=split --group_reporting --time_based
++		--runtime="$4" --ramp_time="$3"
++		--output-format=json --output="$OUT/$2.fio.json")
+ }
++fio_field() { jq -r ".jobs[0].read.$2" "$OUT/$1.fio.json"; }
+ 
+ iops=$OUT/iops.tsv
+-ns=$OUT/ns.tsv
++stats=$OUT/stats.tsv
++counts=$OUT/counts.tsv
++insns=$OUT/insns.tsv
++profile=$OUT/profile.tsv
++perf=$OUT/perf.tsv
+ : >"$iops"
+-: >"$ns"
++: >"$stats"
++: >"$counts"
++: >"$insns"
++: >"$profile"
++: >"$perf"
+ 
+-echo "bench: $dev, ${RUNTIME}s runs after ${RAMP}s, iodepth $IODEPTH, logs in $OUT" >&2
++note "$dev, ${RUNTIME}s runs, iodepth $IODEPTH, fio on CPUs $(cpus_for "$maxjobs"), logs in $OUT"
++hwq=$(awk '$1 == "hw_queues" { print $2 }' "$OUT/env.txt")
++((hwq >= $(nproc))) ||
++	note "$disk has $hwq hardware queues for $(nproc) CPUs: a completion can run on a CPU fio is not pinned to"
+ 
+-sysctl -q kernel.bpf_stats_enabled=0
+-for jobs in $JOBS; do
+-	for ((rep = 1; rep <= REPS; rep++)); do
+-		for arm in none stream summary; do
+-			tag=iops-j$jobs-$arm-$rep
+-			[[ $arm == none ]] || start_monitor "$arm" "$tag"
+-			v=$(run_fio "$jobs" "$tag")
++# Pass 1.  What the workload loses.  The statistics stay off: the two
++# clock reads they add to every program run are a cost of the
++# measurement, not of the monitor.
++if want iops; then
++	sysctl -q kernel.bpf_stats_enabled=0
++	for jobs in $JOBS; do
++		for ((rep = 1; rep <= REPS; rep++)); do
++			for arm in none stream summary; do
++				tag=iops-j$jobs-$arm-$rep
++				[[ $arm == none ]] || start_monitor "$arm" "$tag"
++				fio_cmd "$jobs" "$tag" "$RAMP" "$RUNTIME"
++				"${fio_argv[@]}" >/dev/null
++				stop_monitor
++				v=$(fio_field "$tag" iops)
++				printf '%s\t%s\t%s\t%s\n' "$jobs" "$arm" "$rep" "$v" >>"$iops"
++				note "iops: jobs=$jobs $arm run $rep: $v IOPS"
++			done
++		done
++	done
++fi
++
++# Pass 2.  What a program run takes, by the kernel's own clock, and
++# what the kernel made of the program.  No ramp, so that fio's count
++# and the monitor's are of the same run.
++if want stats; then
++	sysctl -q kernel.bpf_stats_enabled=1
++	for jobs in $JOBS; do
++		for arm in stream summary; do
++			tag=stats-j$jobs-$arm
++			start_monitor "$arm" "$tag"
++			fio_cmd "$jobs" "$tag" 0 "$RUNTIME"
++			"${fio_argv[@]}" >/dev/null
++			monitor_progs >"$OUT/$tag.progs.tsv"
++			while IFS=$'\t' read -r id name cnt time misses; do
++				printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$jobs" "$arm" \
++					"$name" "$cnt" "$time" "$misses" >>"$stats"
++				grep -q "^$name	" "$insns" && continue
++				x=$OUT/$name.xlated
++				j=$OUT/$name.jited
++				bpftool prog dump xlated id "$id" >"$x" 2>/dev/null || true
++				bpftool prog dump jited id "$id" >"$j" 2>/dev/null || true
++				printf '%s\t%s\t%s\t%s\t%s\n' "$name" \
++					"$(grep -cE '^ *[0-9]+: \(' "$x" || true)" \
++					"$(grep -cE '^ *[0-9]+: \(85\) call' "$x" || true)" \
++					"$(grep -cE '^ *[0-9a-f]+:	' "$j" || true)" \
++					"$(bpftool -j prog show id "$id" |
++						jq -r '.bytes_jited // 0')" >>"$insns"
++			done <"$OUT/$tag.progs.tsv"
+ 			stop_monitor
+-			printf '%s\t%s\t%s\t%s\n' "$jobs" "$arm" "$rep" "$v" >>"$iops"
+-			echo "bench: jobs=$jobs $arm run $rep: $v IOPS" >&2
++			printf '%s\t%s\t%s\t%s\n' "$jobs" "$arm" \
++				"$(fio_field "$tag" total_ios)" \
++				"$(monitor_counts "$arm" "$tag")" >>"$counts"
++			note "stats: jobs=$jobs $arm done"
+ 		done
+ 	done
+-done
++	sysctl -q kernel.bpf_stats_enabled="$stats_was"
++fi
+ 
+-sysctl -q kernel.bpf_stats_enabled=1
+-for jobs in $JOBS; do
+-	for arm in stream summary; do
+-		tag=ns-j$jobs-$arm
+-		start_monitor "$arm" "$tag"
+-		run_fio "$jobs" "$tag" >/dev/null
+-		prog_stats | while IFS=$'\t' read -r name cnt time; do
+-			printf '%s\t%s\t%s\t%s\t%s\n' \
+-				"$jobs" "$arm" "$name" "$cnt" "$time" >>"$ns"
++# Pass 3.  Hardware counters over each program run, two at a time so
++# that they are not multiplexed.  bpftool wraps the program in an entry
++# and an exit program of its own, so nothing else is read from this
++# run.
++if want profile; then
++	sysctl -q kernel.bpf_stats_enabled=0
++	sets=("cycles instructions" "l1d_loads llc_misses" "itlb_misses dtlb_misses")
++	for jobs in $JOBS; do
++		for arm in stream summary; do
++			tag=profile-j$jobs-$arm
++			nprogs=1
++			[[ $arm == summary ]] || nprogs=2
++			start_monitor "$arm" "$tag"
++			fio_cmd "$jobs" "$tag" 0 $((nprogs * ${#sets[@]} * (SLICE + 1) + 5))
++			"${fio_argv[@]}" >/dev/null &
++			fio_pid=$!
++			sleep 2
++			while IFS=$'\t' read -r id name _; do
++				n=0
++				for set in "${sets[@]}"; do
++					f=$OUT/$tag.$name.$((n++)).json
++					# shellcheck disable=SC2086 # the set is a word list
++					bpftool -j prog profile id "$id" duration "$SLICE" \
++						$set >"$f" 2>"$f.err" || true
++					if ! jq -e 'type == "array"' "$f" >/dev/null 2>&1; then
++						note "profile: $name: $(jq -r '.error? // empty' "$f" 2>/dev/null) $(head -n 1 "$f.err")"
++						break
++					fi
++					jq -r --arg j "$jobs" --arg a "$arm" --arg n "$name" '
++						.[] | [$j, $a, $n, .metric, .run_cnt, .value,
++						       .enabled, .running] | @tsv' "$f" >>"$profile"
++				done
++			done < <(monitor_progs)
++			wait "$fio_pid" || true
++			fio_pid=
++			stop_monitor
++			note "profile: jobs=$jobs $arm done"
+ 		done
+-		stop_monitor
+ 	done
+-done
++fi
++
++# Pass 4.  Everything the CPUs under fio do, per I/O, with nothing on
++# the tracepoint and with each monitor.  No ramp, so that the counters
++# and fio's count cover the same run.
++if want perf; then
++	sysctl -q kernel.bpf_stats_enabled=0
++	for jobs in $JOBS; do
++		for arm in none stream summary; do
++			tag=perf-j$jobs-$arm
++			[[ $arm == none ]] || start_monitor "$arm" "$tag"
++			fio_cmd "$jobs" "$tag" 0 "$RUNTIME"
++			if ! perf stat -a -C "$(cpus_for "$jobs")" -e "$EVENTS" \
++				-x '	' -o "$OUT/$tag.perf" -- "${fio_argv[@]}" >/dev/null; then
++				stop_monitor
++				note "perf stat failed; skipping the rest of the perf pass"
++				break 2
++			fi
++			stop_monitor
++			ios=$(fio_field "$tag" total_ios)
++			awk -F'\t' -v j="$jobs" -v a="$arm" -v ios="$ios" '
++				$1 ~ /^[0-9]+$/ { print j "\t" a "\t" $3 "\t" $1 "\t" ios }
++			' "$OUT/$tag.perf" >>"$perf"
++			note "perf: jobs=$jobs $arm done"
++		done
++	done
++fi
+ sysctl -q kernel.bpf_stats_enabled="$stats_was"
+ 
+-echo
+-echo "IOPS, mean of $REPS runs, and the change against no monitor"
+-awk -F'\t' '
+-	{ sum[$1, $2] += $4; n[$1, $2]++; jobs[$1] = 1 }
+-	END {
+-		printf "%-5s %-8s %12s %9s\n", "jobs", "arm", "iops", "change"
+-		split("none stream summary", arms, " ")
+-		for (j in jobs) {
+-			base = sum[j, "none"] / n[j, "none"]
+-			for (a = 1; a <= 3; a++) {
+-				m = sum[j, arms[a]] / n[j, arms[a]]
+-				printf "%-5s %-8s %12.0f %+8.2f%%\n", j, arms[a], m,
+-					(m - base) * 100 / base
+-			}
++if [[ -s $iops ]]; then
++	echo
++	echo "IOPS over $REPS runs, bpf_stats off: mean, spread, change against no monitor"
++	awk -F'\t' '
++		{
++			k = $1 SUBSEP $2
++			sum[k] += $4; n[k]++; jobs[$1] = 1
++			if (!(k in lo) || $4 < lo[k]) lo[k] = $4
++			if (!(k in hi) || $4 > hi[k]) hi[k] = $4
+ 		}
+-	}' "$iops" | sort -k1,1n -s
++		END {
++			printf "%-5s %-8s %12s %8s %9s\n",
++				"jobs", "arm", "iops", "spread", "change"
++			split("none stream summary", arms, " ")
++			for (j in jobs) {
++				base = sum[j, "none"] / n[j, "none"]
++				for (a = 1; a <= 3; a++) {
++					k = j SUBSEP arms[a]
++					m = sum[k] / n[k]
++					printf "%-5s %-8s %12.0f %7.2f%% %+8.2f%%\n",
++						j, arms[a], m, (hi[k] - lo[k]) * 100 / m,
++						(m - base) * 100 / base
++				}
++			}
++		}' "$iops" | sort -k1,1n -s
++	echo "a change smaller than the spread of the none arm is not a result"
++fi
+ 
+-echo
+-echo "ns per program run, with kernel.bpf_stats_enabled=1"
+-awk -F'\t' '
+-	BEGIN { printf "%-5s %-8s %-15s %12s %10s\n",
+-		"jobs", "arm", "program", "runs", "ns/run" }
+-	{ printf "%-5s %-8s %-15s %12d %10.1f\n", $1, $2, $3, $4,
+-		$4 ? $5 / $4 : 0 }' "$ns"
++if [[ -s $stats ]]; then
++	echo
++	echo "program run time, kernel.bpf_stats_enabled=1"
++	awk -F'\t' '
++		BEGIN { printf "%-5s %-8s %-15s %12s %9s %7s\n",
++			"jobs", "arm", "program", "runs", "ns/run", "misses" }
++		{ printf "%-5s %-8s %-15s %12d %9.1f %7d\n", $1, $2, $3, $4,
++			$4 ? $5 / $4 : 0, $6 }' "$stats"
++	echo
++	echo "the same runs by fio's count and by the monitor's"
++	awk -F'\t' '
++		BEGIN { printf "%-5s %-8s %12s %14s %8s\n",
++			"jobs", "arm", "fio ios", "commands_seen", "dropped" }
++		{ printf "%-5s %-8s %12s %14s %8s\n", $1, $2, $3, $4, $5 }
++	' "$counts"
++	echo
++	echo "programs as loaded: xlated instructions, calls left in them, JIT instructions and bytes"
++	awk -F'\t' '
++		BEGIN { printf "%-15s %7s %6s %7s %7s\n",
++			"program", "xlated", "calls", "jited", "bytes" }
++		{ printf "%-15s %7d %6d %7d %7d\n", $1, $2, $3, $4, $5 }' "$insns"
++fi
++
++if [[ -s $profile ]]; then
++	echo
++	echo "hardware counters per program run, bpftool prog profile"
++	awk -F'\t' '
++		BEGIN { printf "%-5s %-8s %-15s %-13s %12s %10s %8s\n",
++			"jobs", "arm", "program", "metric", "runs", "per run",
++			"counted" }
++		{ printf "%-5s %-8s %-15s %-13s %12d %10.2f %7.1f%%\n",
++			$1, $2, $3, $4, $5, $5 ? $6 / $5 : 0,
++			$7 ? $8 * 100 / $7 : 0 }' "$profile"
++fi
++
++if [[ -s $perf ]]; then
++	echo
++	echo "perf stat on fio's CPUs, per I/O, and the difference from no monitor"
++	awk -F'\t' '
++		{ v[$1, $2, $3] = $4 / $5; jobs[$1] = 1; ev[$3] = 1 }
++		END {
++			printf "%-5s %-8s %-18s %12s %10s\n",
++				"jobs", "arm", "event", "per I/O", "over none"
++			split("none stream summary", arms, " ")
++			for (j in jobs)
++				for (e in ev)
++					for (a = 1; a <= 3; a++) {
++						if (!((j, arms[a], e) in v))
++							continue
++						printf "%-5s %-8s %-18s %12.1f %+10.1f\n",
++							j, arms[a], e, v[j, arms[a], e],
++							v[j, arms[a], e] - v[j, "none", e]
++					}
++		}' "$perf" | sort -k1,1n -k3,3 -s
++fi
+ 
+ echo
+-echo "the stream's last record, and the summaries' drops records"
+-for f in "$OUT"/*.drops.json; do
+-	[[ -e $f ]] || continue
+-	printf '%s\t%s\n' "$(basename "$f" .drops.json)" "$(cat "$f")"
+-done
+-for f in "$OUT"/*.summary.jsonl; do
+-	[[ -e $f ]] || continue
+-	printf '%s\t%s\n' "$(basename "$f" .summary.jsonl)" \
+-		"$(jq -c 'select(.event_type == "drops")' "$f")"
+-done
+-echo
+-echo "raw: $iops $ns"
++echo "environment: $OUT/env.txt"
++echo "raw: $OUT/*.tsv, the dumps in $OUT/*.xlated and $OUT/*.jited"

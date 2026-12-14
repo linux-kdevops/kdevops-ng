@@ -1,0 +1,44 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Daniel Gomez <da.gomez@samsung.com>
+Date: Mon, 7 Dec 2026 23:18:14 +0100
+Subject: [PATCH] nvme_tp_monitor: let libbpf check the size of the per-CPU
+ read
+
+struct summary_val is written twice, in the BPF program and in the
+loader, as the repository does for every record the two sides share.
+The summary loader sizes its per-CPU buffer from its own copy and
+reads the map by file descriptor, a call that passes no length. The
+kernel copies the map's value size, rounded up to 8 bytes, for every
+possible CPU, so a field added to one copy and not to the other makes
+the kernel write past the buffer or leaves the loader summing the
+wrong fields, with no error either way.
+
+Read with bpf_map__lookup_elem(), as iouring_monitor does for its drop
+counters. It takes the buffer's length and returns -EINVAL unless that
+is the possible-CPU count times the rounded value size of the map as
+created (validate_map_op() in libbpf's libbpf.c).
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Signed-off-by: Daniel Gomez <da.gomez@samsung.com>
+---
+ nvme_tp_monitor.c | 7 +++++--
+ 1 file changed, 5 insertions(+), 2 deletions(-)
+
+diff --git a/nvme_tp_monitor.c b/nvme_tp_monitor.c
+index b750d92..fa78cf0 100644
+--- a/nvme_tp_monitor.c
++++ b/nvme_tp_monitor.c
+@@ -283,8 +283,11 @@ static int emit_summary(struct nvme_tp_monitor_bpf *skel, int cast)
+ 		struct summary_val sum = {};
+ 		unsigned long long lat_count = 0;
+ 
+-		if (bpf_map_lookup_elem(bpf_map__fd(skel->maps.summary), &cls,
+-					percpu)) {
++		/* the sized lookup refuses a buffer that is not one value of
++		 * the map's own size per possible CPU */
++		if (bpf_map__lookup_elem(skel->maps.summary, &cls, sizeof(cls),
++					 percpu, (size_t)ncpu * sizeof(*percpu),
++					 0)) {
+ 			free(percpu);
+ 			return -1;
+ 		}

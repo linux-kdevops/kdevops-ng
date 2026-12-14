@@ -1,0 +1,642 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Daniel Gomez <da.gomez@samsung.com>
+Date: Mon, 7 Dec 2026 23:01:08 +0100
+Subject: [PATCH] nvme_tp_monitor: add a summary mode that keeps no state per
+ request
+
+The monitor reserves a ring-buffer record for every command and for
+every completion, and pairs the two through a hash keyed by the
+request pointer. A replay needs each command, but a benchmark that
+only wants counts, bytes and a latency distribution pays for the
+stream all the same.
+
+Add --summary. It loads one program, on nvme_complete_rq, and neither
+the setup program nor the ring buffer nor the in-flight hash. The
+latency is the completion time less rq->io_start_time_ns, the stamp
+the block layer puts on the request when the driver starts it, so
+nothing is stored at setup. This is the method of Tanel Poder's
+rewrite of biolatency, described in "Optimizing eBPF I/O latency
+accounting when running 37M IOPS on a 384-CPU server" (2025-04-29).
+
+The program adds each completion to a per-CPU array of five classes,
+taken from the request's block operation: read, write, flush, dsm
+for a discard, and other. Each class holds the count, the bytes, the
+errors and a log2 histogram of the latency in nanoseconds. The fields
+of the request are plain loads through the tracepoint's argument. The
+disk is compared as a dev_t that the loader reads from sysfs, not as
+a name. The NVMe status lies in struct nvme_request, past the end of
+struct request, where a load through the argument does not reach;
+the program reads it through bpf_rdonly_cast(), and the loader falls
+back to a second program that calls the read helper where the kernel
+refuses the first, as it does before v6.17.
+
+At exit the loader prints one nvme_summary record per class and the
+drops record, whose dropped field is the program's recursion misses.
+A request the block layer did not stamp, which is every passthrough
+command, is counted without a latency and reported as unstamped.
+
+The stream's programs and records are unchanged; its disk filter
+still compares the name.
+
+The object compiles for x86 and for arm64, the loader builds, and
+--help and the argument errors were run. No program was loaded: the
+verifier has not seen either summary program, and no overhead has
+been measured.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Signed-off-by: Daniel Gomez <da.gomez@samsung.com>
+---
+ man/nvme_tp_monitor.1 | 133 +++++++++++++++++++++++
+ nvme_tp_monitor.bpf.c | 129 ++++++++++++++++++++++
+ nvme_tp_monitor.c     | 243 +++++++++++++++++++++++++++++++++++++++++-
+ 3 files changed, 501 insertions(+), 4 deletions(-)
+
+diff --git a/man/nvme_tp_monitor.1 b/man/nvme_tp_monitor.1
+index 4fd6167..5076019 100644
+--- a/man/nvme_tp_monitor.1
++++ b/man/nvme_tp_monitor.1
+@@ -8,6 +8,11 @@ nvme_tp_monitor \- capture NVMe driver commands and completion latency
+ .RB [ \-\-jsonl " PATH" ]
+ .RB [ \-\-disk " NVME_NAMESPACE" ]
+ .RB [ \-\-lba-size " BYTES" ]
++.br
++.B nvme_tp_monitor \-\-summary
++.RB [ \-\-dur " SECONDS" ]
++.RB [ \-\-jsonl " PATH" ]
++.RB [ \-\-disk " NVME_NAMESPACE" ]
+ .SH DESCRIPTION
+ .B nvme_tp_monitor
+ attaches to Linux NVMe command and completion tracepoints.  It records the
+@@ -72,6 +77,134 @@ name, not a partition such as
+ Supply a positive power-of-two logical block size.  This is required when
+ .B \-\-disk
+ is omitted because several observed namespaces can have different geometry.
++.TP
++.B \-\-summary
++Count in the kernel and print the totals at exit, with no record per
++command.  See
++.BR "SUMMARY MODE" .
++It takes no
++.BR \-\-lba-size ,
++and
++.B \-\-disk
++is optional.
++.SH SUMMARY MODE
++The stream costs a ring-buffer record for each command and each completion,
++which a consumer needs for replay and a benchmark does not.  With
++.B \-\-summary
++the monitor attaches one program, to
++.BR nvme_complete_rq ,
++and neither the setup program nor the in-flight hash is loaded.  The program
++adds each completion to a per-CPU array and keeps nothing per request: the
++latency is the completion time less
++.BR rq\->io_start_time_ns ,
++the time the block layer stamped when the driver started the request.
++Nothing is printed until the monitor stops.
++.PP
++The output is a
++.B capture_meta
++record with
++.B mode: summary
++and a
++.B status_read
++of
++.B cast
++or
++.BR helper ,
++which says how the program read the NVMe status: with a plain load through
++.BR bpf_rdonly_cast (),
++or with a helper call on a kernel before v6.17, a
++.B clock_anchor
++at attach and another at exit, five
++.B nvme_summary
++records, and the
++.B drops
++record.  A summary is not a replay capture and kvio does not read it.
++.PP
++There is one
++.B nvme_summary
++record for each class, in this order, also when its count is zero.  The class
++is the block layer's operation for the request, not the NVMe opcode:
++.BR read ,
++.BR write ,
++.BR flush ,
++.B dsm
++for a discard, which the driver sends as Dataset Management, and
++.B other
++for the rest, which includes write zeroes, zone append and every passthrough
++command.  The fields are:
++.TP
++.B disk
++The name given to
++.BR \-\-disk ,
++or null when every disk was counted together.
++.TP
++.B op_class
++The class.
++.TP
++.B count
++Completions seen.  A command the driver retries completes once per attempt.
++.TP
++.B bytes
++The sum of the requests' data lengths.  For
++.B dsm
++this is the size of the discarded range, where the stream reports zero.
++.TP
++.B errors
++Completions with a nonzero NVMe status.
++.TP
++.B unstamped
++Completions whose request had no start time and so no latency.  The block
++layer does not stamp a passthrough command, nor any request of a queue that
++keeps no statistics; a kernel built with writeback throttling keeps them for
++every NVMe queue.
++If every read is unstamped, use the stream.
++.TP
++.B negative
++Completions whose start time was later than the completion time.
++.TP
++.B lat_count
++Completions in the histogram:
++.B count
++less
++.B unstamped
++and
++.BR negative .
++.TP
++.B lat_sum_ns
++The sum of their latencies in nanoseconds.
++.TP
++.B lat_log2_ns
++An array of 36 counts.  Element
++.I b
++counts the latencies from 2^b up to but not including 2^(b+1) nanoseconds;
++element 0 also holds a latency of zero, and element 35 everything from 2^35
++nanoseconds, about 34 seconds.
++.PP
++The mean read latency and the read histogram:
++.PP
++.nf
++.RS
++jq \-c 'select(.event_type == "nvme_summary" and .op_class == "read")
++       | [.lat_sum_ns / .lat_count, .lat_log2_ns]'
++.RE
++.fi
++.PP
++In the
++.B drops
++record,
++.B commands_seen
++is the sum of the five counts and
++.B inflight_fail
++is always zero.
++.B dropped
++is the number of completions the kernel did not run the program for, because
++they interrupted it on the same CPU; they are in no count.
++.PP
++.B \-\-disk
++is compared as a device number read from sysfs at start, so the name must
++have a
++.B dev
++attribute there.
+ .SH OUTPUT AND PRIVACY
+ Command records contain IO metadata, not payload bytes, file names, KV object
+ keys, graph nodes, prompts, or tensors.  Completion records contain status,
+diff --git a/nvme_tp_monitor.bpf.c b/nvme_tp_monitor.bpf.c
+index d6a3553..1b7c303 100644
+--- a/nvme_tp_monitor.bpf.c
++++ b/nvme_tp_monitor.bpf.c
+@@ -257,4 +257,133 @@ int BPF_PROG(nvme_complete, struct request *req)
+ 	return 0;
+ }
+ 
++/* Summary mode: one program on completion, nothing per request.  The
++ * start time is the block layer's own stamp on the request, as in
++ * Tanel Poder's biolatency rewrite, so the setup probe and the
++ * in-flight map are not loaded.  See nvme_tp_monitor(1), SUMMARY MODE. */
++
++/* The request's REQ_OP_* is the class while it is below SUM_OTHER:
++ * read 0, write 1, flush 2, discard 3, which nvme sends as Dataset
++ * Management.  Those four values have not moved since v4.10. */
++#define SUM_OTHER   4
++#define SUM_CLASSES 5
++/* Slot b counts latencies of 2^b up to 2^(b+1) ns; the last slot, from
++ * 2^35 ns (34 s), is open ended. */
++#define SUM_SLOTS   36
++
++struct summary_val {
++	__u64 count;
++	__u64 bytes;
++	__u64 errors;
++	__u64 unstamped;    /* io_start_time_ns was zero: no latency */
++	__u64 negative;     /* stamp later than the completion: no latency */
++	__u64 lat_sum_ns;
++	__u64 slots[SUM_SLOTS];
++};
++
++struct {
++	__uint(type, BPF_MAP_TYPE_PERCPU_ARRAY);
++	__uint(max_entries, SUM_CLASSES);
++	__type(key, __u32);
++	__type(value, struct summary_val);
++} summary SEC(".maps");
++
++/* --disk as the kernel's dev_t, major << 20 | minor; 0 = every disk */
++const volatile __u32 targ_dev;
++
++extern void *bpf_rdonly_cast(const void *obj__ign, __u32 btf_id__k) __ksym __weak;
++
++static __always_inline __u32 log2_u64(__u64 v)
++{
++	__u32 r = 0;
++
++	if (v >> 32) { v >>= 32; r += 32; }
++	if (v >> 16) { v >>= 16; r += 16; }
++	if (v >> 8)  { v >>= 8;  r += 8; }
++	if (v >> 4)  { v >>= 4;  r += 4; }
++	if (v >> 2)  { v >>= 2;  r += 2; }
++	if (v >> 1)  r += 1;
++	return r;
++}
++
++static __always_inline int summarize(struct request *rq, const bool cast)
++{
++	__u64 now = bpf_ktime_get_ns();
++	struct summary_val *s;
++	__u64 start;
++	__s64 delta;
++	__u32 cls, slot;
++	__u16 status;
++
++	if (!rq)
++		return 0;
++
++	if (targ_dev) {
++		struct gendisk *d = rq->q->disk;
++
++		/* the admin queue has no disk */
++		if (!d || ((__u32)d->major << 20 | (__u32)d->first_minor) != targ_dev)
++			return 0;
++	}
++
++	cls = rq->cmd_flags & 0xff;     /* REQ_OP_MASK */
++	if (cls > SUM_OTHER)
++		cls = SUM_OTHER;
++	s = bpf_map_lookup_elem(&summary, &cls);
++	if (!s)
++		return 0;
++
++	/* struct nvme_request follows the request, outside its BTF type, so
++	 * a load through rq cannot reach it.  The void form of
++	 * bpf_rdonly_cast(), v6.17, allows a plain load; before that it
++	 * takes the helper. */
++	if (cast) {
++		struct nvme_request *nreq;
++
++		nreq = bpf_rdonly_cast((void *)rq + bpf_core_type_size(struct request), 0);
++		status = nreq->status;
++	} else {
++		__u64 pdu = (__u64)(unsigned long)rq + bpf_core_type_size(struct request);
++
++		status = BPF_CORE_READ((struct nvme_request *)pdu, status);
++	}
++
++	s->count++;
++	s->bytes += rq->__data_len;
++	if (status)
++		s->errors++;
++
++	/* Zeroed when the request is allocated and stamped when it is
++	 * started, unless it is a passthrough command or the queue keeps
++	 * no statistics. */
++	start = rq->io_start_time_ns;
++	if (!start) {
++		s->unstamped++;
++		return 0;
++	}
++	delta = (__s64)(now - start);
++	if (delta < 0) {
++		s->negative++;
++		return 0;
++	}
++	s->lat_sum_ns += delta;
++	slot = log2_u64(delta);
++	if (slot >= SUM_SLOTS)
++		slot = SUM_SLOTS - 1;
++	s->slots[slot]++;
++	return 0;
++}
++
++SEC("tp_btf/nvme_complete_rq")
++int BPF_PROG(nvme_sum_cast, struct request *rq)
++{
++	return summarize(rq, true);
++}
++
++SEC("tp_btf/nvme_complete_rq")
++int BPF_PROG(nvme_sum_probe, struct request *rq)
++{
++	return summarize(rq, false);
++}
++
+ char _license[] SEC("license") = "GPL";
+diff --git a/nvme_tp_monitor.c b/nvme_tp_monitor.c
+index 9c709ff..e795534 100644
+--- a/nvme_tp_monitor.c
++++ b/nvme_tp_monitor.c
+@@ -17,7 +17,9 @@
+ #include <time.h>
+ #include <ctype.h>
+ #include <limits.h>
++#include <stdarg.h>
+ #include <bpf/libbpf.h>
++#include <bpf/bpf.h>
+ #include "nvme_tp_monitor.skel.h"
+ 
+ #define EV_CMD 0
+@@ -184,6 +186,220 @@ static int handle_event(void *ctx, void *data, size_t sz)
+ 	return 0;
+ }
+ 
++static void emit_anchor(void);
++
++/* Summary mode: the BPF side's struct summary_val and its classes. */
++#define SUM_CLASSES 5
++#define SUM_SLOTS   36
++
++struct summary_val {
++	unsigned long long count;
++	unsigned long long bytes;
++	unsigned long long errors;
++	unsigned long long unstamped;
++	unsigned long long negative;
++	unsigned long long lat_sum_ns;
++	unsigned long long slots[SUM_SLOTS];
++};
++
++static const char *const sum_class[SUM_CLASSES] = {
++	"read", "write", "flush", "dsm", "other",
++};
++
++/* The dev_t the kernel keeps for a disk, major << 20 | minor. */
++static int discover_dev(const char *disk, unsigned *dev)
++{
++	char path[256];
++	unsigned major, minor;
++	FILE *file;
++
++	if (snprintf(path, sizeof(path), "/sys/class/block/%s/dev", disk) >=
++	    (int)sizeof(path))
++		return -ENAMETOOLONG;
++	file = fopen(path, "r");
++	if (!file)
++		return -errno;
++	if (fscanf(file, "%u:%u", &major, &minor) != 2) {
++		fclose(file);
++		return -EINVAL;
++	}
++	fclose(file);
++	*dev = major << 20 | minor;
++	return *dev ? 0 : -EINVAL;
++}
++
++static int quiet_print(enum libbpf_print_level level, const char *fmt,
++		       va_list args)
++{
++	(void)level; (void)fmt; (void)args;
++	return 0;
++}
++
++/* Load the completion program alone, with the plain load of the NVMe
++ * status first and the helper read where the kernel refuses that. */
++static struct nvme_tp_monitor_bpf *open_summary(unsigned dev, int cast)
++{
++	struct nvme_tp_monitor_bpf *skel = nvme_tp_monitor_bpf__open();
++	libbpf_print_fn_t old = NULL;
++	int error;
++
++	if (!skel)
++		return NULL;
++	skel->rodata->targ_dev = dev;
++	bpf_program__set_autoload(skel->progs.nvme_setup, false);
++	bpf_program__set_autoload(skel->progs.nvme_complete, false);
++	bpf_program__set_autoload(skel->progs.nvme_sum_cast, cast);
++	bpf_program__set_autoload(skel->progs.nvme_sum_probe, !cast);
++	bpf_map__set_autocreate(skel->maps.events, false);
++	bpf_map__set_autocreate(skel->maps.inflight, false);
++	if (cast)
++		old = libbpf_set_print(quiet_print);
++	error = nvme_tp_monitor_bpf__load(skel);
++	if (cast)
++		libbpf_set_print(old);
++	if (error) {
++		nvme_tp_monitor_bpf__destroy(skel);
++		return NULL;
++	}
++	return skel;
++}
++
++static int emit_summary(struct nvme_tp_monitor_bpf *skel, int cast)
++{
++	struct bpf_program *prog = cast ? skel->progs.nvme_sum_cast :
++					  skel->progs.nvme_sum_probe;
++	int ncpu = libbpf_num_possible_cpus();
++	struct bpf_prog_info info = {};
++	__u32 info_len = sizeof(info);
++	unsigned long long seen = 0;
++	struct summary_val *percpu;
++
++	if (ncpu <= 0)
++		return -1;
++	percpu = calloc(ncpu, sizeof(*percpu));
++	if (!percpu)
++		return -1;
++	for (__u32 cls = 0; cls < SUM_CLASSES; cls++) {
++		struct summary_val sum = {};
++		unsigned long long lat_count = 0;
++
++		if (bpf_map_lookup_elem(bpf_map__fd(skel->maps.summary), &cls,
++					percpu)) {
++			free(percpu);
++			return -1;
++		}
++		for (int cpu = 0; cpu < ncpu; cpu++) {
++			sum.count += percpu[cpu].count;
++			sum.bytes += percpu[cpu].bytes;
++			sum.errors += percpu[cpu].errors;
++			sum.unstamped += percpu[cpu].unstamped;
++			sum.negative += percpu[cpu].negative;
++			sum.lat_sum_ns += percpu[cpu].lat_sum_ns;
++			for (int i = 0; i < SUM_SLOTS; i++)
++				sum.slots[i] += percpu[cpu].slots[i];
++		}
++		for (int i = 0; i < SUM_SLOTS; i++)
++			lat_count += sum.slots[i];
++		seen += sum.count;
++		fprintf(out, "{\"event_type\":\"nvme_summary\",\"disk\":");
++		if (disk_filter)
++			fprintf(out, "\"%s\"", disk_filter);
++		else
++			fprintf(out, "null");
++		fprintf(out,
++			",\"op_class\":\"%s\",\"count\":%llu,\"bytes\":%llu,"
++			"\"errors\":%llu,\"unstamped\":%llu,\"negative\":%llu,"
++			"\"lat_count\":%llu,\"lat_sum_ns\":%llu,\"lat_log2_ns\":[",
++			sum_class[cls], sum.count, sum.bytes, sum.errors,
++			sum.unstamped, sum.negative, lat_count, sum.lat_sum_ns);
++		for (int i = 0; i < SUM_SLOTS; i++)
++			fprintf(out, "%s%llu", i ? "," : "", sum.slots[i]);
++		fprintf(out, "]}\n");
++	}
++	free(percpu);
++
++	/* A completion that interrupts the program on its own CPU is not
++	 * run; the kernel counts it, and it is this mode's only loss. */
++	if (bpf_obj_get_info_by_fd(bpf_program__fd(prog), &info, &info_len))
++		return -1;
++	fprintf(out,
++		"{\"event_type\":\"drops\",\"dropped\":%llu,"
++		"\"inflight_fail\":0,\"commands_seen\":%llu}\n",
++		(unsigned long long)info.recursion_misses, seen);
++	return 0;
++}
++
++static int run_summary(int dur)
++{
++	struct nvme_tp_monitor_bpf *skel;
++	struct timespec t0, now;
++	unsigned dev = 0;
++	int cast = 1, error;
++
++	if (disk_filter) {
++		error = discover_dev(disk_filter, &dev);
++		if (error) {
++			fprintf(stderr, "cannot discover the device number of %s: %s\n",
++				disk_filter, strerror(-error));
++			return 2;
++		}
++	}
++	skel = open_summary(dev, cast);
++	if (!skel) {
++		cast = 0;
++		skel = open_summary(dev, cast);
++	}
++	if (!skel || nvme_tp_monitor_bpf__attach(skel)) {
++		fprintf(stderr, "load/attach failed (need root + nvme tracepoints in BTF)\n");
++		nvme_tp_monitor_bpf__destroy(skel);
++		return 1;
++	}
++
++	signal(SIGINT, on_sig); signal(SIGTERM, on_sig);
++	fprintf(stderr, "nvme_tp_monitor: attached (summary, disk=%s, status=%s)\n",
++		disk_filter ? disk_filter : "all", cast ? "cast" : "helper");
++
++	fprintf(out,
++		"{\"event_type\":\"capture_meta\","
++		"\"schema_version\":1,\"emitter\":\"nvme_tp_monitor\","
++		"\"mode\":\"summary\",\"status_read\":\"%s\",",
++		cast ? "cast" : "helper");
++	if (disk_filter)
++		fprintf(out, "\"disk_filter\":true,\"disk\":\"%s\"}\n", disk_filter);
++	else
++		fprintf(out, "\"disk_filter\":false,\"disk\":null}\n");
++	emit_anchor();
++	clock_gettime(CLOCK_MONOTONIC, &t0);
++	while (!stop) {
++		struct timespec nap = { .tv_sec = 1 };
++
++		if (dur) {
++			long long left;
++
++			clock_gettime(CLOCK_MONOTONIC, &now);
++			left = dur * 1000000000LL -
++			       ((now.tv_sec - t0.tv_sec) * 1000000000LL +
++				now.tv_nsec - t0.tv_nsec);
++			if (left <= 0)
++				break;
++			if (left < 1000000000LL) {
++				nap.tv_sec = 0;
++				nap.tv_nsec = left;
++			}
++		}
++		nanosleep(&nap, NULL);
++	}
++	emit_anchor();
++	error = emit_summary(skel, cast);
++	nvme_tp_monitor_bpf__destroy(skel);
++	if (error) {
++		fprintf(stderr, "cannot read the summary\n");
++		return 1;
++	}
++	fprintf(stderr, "nvme_tp_monitor: done\n");
++	return 0;
++}
++
+ static void emit_anchor(void)
+ {
+ 	struct timespec mono, real;
+@@ -199,7 +415,7 @@ static void emit_anchor(void)
+ 
+ int main(int argc, char **argv)
+ {
+-	int dur = 0;
++	int dur = 0, summary = 0;
+ 	const char *jsonl = NULL;
+ 
+ 	for (int i = 1; i < argc; i++) {
+@@ -221,12 +437,17 @@ int main(int argc, char **argv)
+ 			lba_source = "argument";
+ 		}
+ 		else if (!strcmp(argv[i], "--disk") && i+1 < argc) disk_filter = argv[++i];
++		else if (!strcmp(argv[i], "--summary")) summary = 1;
+ 		else if (!strcmp(argv[i], "--help")) {
+ 			fprintf(stderr,
+ 				"usage: %s [--dur S] [--jsonl PATH] "
+-				"[--lba-size N] [--disk nvme1n1]\n"
++				"[--lba-size N] [--disk nvme1n1] [--summary]\n"
+ 				"       --disk discovers the LBA size from sysfs; "
+-				"otherwise --lba-size is required\n", argv[0]);
++				"otherwise --lba-size is required\n"
++				"       --summary prints counts and a latency "
++				"histogram per opcode class\n"
++				"       at exit and no record per command; "
++				"it takes no LBA size\n", argv[0]);
+ 			return 0;
+ 		} else { fprintf(stderr, "unknown arg %s\n", argv[i]); return 2; }
+ 	}
+@@ -242,7 +463,11 @@ int main(int argc, char **argv)
+ 			}
+ 		}
+ 	}
+-	if (!lba_size) {
++	if (summary && lba_size) {
++		fprintf(stderr, "--summary takes no --lba-size\n");
++		return 2;
++	}
++	if (!summary && !lba_size) {
+ 		int error;
+ 
+ 		if (!disk_filter) {
+@@ -262,12 +487,22 @@ int main(int argc, char **argv)
+ 	out = stdout;
+ 	if (jsonl) { out = fopen(jsonl, "w"); if (!out) { perror("fopen"); return 1; } }
+ 
++	if (summary) {
++		int ret = run_summary(dur);
++
++		if (jsonl) fclose(out);
++		return ret;
++	}
++
+ 	struct nvme_tp_monitor_bpf *skel = nvme_tp_monitor_bpf__open();
+ 	if (!skel) { fprintf(stderr, "open failed\n"); return 1; }
+ 	if (disk_filter) {
+ 		strncpy((char *)skel->rodata->targ_disk, disk_filter,
+ 			sizeof(skel->rodata->targ_disk) - 1);
+ 	}
++	bpf_program__set_autoload(skel->progs.nvme_sum_cast, false);
++	bpf_program__set_autoload(skel->progs.nvme_sum_probe, false);
++	bpf_map__set_autocreate(skel->maps.summary, false);
+ 	if (nvme_tp_monitor_bpf__load(skel) || nvme_tp_monitor_bpf__attach(skel)) {
+ 		fprintf(stderr, "load/attach failed (need root + nvme tracepoints in BTF)\n");
+ 		nvme_tp_monitor_bpf__destroy(skel);

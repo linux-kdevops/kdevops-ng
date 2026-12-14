@@ -1,0 +1,686 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Daniel Gomez <da.gomez@samsung.com>
+Date: Mon, 7 Dec 2026 23:33:14 +0100
+Subject: [PATCH] iouring_monitor: add a summary mode that counts in the kernel
+
+iouring_monitor writes one ring-buffer record for every read or write
+request it sees prepared and one for every completion, and its reader
+turns each into a JSON line. A benchmark whose record only needs how
+many requests ran, how many bytes they asked for and got, and how
+their latency was distributed pays for every one of those records and
+then has to reduce them itself.
+
+Add --summary. In that mode no record is written per event: two
+programs count into a per-CPU array, and the loader sums it and
+prints one JSON line per opcode when it stops, with the requests, the
+bytes requested and completed, the errors and a log2 histogram of the
+latency in nanoseconds. --pid is honoured. The stream's seven
+programs, its ring buffer and its two maps are neither loaded nor
+created in this mode, and the stream's output is unchanged.
+
+The latency runs from the io_uring_submit_req tracepoint to the
+io_uring_complete tracepoint. struct io_kiocb has no submission time
+that a completion could read (iopoll_start is written only under
+IORING_SETUP_HYBRID_IOPOLL), so the start is taken by a program at
+submission and kept in a hash keyed by the request until its CQE.
+That is the only hash. The counters and the histogram are one
+PERCPU_ARRAY value per opcode, incremented without atomics: a raw
+tracepoint program does not nest on a CPU, and the two programs write
+different fields. The kernel counts the runs it skips for that in
+recursion_misses, and the loader prints both counts in a last line,
+so a summary that is short says so. Counting per CPU in the kernel
+with plain increments follows Tanel Poder's "Optimizing eBPF I/O
+latency accounting when running 37M IOPS on a 384-CPU server"
+(2025-04-29).
+
+The completion program reads only the tracepoint's request argument,
+and takes the opcode and the result from the request through
+bpf_rdonly_cast(). The request is the second argument both where the
+tracepoint is handed the CQE (6.17, 6.18) and where it is handed the
+CQE's fields (6.7), and io_fill_cqe_req() copies req->cqe to the ring
+in both, so one program serves both and no alternate is needed. The
+bytes of a vectored request are those of the iterator that
+preparation imported, which holds under SQPOLL too, where the stream
+cannot read the iovec array. That needs 6.10, as the stream does: it
+is the first release with io_prep_read() and with the iterator in
+struct io_async_rw.
+
+Checked in a QEMU guest running Debian's 6.18.15 x86_64 kernel. Both
+programs load. The summary agreed exactly with fio's count of I/Os
+and bytes for READ, READV and READ_FIXED on a virtio disk with one
+job and with four, for WRITE and WRITEV on tmpfs, and under --pid for
+one of two fio processes. A liburing test gave the expected counts
+for a short read, a failing read, IOSQE_CQE_SKIP_SUCCESS with and
+without a failure, a readv into a provided buffer and a read on an
+SQPOLL ring. The stream still loaded and paired every intent with a
+completion.
+
+The BPF object compiles for arm64 and has not been loaded there. No
+cost of either mode has been measured. A completion ring overflow was
+not exercised, and no kernel that hands the tracepoint the CQE's
+fields was tried.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Signed-off-by: Daniel Gomez <da.gomez@samsung.com>
+---
+ iouring_monitor.bpf.c | 198 ++++++++++++++++++++++++++++++++++++++++++
+ iouring_monitor.c     | 187 ++++++++++++++++++++++++++++++++++++++-
+ man/iouring_monitor.1 | 139 +++++++++++++++++++++++++++++
+ 3 files changed, 521 insertions(+), 3 deletions(-)
+
+diff --git a/iouring_monitor.bpf.c b/iouring_monitor.bpf.c
+index 352bd32..45dc3b0 100644
+--- a/iouring_monitor.bpf.c
++++ b/iouring_monitor.bpf.c
+@@ -264,4 +264,202 @@ int on_complete(struct trace_event_raw_io_uring_complete *ctx)
+ 	return 0;
+ }
+ 
++/*
++ * ---- summary mode (--summary) ----
++ *
++ * No record per event: two programs count into a per-CPU table that the
++ * loader sums at exit. The stream's programs and maps above are not loaded
++ * or created in this mode, nor these in the stream's.
++ *
++ * struct io_kiocb holds no submission time (iopoll_start is written only
++ * under IORING_SETUP_HYBRID_IOPOLL), so the start of the latency span has
++ * to be taken by a program at submission and kept until the CQE. That is
++ * the one hash here; nothing is aggregated in it.
++ *
++ * Counters are plain per-CPU increments. A raw tracepoint program does not
++ * nest on a CPU (the kernel skips the inner run and counts it in the
++ * program's recursion_misses), and the two programs write disjoint fields.
++ */
++extern void *bpf_rdonly_cast(const void *obj__ign, __u32 btf_id__k) __ksym;
++#define iou_cast(ptr, type) \
++	((type *)bpf_rdonly_cast((ptr), bpf_core_type_id_kernel(type)))
++
++/* index of sum_class[] in iouring_monitor.c */
++enum iou_class {
++	IOU_C_READ = 0,
++	IOU_C_WRITE,
++	IOU_C_READV,
++	IOU_C_WRITEV,
++	IOU_C_READ_FIXED,
++	IOU_C_WRITE_FIXED,
++	IOU_NCLASS,
++};
++
++/* one slot per bit of a u64 of nanoseconds, so no latency is clamped */
++#define IOU_NSLOT 64
++
++/* io_init_req() copies the IOSQE_* bits of sqe->flags into req->flags */
++#define IOU_REQ_F_BUFFER_SELECT (1ULL << IOSQE_BUFFER_SELECT_BIT)
++#define IOU_REQ_F_CQE_SKIP      (1ULL << IOSQE_CQE_SKIP_SUCCESS_BIT)
++
++/* must match struct iou_stat in iouring_monitor.c */
++struct iou_stat {
++	/* written by sum_submit */
++	__u64 requests;
++	__u64 requested_bytes;
++	__u64 untimed;
++	/* written by sum_complete */
++	__u64 completed_bytes;
++	__u64 errors;
++	__u64 hist[IOU_NSLOT];   /* [log2(latency ns)] */
++};
++
++/* req pointer -> submission time; same bound as inflight above */
++struct {
++	__uint(type, BPF_MAP_TYPE_HASH);
++	__uint(max_entries, 65536);
++	__type(key, __u64);
++	__type(value, __u64);
++} starts SEC(".maps");
++
++struct {
++	__uint(type, BPF_MAP_TYPE_PERCPU_ARRAY);
++	__uint(max_entries, IOU_NCLASS);
++	__type(key, __u32);
++	__type(value, struct iou_stat);
++} stats SEC(".maps");
++
++static __always_inline __u32 iou_class_of(__u8 op)
++{
++	if (op == IORING_OP_READ)
++		return IOU_C_READ;
++	if (op == IORING_OP_WRITE)
++		return IOU_C_WRITE;
++	if (op == IORING_OP_READ_FIXED)
++		return IOU_C_READ_FIXED;
++	if (op == IORING_OP_WRITE_FIXED)
++		return IOU_C_WRITE_FIXED;
++	if (op == IORING_OP_READV)
++		return IOU_C_READV;
++	if (op == IORING_OP_WRITEV)
++		return IOU_C_WRITEV;
++	return IOU_NCLASS;
++}
++
++/* floor(log2(v)), and 0 for v == 0 */
++static __always_inline __u32 iou_log2(__u64 v)
++{
++	__u32 r = 0;
++
++	if (v >> 32) { v >>= 32; r += 32; }
++	if (v >> 16) { v >>= 16; r += 16; }
++	if (v >> 8)  { v >>= 8;  r += 8; }
++	if (v >> 4)  { v >>= 4;  r += 4; }
++	if (v >> 2)  { v >>= 2;  r += 2; }
++	if (v >> 1)  r += 1;
++	return r;
++}
++
++/*
++ * Fires in io_submit_sqe() once the SQE is read and its prep handler has
++ * accepted it, before the request is issued or queued behind a link.
++ */
++SEC("tp_btf/io_uring_submit_req")
++int BPF_PROG(sum_submit, struct io_kiocb *req)
++{
++	struct iou_stat *s;
++	__u64 key, ts, flags, bytes;
++	__u32 cls;
++
++	if (!req)
++		return 0;
++	cls = iou_class_of(req->opcode);
++	if (cls >= IOU_NCLASS)
++		return 0;
++	if (targ_pid && (__u32)(bpf_get_current_pid_tgid() >> 32) != targ_pid)
++		return 0;
++	s = bpf_map_lookup_elem(&stats, &cls);
++	if (!s)
++		return 0;
++
++	flags = req->flags;
++	/* struct io_rw overlays the head of the request */
++	bytes = iou_cast(req, struct io_rw)->len;
++	if ((cls == IOU_C_READV || cls == IOU_C_WRITEV) &&
++	    !(flags & IOU_REQ_F_BUFFER_SELECT)) {
++		/*
++		 * len was the iovec count; prep imported the array and the
++		 * iterator holds its bytes. With a provided buffer prep
++		 * left the single iovec's length in len instead.
++		 */
++		void *data = req->async_data;
++
++		bytes = data ? iou_cast(data, struct io_async_rw)->iter.count : 0;
++	}
++	s->requests++;
++	s->requested_bytes += bytes;
++
++	/*
++	 * A success posts no CQE, so nothing would take the entry out. A
++	 * failure does post one; it finds no entry and is not counted.
++	 */
++	if (flags & IOU_REQ_F_CQE_SKIP) {
++		s->untimed++;
++		return 0;
++	}
++
++	key = (__u64)(unsigned long)req;
++	ts = bpf_ktime_get_ns();
++	if (bpf_map_update_elem(&starts, &key, &ts, BPF_ANY))
++		s->untimed++;
++	return 0;
++}
++
++/*
++ * Fires in io_fill_cqe_req() when the request's CQE is written to the
++ * completion ring. Only the request argument is read: it is the second
++ * one both where the tracepoint is handed the CQE and where it is handed
++ * the CQE's fields, and req->cqe is what the kernel copies to the ring.
++ * CQEs posted without a request pass NULL.
++ */
++SEC("tp_btf/io_uring_complete")
++int BPF_PROG(sum_complete, void *ring __attribute__((unused)), void *req)
++{
++	struct io_kiocb *kreq;
++	struct iou_stat *s;
++	__u64 key, now, *tsp;
++	__s64 delta;
++	__s32 res;
++	__u32 cls;
++
++	if (!req)
++		return 0;
++	kreq = iou_cast(req, struct io_kiocb);
++	/* before the lookup, so that other opcodes cost no hash probe */
++	cls = iou_class_of(kreq->opcode);
++	if (cls >= IOU_NCLASS)
++		return 0;
++
++	key = (__u64)(unsigned long)req;
++	tsp = bpf_map_lookup_elem(&starts, &key);
++	if (!tsp)
++		return 0;
++	now = bpf_ktime_get_ns();
++	delta = now - *tsp;
++	bpf_map_delete_elem(&starts, &key);
++	if (delta < 0)
++		delta = 0;
++	res = kreq->cqe.res;
++
++	s = bpf_map_lookup_elem(&stats, &cls);
++	if (!s)
++		return 0;
++	if (res < 0)
++		s->errors++;
++	else
++		s->completed_bytes += res;
++	s->hist[iou_log2(delta) & (IOU_NSLOT - 1)]++;
++	return 0;
++}
++
+ char _license[] SEC("license") = "GPL";
+diff --git a/iouring_monitor.c b/iouring_monitor.c
+index 32e632c..90ddfcb 100644
+--- a/iouring_monitor.c
++++ b/iouring_monitor.c
+@@ -3,6 +3,8 @@
+ // streams ring-buffer events as JSON Lines (so examples/io_uring/verify_iouring.py
+ // can correlate them against application ground truth), and reports ringbuf
+ // drops at exit. Mirrors the structure of mmap_readamp.c.
++// With --summary it loads the two sum_* programs instead, sleeps until it is
++// stopped, and prints the per-CPU table they fill, summed, as JSON Lines.
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
+@@ -40,6 +42,27 @@ struct iou_event {
+ 	char comm[16];
+ };
+ 
++/* in the order of enum iou_class in iouring_monitor.bpf.c */
++static const struct { const char *name; unsigned int opcode; int write; } sum_class[] = {
++	{ "READ", 22, 0 }, { "WRITE", 23, 1 },
++	{ "READV", 1, 0 }, { "WRITEV", 2, 1 },
++	{ "READ_FIXED", 4, 0 }, { "WRITE_FIXED", 5, 1 },
++};
++#define SUM_NCLASS (sizeof(sum_class) / sizeof(sum_class[0]))
++#define SUM_NSLOT 64
++
++/* must match struct iou_stat in iouring_monitor.bpf.c */
++struct iou_stat {
++	unsigned long long requests;
++	unsigned long long requested_bytes;
++	unsigned long long untimed;
++	unsigned long long completed_bytes;
++	unsigned long long errors;
++	unsigned long long hist[SUM_NSLOT];
++};
++/* the kernel hands out one value per possible CPU, each padded to 8 bytes */
++_Static_assert(sizeof(struct iou_stat) == (5 + SUM_NSLOT) * 8, "struct iou_stat layout");
++
+ static volatile sig_atomic_t stop;
+ static void on_sigint(int s) { (void)s; stop = 1; }
+ static FILE *out;
+@@ -90,18 +113,129 @@ static int handle_event(void *ctx, void *data, size_t sz)
+ 	return 0;
+ }
+ 
++static long long now_ns(void)
++{
++	struct timespec ts;
++
++	clock_gettime(CLOCK_MONOTONIC, &ts);
++	return (long long)ts.tv_sec * 1000000000LL + ts.tv_nsec;
++}
++
++/*
++ * Sleep until one of the signals in set, which the caller has blocked, or
++ * until the deadline if dur is not 0. A blocked signal stays pending, so
++ * one sent before the sleep starts ends it as well.
++ */
++static void summary_wait(const sigset_t *set, int dur, long long deadline)
++{
++	for (;;) {
++		int sig;
++
++		if (dur) {
++			long long left = deadline - now_ns();
++			struct timespec ts;
++
++			if (left <= 0)
++				return;
++			ts.tv_sec = left / 1000000000LL;
++			ts.tv_nsec = left % 1000000000LL;
++			sig = sigtimedwait(set, NULL, &ts);
++		} else {
++			sig = sigwaitinfo(set, NULL);
++		}
++		/* EINTR: stopped and continued; go back to sleep */
++		if (sig > 0 || errno != EINTR)
++			return;
++	}
++}
++
++/* runs of the program the kernel skipped because it was already running */
++static int prog_misses(const struct bpf_program *prog, unsigned long long *misses)
++{
++	struct bpf_prog_info info;
++	__u32 len = sizeof(info);
++
++	memset(&info, 0, sizeof(info));
++	if (bpf_obj_get_info_by_fd(bpf_program__fd(prog), &info, &len))
++		return -1;
++	*misses = info.recursion_misses;
++	return 0;
++}
++
++static int print_summary(struct iouring_monitor_bpf *skel, unsigned int pid,
++			 long long elapsed_ns)
++{
++	unsigned long long miss_submit = 0, miss_complete = 0;
++	int ncpu = libbpf_num_possible_cpus();
++	struct iou_stat *cpu;
++	int err = 0;
++
++	if (ncpu <= 0)
++		return -1;
++	cpu = calloc((size_t)ncpu, sizeof(*cpu));
++	if (!cpu)
++		return -1;
++
++	for (unsigned int c = 0; c < SUM_NCLASS; c++) {
++		struct iou_stat sum = { 0 };
++		unsigned long long completions = 0;
++
++		if (bpf_map__lookup_elem(skel->maps.stats, &c, sizeof(c), cpu,
++					 (size_t)ncpu * sizeof(*cpu), 0)) {
++			err = -1;
++			break;
++		}
++		for (int i = 0; i < ncpu; i++) {
++			sum.requests += cpu[i].requests;
++			sum.requested_bytes += cpu[i].requested_bytes;
++			sum.untimed += cpu[i].untimed;
++			sum.completed_bytes += cpu[i].completed_bytes;
++			sum.errors += cpu[i].errors;
++			for (unsigned int b = 0; b < SUM_NSLOT; b++)
++				sum.hist[b] += cpu[i].hist[b];
++		}
++		for (unsigned int b = 0; b < SUM_NSLOT; b++)
++			completions += sum.hist[b];
++
++		fprintf(out,
++			"{\"event_type\":\"summary\",\"opcode\":%u,\"op_name\":\"%s\","
++			"\"ddir\":\"%s\",\"pid\":%u,\"elapsed_ns\":%lld,"
++			"\"requests\":%llu,\"requested_bytes\":%llu,\"untimed\":%llu,"
++			"\"completions\":%llu,\"completed_bytes\":%llu,\"errors\":%llu,"
++			"\"latency_ns_log2\":[",
++			sum_class[c].opcode, sum_class[c].name,
++			sum_class[c].write ? "write" : "read", pid, elapsed_ns,
++			sum.requests, sum.requested_bytes, sum.untimed,
++			completions, sum.completed_bytes, sum.errors);
++		for (unsigned int b = 0; b < SUM_NSLOT; b++)
++			fprintf(out, "%s%llu", b ? "," : "", sum.hist[b]);
++		fprintf(out, "]}\n");
++	}
++	free(cpu);
++
++	if (prog_misses(skel->progs.sum_submit, &miss_submit) ||
++	    prog_misses(skel->progs.sum_complete, &miss_complete))
++		err = -1;
++	if (!err)
++		fprintf(out, "{\"event_type\":\"summary_end\",\"missed_submits\":%llu,"
++			"\"missed_completions\":%llu}\n", miss_submit, miss_complete);
++	return err;
++}
++
+ int main(int argc, char **argv)
+ {
+ 	unsigned int pid = 0;
+ 	int dur = 0;
++	int summary = 0;
+ 	const char *jsonl = NULL;
+ 
+ 	for (int i = 1; i < argc; i++) {
+ 		if (!strcmp(argv[i], "--pid") && i+1 < argc) pid = (unsigned)atoi(argv[++i]);
+ 		else if (!strcmp(argv[i], "--dur") && i+1 < argc) dur = atoi(argv[++i]);
+ 		else if (!strcmp(argv[i], "--jsonl") && i+1 < argc) jsonl = argv[++i];
++		else if (!strcmp(argv[i], "--summary")) summary = 1;
+ 		else if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) {
+-			fprintf(stderr, "usage: %s [--pid PID] [--dur SECONDS] [--jsonl PATH]\n", argv[0]);
++			fprintf(stderr, "usage: %s [--pid PID] [--dur SECONDS] [--jsonl PATH] [--summary]\n", argv[0]);
+ 			return 0;
+ 		} else { fprintf(stderr, "unknown arg %s\n", argv[i]); return 2; }
+ 	}
+@@ -113,9 +247,26 @@ int main(int argc, char **argv)
+ 	if (!skel) { fprintf(stderr, "open failed\n"); return 1; }
+ 	skel->rodata->targ_pid = pid;
+ 
++	/* load the programs of one mode and create only the maps they use */
++	bpf_program__set_autoload(skel->progs.prep_read, !summary);
++	bpf_program__set_autoload(skel->progs.prep_write, !summary);
++	bpf_program__set_autoload(skel->progs.prep_readv, !summary);
++	bpf_program__set_autoload(skel->progs.prep_writev, !summary);
++	bpf_program__set_autoload(skel->progs.prep_read_fixed, !summary);
++	bpf_program__set_autoload(skel->progs.prep_write_fixed, !summary);
++	bpf_program__set_autoload(skel->progs.on_complete, !summary);
++	bpf_program__set_autoload(skel->progs.sum_submit, summary);
++	bpf_program__set_autoload(skel->progs.sum_complete, summary);
++	bpf_map__set_autocreate(skel->maps.events, !summary);
++	bpf_map__set_autocreate(skel->maps.inflight, !summary);
++	bpf_map__set_autocreate(skel->maps.dropcnt, !summary);
++	bpf_map__set_autocreate(skel->maps.starts, summary);
++	bpf_map__set_autocreate(skel->maps.stats, summary);
++
+ 	if (iouring_monitor_bpf__load(skel)) {
+-		fprintf(stderr, "load failed (io_prep_* fexit / io_uring_complete tp). "
+-				"Need root + BTF + io_uring kernel.\n");
++		fprintf(stderr, "load failed (%s). Need root + BTF + io_uring kernel.\n",
++			summary ? "io_uring_submit_req / io_uring_complete tp_btf"
++				: "io_prep_* fexit / io_uring_complete tp");
+ 		iouring_monitor_bpf__destroy(skel);
+ 		return 1;
+ 	}
+@@ -125,6 +276,36 @@ int main(int argc, char **argv)
+ 		return 1;
+ 	}
+ 
++	if (summary) {
++		long long t0 = now_ns(), elapsed;
++		sigset_t set;
++		int err;
++
++		sigemptyset(&set);
++		sigaddset(&set, SIGINT);
++		sigaddset(&set, SIGTERM);
++		sigprocmask(SIG_BLOCK, &set, NULL);
++		fprintf(stderr, "iouring_monitor: attached (pid filter=%u, summary). %s\n",
++			pid, dur ? "" : "Ctrl-C to stop.");
++		summary_wait(&set, dur, t0 + (long long)dur * 1000000000LL);
++		/* stop the counters before they are read */
++		iouring_monitor_bpf__detach(skel);
++		elapsed = now_ns() - t0;
++
++		err = print_summary(skel, pid, elapsed);
++		iouring_monitor_bpf__destroy(skel);
++		if (fflush(out) || ferror(out))
++			err = -1;
++		if (jsonl && fclose(out))
++			err = -1;
++		if (err) {
++			fprintf(stderr, "iouring_monitor: reading or writing the summary failed\n");
++			return 1;
++		}
++		fprintf(stderr, "iouring_monitor: done\n");
++		return 0;
++	}
++
+ 	struct ring_buffer *rb = ring_buffer__new(bpf_map__fd(skel->maps.events), handle_event, NULL, NULL);
+ 	if (!rb) { fprintf(stderr, "ringbuf new failed\n"); iouring_monitor_bpf__destroy(skel); return 1; }
+ 
+diff --git a/man/iouring_monitor.1 b/man/iouring_monitor.1
+index 32f4584..19e27a1 100644
+--- a/man/iouring_monitor.1
++++ b/man/iouring_monitor.1
+@@ -7,6 +7,7 @@ iouring_monitor \- record io_uring read/write intent and completions with eBPF
+ .RB [ \-\-pid " PID" ]
+ .RB [ \-\-dur " SECONDS" ]
+ .RB [ \-\-jsonl " PATH" ]
++.RB [ \-\-summary ]
+ .SH DESCRIPTION
+ .B iouring_monitor
+ attaches to accepted io_uring read/write preparation paths and the completion
+@@ -15,6 +16,13 @@ does not trace
+ .BR IORING_OP_URING_CMD .
+ It can restrict process-scoped events to one process and writes a final drop
+ record so consumers can reject an incomplete capture.
++.PP
++With
++.B \-\-summary
++it writes no record per event.  The kernel counts requests and completions
++per opcode on each CPU, and the tool prints the sums once when it stops.
++This is the mode to run beside a benchmark whose record needs statistics
++and not each request.
+ .SH OPTIONS
+ .TP
+ .BI \-\-pid " PID"
+@@ -25,6 +33,126 @@ Stop after the given duration.  Otherwise stop with SIGINT or SIGTERM.
+ .TP
+ .BI \-\-jsonl " path"
+ Write newline-delimited JSON to the path instead of standard output.
++.TP
++.B \-\-summary
++Print one summary record per opcode at exit instead of the event stream.
++See
++.BR "SUMMARY RECORDS" .
++.SH SUMMARY RECORDS
++In summary mode the tool loads two programs, on the
++.B io_uring_submit_req
++and
++.B io_uring_complete
++tracepoints, and none of the programs or maps of the event stream.  When it
++stops it detaches them and writes seven JSON lines.  The first six are one
++each for READ, WRITE, READV, WRITEV, READ_FIXED and WRITE_FIXED, also for
++an opcode that was not seen:
++.TP
++.B event_type
++.BR summary .
++.TP
++.BR opcode ", " op_name ", " ddir
++The io_uring opcode, its name, and
++.B read
++or
++.BR write .
++.TP
++.BR pid ", " elapsed_ns
++The
++.B \-\-pid
++filter, 0 for none, and how long the programs were attached.
++.TP
++.B requests
++Requests of this opcode that reached
++.BR io_uring_submit_req :
++the kernel had read the SQE and the opcode's preparation had accepted it.
++With
++.B \-\-pid
++only those submitted by a thread of that process are counted, which
++includes the process's SQPOLL thread.
++.TP
++.B requested_bytes
++The sum of their lengths.  For READ, WRITE, READ_FIXED and WRITE_FIXED it
++is the SQE's
++.BR len .
++For READV and WRITEV it is the byte count of the iovec array as the kernel
++imported it at preparation, also under SQPOLL, where the event stream
++cannot read the array; with
++.B IOSQE_BUFFER_SELECT
++it is the length of the one iovec.
++.TP
++.B untimed
++Requests counted above for which no start time was kept, so that no
++completion is counted for them: those submitted with
++.BR IOSQE_CQE_SKIP_SUCCESS ,
++which post a CQE only on failure, and those that found the table of 65536
++requests in flight full.
++.TP
++.BR completions ", " completed_bytes ", " errors
++CQEs written for timed requests, the sum of their non-negative results,
++and how many had a negative result.
++.TP
++.B latency_ns_log2
++An array of 64 counts that add up to
++.BR completions .
++Element 0 counts latencies of 0 and 1 ns; element
++.I b
++above it counts those of at least
++.RI 2^ b
++and less than
++.RI 2^( b +1)
++ns.
++.PP
++The seventh line has
++.B event_type
++.B summary_end
++and two counts,
++.B missed_submits
++and
++.BR missed_completions :
++runs of either program that the kernel skipped because the program was
++already running on that CPU.  A missed submission is absent from every
++count.  A missed completion leaves its request in
++.B requests
++only.  Both are 0 in a complete summary.
++.PP
++The latency starts at the
++.B io_uring_submit_req
++tracepoint: the kernel has taken the SQE from the submission ring and
++prepared the request, and has not yet issued it or queued it behind the
++request it is linked to.  It ends at the
++.B io_uring_complete
++tracepoint, when the kernel writes the request's CQE to the completion
++ring.  It leaves out the time the SQE waited in the submission ring, and
++the time the CQE waits in the completion ring to be read.  It includes
++the time a linked or drained request waits for its turn.  It is not the
++device's latency: on a ring set up with
++.B IORING_SETUP_DEFER_TASKRUN
++the kernel writes CQEs only from the submitting task, when that task next
++enters the kernel to wait for or to flush completions, and on one set up
++with
++.B IORING_SETUP_IOPOLL
++only when the ring is polled for completions.  Use
++.BR nvme_tp_monitor (1)
++for the device's.
++.PP
++A request submitted before the programs were attached is not counted.  One
++still in flight when they are detached is counted in
++.B requests
++only.  So
++.B completions
++can be less than
++.B requests
++minus
++.BR untimed .
++.PP
++To merge the latency arrays of the read opcodes and to total the requests:
++.PP
++.EX
++jq \-sc \(aq[.[] | select(.ddir == "read") | .latency_ns_log2]
++        | transpose | map(add)\(aq summary.jsonl
++jq \-s \(aqmap(.requests // 0) | add\(aq summary.jsonl
++.EE
+ .SH FIDELITY
+ This observes io_uring, not system-call counts and not the NVMe device.  An
+ application writes SQEs into shared memory.  One
+@@ -40,6 +168,17 @@ Filesystems and the block layer can split, merge, cache, or reorder requests
+ below this point.  Use
+ .BR nvme_tp_monitor (1)
+ when the device command stream is the required witness.
++.PP
++Both modes match a completion to its request by the address of the
++kernel's request structure.  A request whose CQE overflows the completion
++ring is not seen to complete, and its entry stays until the kernel reuses
++the structure for another request the tool records.  If it is reused for
++one the tool does not record, the event stream reports that completion
++under the old request.  The summary does so only when the new request is
++of a counted opcode and was not timed itself: left out by
++.BR \-\-pid ,
++or one of those counted as
++.BR untimed .
+ .SH PRIVACY
+ The trace contains process and request metadata.  It does not copy IO payloads,
+ but identifiers, lengths, and timing can still reveal workload structure.
