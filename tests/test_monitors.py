@@ -1296,6 +1296,98 @@ class RecordHelpers(unittest.TestCase):
         self.assertIn("smart_avail_spare_delta\t-1\t%\thigher", health)
         self.assertFalse(any("smart_percent_used" in line for line in health))
 
+    def test_compute_apps_jq(self) -> None:
+        """Emit server_gpu_memory before/after/delta and fall back without before."""
+        apps_jq = TASKS / "kvcache/files/compute-apps.jq"
+        mib = 1048576
+
+        def run_apps(before_text: str, after_text: str) -> list[str]:
+            with tempfile.TemporaryDirectory() as tmp:
+                procs = Path(tmp, "cgroup.procs")
+                before = Path(tmp, "compute-apps.before")
+                after = Path(tmp, "compute-apps")
+                procs.write_text("100\n200\n", encoding="utf-8")
+                before.write_text(before_text, encoding="utf-8")
+                after.write_text(after_text, encoding="utf-8")
+                return subprocess.run(
+                    [
+                        "jq",
+                        "--raw-input",
+                        "--slurp",
+                        "--raw-output",
+                        "--rawfile",
+                        "procs",
+                        str(procs),
+                        "--rawfile",
+                        "before",
+                        str(before),
+                        "--from-file",
+                        str(apps_jq),
+                        str(after),
+                    ],
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                ).stdout.splitlines()
+
+        changed = run_apps("100, 1000\n999, 50\n", "100, 1100\n200, 200\n999, 50\n")
+        self.assertEqual(
+            changed,
+            [
+                f"server_gpu_memory_before\t{1000 * mib}\tB\tlower",
+                f"server_gpu_memory_after\t{1300 * mib}\tB\tlower",
+                f"server_gpu_memory_delta\t{300 * mib}\tB\tlower",
+            ],
+        )
+
+        same = run_apps("100, 1000\n", "100, 1000\n")
+        self.assertEqual(
+            same,
+            [
+                f"server_gpu_memory_before\t{1000 * mib}\tB\tlower",
+                f"server_gpu_memory_after\t{1000 * mib}\tB\tlower",
+            ],
+        )
+
+        legacy = run_apps("", "100, 1000\n")
+        self.assertEqual(legacy, [f"server_gpu_memory\t{1000 * mib}\tB\tlower"])
+
+    def test_dmon_jq_temperature_diff(self) -> None:
+        """Emit gpu_temperature before/after/delta alongside peak from dmon."""
+        dmon_jq = TASKS / "kvcache/files/dmon.jq"
+        with tempfile.TemporaryDirectory() as tmp:
+            summary = Path(tmp, "summary.json")
+            summary.write_text('{"completion_tokens": 100}\n', encoding="utf-8")
+            dmon = Path(tmp, "dmon")
+            dmon.write_text(
+                "# gpu   pwr gtemp mtemp    sm\n"
+                "    0    50    41     -    20\n"
+                "    0    80    60     -    80\n"
+                "    0    60    55     -    50\n",
+                encoding="utf-8",
+            )
+            lines = subprocess.run(
+                [
+                    "jq",
+                    "--raw-input",
+                    "--slurp",
+                    "--raw-output",
+                    "--slurpfile",
+                    "summary",
+                    str(summary),
+                    "--from-file",
+                    str(dmon_jq),
+                    str(dmon),
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout.splitlines()
+        self.assertIn("gpu_temperature_before\t41\tC\tlower", lines)
+        self.assertIn("gpu_temperature_after\t55\tC\tlower", lines)
+        self.assertIn("gpu_temperature_delta\t14\tC\tlower", lines)
+        self.assertIn("gpu_temperature_peak\t60\tC\tlower", lines)
+
 
 if __name__ == "__main__":
     unittest.main()
