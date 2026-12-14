@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/qemu-system/shape --family NAME --method NAME --drop-in FILE
+## Usage: tasks/qemu-system/shape --family NAME --method NAME --drop-in PATH
 ##
 ## Print shape=HEX, the SHA-256 of the files that make a machine of the
-## family NAME, and of the drop-in FILE of yours, /dev/null for none.
-## The method NAME, disk or knix, is how the machine was made, which
-## picks the list of the files (docs/tasks/qemu-system.rst). Two
-## machines of one shape are made of the same files:
+## family NAME, and of the drop-in file or directory PATH, /dev/null for
+## none. The method NAME, disk or knix, is how the machine was made, which
+## picks the list of the files (docs/tasks/qemu-system.rst):
 ##
 ##   tasks/qemu-system/shape --family blktests --method disk \
 ##       --drop-in /dev/null
@@ -35,6 +34,25 @@ else
 		list+=" $(find "$families/$family" -type f ! -name shape | LC_ALL=C sort)"
 	fi
 fi
-# shellcheck disable=SC2086 # each line of the list is a pattern
-shape=$(sha256sum -- $list "$drop_in" | sha256sum)
+if [ -d "$drop_in" ]; then
+	mapfile -d '' -t drop_ins < <(
+		find -L "$drop_in" -maxdepth 1 -type f -name '*.conf' -printf '%f\0' |
+			LC_ALL=C sort --zero-terminated
+	)
+	wait $!
+	if [ ${#drop_ins[@]} -eq 0 ]; then
+		# shellcheck disable=SC2086 # each line of the list is a pattern
+		shape=$(sha256sum -- $list /dev/null | sha256sum)
+	else
+		# Hash drop-ins by relative name so two machines' directories match.
+		# shellcheck disable=SC2086 # each line of the list is a pattern
+		shape=$({
+			sha256sum -- $list
+			(cd "$drop_in" && sha256sum -- "${drop_ins[@]}")
+		} | sha256sum)
+	fi
+else
+	# shellcheck disable=SC2086 # each line of the list is a pattern
+	shape=$(sha256sum -- $list "$drop_in" | sha256sum)
+fi
 echo "shape=${shape%% *}"
