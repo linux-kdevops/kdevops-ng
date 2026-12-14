@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# prefix, with LMCache as vLLM's KV connector. LMCache from 0.5.8 keeps
+# the cache in a server of its own, which the connector starts with
+# these arguments: 32 GiB of memory, and its HTTP port beside vLLM's.
+model: Qwen/Qwen3-14B
+max-model-len: 131072
+hf-overrides: '{"max_position_embeddings": 131072, "rope_parameters": {"rope_type": "yarn", "factor": 4.0, "original_max_position_embeddings": 32768, "rope_theta": 1000000}}'
+enable-prefix-caching: true
+kv-transfer-config: '{"kv_connector": "LMCacheMPConnector", "kv_role": "kv_both", "kv_connector_extra_config": {"lmcache.mp.host": "tcp://127.0.0.1", "lmcache.mp.port": 5555, "lmcache.mp.autostart": true, "lmcache.mp.autostart.server_args": "--http-port 8201 --l1-size-gb 32 --eviction-policy LRU"}}'

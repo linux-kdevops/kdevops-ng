@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/vllm/uninstall
+##
+## Remove what tasks/vllm/install installed for you: vLLM's units from
+## your service manager and each configuration file of ~/.config/vllm
+## but host.yaml, which is yours:
+##
+##   tasks/vllm/uninstall
+set -o errexit -o nounset -o pipefail
+if [ $# -ne 0 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+installed=${XDG_CONFIG_HOME:-$HOME/.config}/vllm
+
+PS4='$ ' && set -o xtrace
+systemctl --user disable vllm@.service vllm-ready@.service
+find "$installed" -maxdepth 1 -name '*.yaml' ! -name host.yaml -print -delete
