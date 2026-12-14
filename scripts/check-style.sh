@@ -93,5 +93,55 @@ while IFS= read -r f; do
 	fi
 done < <(git grep --files-with-matches '^## Usage:' -- tasks engines || true)
 
+# 6. No executable scripts under tasks/*/files/ (designs/tasks.md, T7).
+#    Legacy entries shrink as each is migrated to a tool, unit or task.
+legacy_file_scripts=(
+	tasks/krecords/files/device
+	tasks/krecords/files/done
+	tasks/krecords/files/facts
+	tasks/krecords/files/memory
+	tasks/krecords/files/tools
+)
+while IFS= read -r f; do
+	[ -x "$f" ] || continue
+	allowed=0
+	for legacy in "${legacy_file_scripts[@]}"; do
+		if [ "$f" = "$legacy" ]; then
+			allowed=1
+			break
+		fi
+	done
+	if [ "$allowed" -eq 0 ]; then
+		echo "error: $f: executable script under tasks/*/files/ is refused (designs/tasks.md, T7)"
+		status=1
+	fi
+done < <(git ls-files -- 'tasks/*/files/*')
+
+# 7. No inline interpreters in pre-commit or workflow declarations
+#    (designs/layers.md). Use native tool config files or scripts/.
+if git grep --line-number --extended-regexp '(bash|sh|python3?)[[:space:]]+-c\b' \
+	-- .pre-commit-config.yaml engines/ >/dev/null 2>&1; then
+	echo "error: inline interpreter in declaration is refused (designs/layers.md):"
+	git grep --line-number --extended-regexp '(bash|sh|python3?)[[:space:]]+-c\b' \
+		-- .pre-commit-config.yaml engines/
+	status=1
+fi
+
+# 8. No sudo or file sourcing in tasks or workflows (designs/layers.md,
+#    layers 1 and 5).
+bad_layer="$(
+	{
+		git grep --line-number --extended-regexp '(^|[[:space:];|&(])sudo[[:space:]]' \
+			-- tasks/ engines/ ':!tasks/*/files/*' || true
+		git grep --line-number --extended-regexp '^[[:space:]]*(source|\.)[[:space:]]' \
+			-- tasks/ engines/ ':!tasks/*/files/*' || true
+	} | grep --invert-match --extended-regexp '^[^:]+:[0-9]+:[[:space:]]*#' || true
+)"
+if [ -n "$bad_layer" ]; then
+	echo "error: sudo or source in tasks/ or engines/ is refused (designs/layers.md):"
+	printf '%s\n' "$bad_layer"
+	status=1
+fi
+
 [ "$status" -eq 0 ] && echo "style: OK"
 exit "$status"
