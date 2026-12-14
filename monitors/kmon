@@ -1,0 +1,887 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: copyleft-next-0.3.1
+"""Snapshot and diff kernel counters, MM configuration, and machine facts.
+
+Usage:
+    kmon vmstat dump [--output FILE]
+    kmon vmstat diff BEFORE AFTER
+    kmon mthp dump [--output FILE]
+    kmon mthp diff BEFORE AFTER
+    kmon buddyinfo dump [--output FILE]
+    kmon buddyinfo diff BEFORE AFTER
+    kmon buddyinfo hist FILE [AFTER]
+    kmon pagetypeinfo dump [--output FILE]
+    kmon pagetypeinfo diff BEFORE AFTER
+    kmon procstat dump [--output FILE]
+    kmon procstat diff BEFORE AFTER [--controller NAME]
+    kmon blockstat dump --device DEV [--output FILE]
+    kmon blockstat diff BEFORE AFTER
+    kmon memory [--output FILE]
+    kmon machine dump --output DIR
+"""
+
+import argparse
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+VMSTAT_COUNTERS: dict[str, str] = {
+    "pgfault": "lower",
+    "pgmajfault": "lower",
+    "pswpin": "lower",
+    "pswpout": "lower",
+    "pgsteal_kswapd": "lower",
+    "pgsteal_direct": "lower",
+    "pgscan_kswapd": "lower",
+    "pgscan_direct": "lower",
+    "allocstall_normal": "lower",
+    "allocstall_movable": "lower",
+    "compact_stall": "lower",
+    "compact_success": "higher",
+    "compact_fail": "lower",
+    "compact_daemon_wake": "lower",
+    "compact_migrate_scanned": "lower",
+    "thp_fault_alloc": "higher",
+    "thp_fault_fallback": "lower",
+    "thp_collapse_alloc": "higher",
+    "thp_collapse_alloc_failed": "lower",
+    "thp_file_alloc": "higher",
+    "thp_file_fallback": "lower",
+    "thp_split_page": "lower",
+    "thp_deferred_split_page": "lower",
+    "thp_underused_split_page": "lower",
+    "thp_split_pmd": "lower",
+    "thp_migration_success": "higher",
+    "thp_migration_fail": "lower",
+    "thp_migration_split": "lower",
+    "numa_hit": "higher",
+    "numa_miss": "lower",
+    "numa_foreign": "lower",
+    "numa_interleave": "lower",
+    "numa_local": "higher",
+    "numa_other": "lower",
+}
+
+THP_KNOBS: tuple[str, ...] = (
+    "enabled",
+    "defrag",
+    "shmem_enabled",
+    "use_zero_page",
+    "shrink_underused",
+    "hpage_pmd_size",
+)
+
+KHUGEPAGED_KNOBS: tuple[str, ...] = (
+    "defrag",
+    "pages_to_scan",
+    "scan_sleep_millisecs",
+    "alloc_sleep_millisecs",
+    "max_ptes_none",
+    "max_ptes_swap",
+    "max_ptes_shared",
+)
+
+ZSWAP_KNOBS: tuple[str, ...] = (
+    "enabled",
+    "compressor",
+    "max_pool_percent",
+    "shrinker_enabled",
+)
+
+VM_SYSCTL_KNOBS: tuple[str, ...] = (
+    "swappiness",
+    "vfs_cache_pressure",
+    "min_free_kbytes",
+    "watermark_scale_factor",
+    "dirty_ratio",
+    "dirty_background_ratio",
+    "dirty_bytes",
+    "dirty_background_bytes",
+    "dirty_expire_centisecs",
+    "dirty_writeback_centisecs",
+    "overcommit_memory",
+    "overcommit_ratio",
+    "max_map_count",
+    "zone_reclaim_mode",
+)
+
+MIN_VMSTAT_FIELDS = 2
+MIN_MTHP_FIELDS = 3
+MIN_PROCSTAT_FIELDS = 8
+MIN_BLOCKSTAT_FIELDS = 7
+BLOCKSTAT_SECTOR_BYTES = 512
+HIGH_ORDER_BYTES = 2 * 1024 * 1024
+BUDDY_LINE = re.compile(r"^Node\s+\d+,\s+zone\s+\S+\s+(.*)$")
+PAGETYPE_HEADER = re.compile(r"^Number of blocks type\s+(.*)$")
+PAGETYPE_ROW = re.compile(r"^Node\s+\d+,\s+zone\s+\S+\s+(.*)$")
+CPU_HEADER_RE = re.compile(r"CPU[0-9]+")
+BLOCKSTAT_METRICS: tuple[tuple[int, str, int, str, str], ...] = (
+    (0, "blockstat_read_ios", 1, "count", "lower"),
+    (1, "blockstat_read_merges", 1, "count", "higher"),
+    (2, "blockstat_read_bytes", BLOCKSTAT_SECTOR_BYTES, "B", "lower"),
+    (4, "blockstat_write_ios", 1, "count", "lower"),
+    (5, "blockstat_write_merges", 1, "count", "higher"),
+    (6, "blockstat_write_bytes", BLOCKSTAT_SECTOR_BYTES, "B", "lower"),
+)
+
+
+def runtime_page_size() -> int:
+    """Return the kernel's base page size in bytes, or -1 if unavailable."""
+    try:
+        return int(os.sysconf("SC_PAGE_SIZE"))
+    except (OSError, ValueError):
+        return -1
+
+
+def runtime_clk_tck() -> int:
+    """Return the kernel's clock ticks per second, or -1 if unavailable."""
+    try:
+        return int(os.sysconf("SC_CLK_TCK"))
+    except (OSError, ValueError):
+        return -1
+
+
+def write_output(text: str, output: str | None) -> None:
+    """Write text to output file if given, otherwise to standard output."""
+    if output is not None:
+        Path(output).write_text(text, encoding="utf-8")
+    else:
+        sys.stdout.write(text)
+
+
+def read_first_line(path: Path) -> str | None:
+    """Return the first line of path without trailing newline, or None."""
+    try:
+        with path.open(encoding="utf-8") as handle:
+            value = handle.readline().rstrip("\r\n")
+    except OSError:
+        return None
+    return value or None
+
+
+def vmstat_dump(output: str | None) -> int:
+    """Snapshot /proc/vmstat with a source header."""
+    src = Path(os.environ.get("VMSTAT_FILE") or "/proc/vmstat")
+    content = src.read_text(encoding="utf-8")
+    write_output(f"# source: {src}\n{content}", output)
+    return 0
+
+
+def parse_vmstat(path: Path) -> dict[str, int]:
+    """Parse tracked counters from a vmstat snapshot file."""
+    counters: dict[str, int] = {}
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split()
+        if len(parts) >= MIN_VMSTAT_FIELDS and parts[0] in VMSTAT_COUNTERS:
+            counters[parts[0]] = int(parts[1])
+    return counters
+
+
+def vmstat_diff(before_path: str, after_path: str) -> int:
+    """Emit non-zero vmstat counter deltas between two snapshots as TSV."""
+    before = parse_vmstat(Path(before_path))
+    after = parse_vmstat(Path(after_path))
+    lines: list[str] = []
+    for name, value in after.items():
+        if name not in before:
+            continue
+        delta = value - before[name]
+        if delta > 0:
+            lines.append(f"vmstat_{name}\t{delta}\tcount\t{VMSTAT_COUNTERS[name]}\n")
+    sys.stdout.write("".join(lines))
+    return 0
+
+
+def mthp_dump(output: str | None) -> int:
+    """Snapshot per-size mTHP counters with a source header."""
+    base = Path(os.environ.get("MTHP_DIR") or "/sys/kernel/mm/transparent_hugepage")
+    lines = [f"# source: {base}/hugepages-*kB/stats/*\n"]
+    entries: list[tuple[str, str, str]] = []
+    for stat_file in sorted(base.glob("hugepages-*kB/stats/*")):
+        value = read_first_line(stat_file)
+        if value is None:
+            continue
+        size = stat_file.parents[1].name.removeprefix("hugepages-")
+        entries.append((size, stat_file.name, value))
+    entries.sort(key=lambda item: (item[0], item[1]))
+    lines.extend(f"{size} {stat} {value}\n" for size, stat, value in entries)
+    write_output("".join(lines), output)
+    return 0
+
+
+def parse_mthp(path: Path) -> dict[tuple[str, str], int]:
+    """Parse mTHP counters and nr_* gauges from an mthp snapshot file."""
+    entries: dict[tuple[str, str], int] = {}
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split()
+        if len(parts) >= MIN_MTHP_FIELDS:
+            entries[(parts[0], parts[1])] = int(parts[2])
+    return entries
+
+
+def mthp_diff(before_path: str, after_path: str) -> int:
+    """Emit mTHP counter deltas and nr_* gauge snapshots between two snapshots."""
+    before = parse_mthp(Path(before_path))
+    after = parse_mthp(Path(after_path))
+    lines: list[str] = []
+    for (size, stat), value in after.items():
+        if stat.startswith("nr_") or (size, stat) not in before:
+            continue
+        delta = value - before[(size, stat)]
+        if delta > 0:
+            direction = "higher" if stat.endswith("_alloc") else "lower"
+            lines.append(f"mthp_{size}_{stat}\t{delta}\tcount\t{direction}\n")
+    for size, stat in dict.fromkeys([*before, *after]):
+        if not stat.startswith("nr_"):
+            continue
+        b_val = before.get((size, stat), 0)
+        a_val = after.get((size, stat), 0)
+        if b_val <= 0 and a_val <= 0:
+            continue
+        lines.append(f"mthp_{size}_{stat}_before\t{b_val}\tcount\thigher\n")
+        lines.append(f"mthp_{size}_{stat}_after\t{a_val}\tcount\thigher\n")
+        delta = a_val - b_val
+        if delta != 0:
+            lines.append(f"mthp_{size}_{stat}_delta\t{delta}\tcount\thigher\n")
+    sys.stdout.write("".join(lines))
+    return 0
+
+
+def read_pairs(pairs: list[tuple[str, Path]]) -> list[str]:
+    """Return key=value lines for each readable, non-empty path in pairs."""
+    lines: list[str] = []
+    for key, path in pairs:
+        value = read_first_line(path)
+        if value is not None:
+            lines.append(f"{key}={value}\n")
+    return lines
+
+
+def append_section(out: list[str], source: str, entries: list[str]) -> None:
+    """Append a commented source header and its entries if non-empty."""
+    if entries:
+        out.append(f"# source: {source}\n")
+        out.extend(entries)
+
+
+def memory_sections(root: Path) -> list[tuple[str, list[tuple[str, Path]]]]:
+    """Build the ordered (source, [(key, path), ...]) sections under root."""
+    thp = root / "sys/kernel/mm/transparent_hugepage"
+    thp_pairs = [(f"thp.{knob}", thp / knob) for knob in THP_KNOBS]
+    thp_pairs.extend(
+        (f"thp.khugepaged.{knob}", thp / "khugepaged" / knob)
+        for knob in KHUGEPAGED_KNOBS
+    )
+    for size_dir in sorted(thp.glob("hugepages-*kB")):
+        size = size_dir.name.removeprefix("hugepages-")
+        thp_pairs.append((f"thp.size.{size}.enabled", size_dir / "enabled"))
+        thp_pairs.append((f"thp.size.{size}.shmem_enabled", size_dir / "shmem_enabled"))
+
+    hugepages = root / "sys/kernel/mm/hugepages"
+    hugetlb_pairs: list[tuple[str, Path]] = []
+    for size_dir in sorted(hugepages.glob("hugepages-*kB")):
+        size = size_dir.name.removeprefix("hugepages-")
+        hugetlb_pairs.append(
+            (f"hugetlb.{size}.nr_hugepages", size_dir / "nr_hugepages")
+        )
+        hugetlb_pairs.append(
+            (
+                f"hugetlb.{size}.nr_overcommit_hugepages",
+                size_dir / "nr_overcommit_hugepages",
+            )
+        )
+
+    lru_gen = root / "sys/kernel/mm/lru_gen"
+    zswap = root / "sys/module/zswap/parameters"
+    ksm = root / "sys/kernel/mm/ksm"
+    numa_node_root = root / "sys/devices/system/node"
+    numa_distance_pairs = [
+        (f"numa.distance.{node_dir.name.removeprefix('node')}", node_dir / "distance")
+        for node_dir in sorted(numa_node_root.glob("node[0-9]*"))
+    ]
+    proc_vm = root / "proc/sys/vm"
+
+    return [
+        (str(thp), thp_pairs),
+        (str(hugepages), hugetlb_pairs),
+        (
+            str(lru_gen),
+            [
+                ("lru_gen.enabled", lru_gen / "enabled"),
+                ("lru_gen.min_ttl_ms", lru_gen / "min_ttl_ms"),
+            ],
+        ),
+        (str(zswap), [(f"zswap.{knob}", zswap / knob) for knob in ZSWAP_KNOBS]),
+        (
+            str(ksm),
+            [
+                ("ksm.run", ksm / "run"),
+                ("ksm.merge_across_nodes", ksm / "merge_across_nodes"),
+            ],
+        ),
+        (
+            str(root / "proc/sys/kernel/numa_balancing"),
+            [("numa.balancing", root / "proc/sys/kernel/numa_balancing")],
+        ),
+        (
+            str(root / "sys/kernel/mm/numa"),
+            [("numa.demotion_enabled", root / "sys/kernel/mm/numa/demotion_enabled")],
+        ),
+        (f"{numa_node_root}/node*/distance", numa_distance_pairs),
+        (
+            str(root / "sys/kernel/mm/swap"),
+            [("swap.vma_ra_enabled", root / "sys/kernel/mm/swap/vma_ra_enabled")],
+        ),
+        (
+            str(proc_vm / "page-cluster"),
+            [("swap.page_cluster", proc_vm / "page-cluster")],
+        ),
+        (str(proc_vm), [(f"vm.{knob}", proc_vm / knob) for knob in VM_SYSCTL_KNOBS]),
+    ]
+
+
+def buddyinfo_dump(output: str | None) -> int:
+    """Snapshot /proc/buddyinfo with source and page_size headers."""
+    src = Path(os.environ.get("BUDDYINFO_FILE") or "/proc/buddyinfo")
+    content = src.read_text(encoding="utf-8")
+    ps = runtime_page_size()
+    header = f"# source: {src}\n"
+    if ps > 0:
+        header += f"# page_size: {ps}\n"
+    write_output(f"{header}{content}", output)
+    return 0
+
+
+def parse_buddyinfo(path: Path) -> tuple[int, list[int]]:
+    """Return (page_size, summed_free_blocks_per_order) from a buddyinfo snapshot."""
+    page_size = 0
+    orders: list[int] = []
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if line.startswith("# page_size:"):
+            val = line.removeprefix("# page_size:").strip()
+            if val.isdigit():
+                page_size = int(val)
+            continue
+        if not line or line.startswith("#"):
+            continue
+        match = BUDDY_LINE.match(line)
+        if not match:
+            continue
+        counts = [int(tok) for tok in match.group(1).split() if tok.isdigit()]
+        if len(counts) > len(orders):
+            orders.extend([0] * (len(counts) - len(orders)))
+        for idx, count in enumerate(counts):
+            orders[idx] += count
+    if page_size <= 0:
+        page_size = runtime_page_size()
+    return page_size, orders
+
+
+def buddyinfo_diff(before_path: Path, after_path: Path) -> int:
+    """Emit buddy allocator free-memory and high-order summary metrics."""
+    b_ps, b_orders = parse_buddyinfo(before_path)
+    a_ps, a_orders = parse_buddyinfo(after_path)
+    ps = a_ps if a_ps > 0 else b_ps
+    if ps <= 0 or not a_orders:
+        return 0
+    total_before = sum(cnt * (ps << order) for order, cnt in enumerate(b_orders))
+    total_after = sum(cnt * (ps << order) for order, cnt in enumerate(a_orders))
+    high_before = sum(
+        cnt * (ps << order)
+        for order, cnt in enumerate(b_orders)
+        if (ps << order) >= HIGH_ORDER_BYTES
+    )
+    high_after = sum(
+        cnt * (ps << order)
+        for order, cnt in enumerate(a_orders)
+        if (ps << order) >= HIGH_ORDER_BYTES
+    )
+    sys.stdout.write(f"buddyinfo_free_bytes_before\t{total_before}\tB\thigher\n")
+    sys.stdout.write(f"buddyinfo_free_bytes_after\t{total_after}\tB\thigher\n")
+    delta = total_after - total_before
+    if delta != 0:
+        sys.stdout.write(f"buddyinfo_free_bytes_delta\t{delta}\tB\thigher\n")
+    sys.stdout.write(
+        f"buddyinfo_high_order_free_bytes_before\t{high_before}\tB\thigher\n"
+    )
+    sys.stdout.write(
+        f"buddyinfo_high_order_free_bytes_after\t{high_after}\tB\thigher\n"
+    )
+    high_delta = high_after - high_before
+    if high_delta != 0:
+        sys.stdout.write(
+            f"buddyinfo_high_order_free_bytes_delta\t{high_delta}\tB\thigher\n"
+        )
+    return 0
+
+
+def _write_buddyinfo_hist(path: Path, name: str) -> None:
+    """Emit krecord histogram rows for one buddyinfo snapshot under name."""
+    ps, orders = parse_buddyinfo(path)
+    if ps <= 0:
+        return
+    for order, count in enumerate(orders):
+        if count > 0:
+            sys.stdout.write(f"{name}\tB\t{ps << order}\t\t{count}\n")
+
+
+def buddyinfo_hist(first_path: Path, second_path: Path | None = None) -> int:
+    """Emit krecord histogram rows for one or two buddyinfo snapshots."""
+    if second_path is None:
+        _write_buddyinfo_hist(first_path, "buddyinfo_free_blocks")
+    else:
+        _write_buddyinfo_hist(first_path, "buddyinfo_free_blocks_before")
+        _write_buddyinfo_hist(second_path, "buddyinfo_free_blocks_after")
+    return 0
+
+
+def find_pagetypeinfo_helper() -> str:
+    """Locate the installed capability-bearing kmon-pagetypeinfo binary."""
+    if found := shutil.which("kmon-pagetypeinfo"):
+        return found
+    for base in (Path(__file__).parent, Path(__file__).resolve().parent):
+        candidate = base / "kmon-pagetypeinfo"
+        if candidate.is_file():
+            return str(candidate)
+    return "kmon-pagetypeinfo"
+
+
+def pagetypeinfo_dump(output: str | None) -> int:
+    """Snapshot /proc/pagetypeinfo, falling back to kmon-pagetypeinfo on EACCES."""
+    src = Path(os.environ.get("PAGETYPEINFO_FILE") or "/proc/pagetypeinfo")
+    try:
+        content = src.read_text(encoding="utf-8")
+    except PermissionError:
+        content = subprocess.run(
+            [find_pagetypeinfo_helper()],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+    ps = runtime_page_size()
+    header = f"# source: {src}\n"
+    if ps > 0:
+        header += f"# page_size: {ps}\n"
+    write_output(f"{header}{content}", output)
+    return 0
+
+
+def parse_pagetype_blocks(path: Path) -> dict[str, int]:
+    """Sum the 'Number of blocks type' table by lowercase migrate type."""
+    types: list[str] = []
+    totals: dict[str, int] = {}
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if hdr := PAGETYPE_HEADER.match(line):
+            types = [tok.lower() for tok in hdr.group(1).split()]
+            totals = dict.fromkeys(types, 0)
+            continue
+        if types and (row := PAGETYPE_ROW.match(line)):
+            vals = row.group(1).split()
+            for name, tok in zip(types, vals, strict=False):
+                if tok.isdigit():
+                    totals[name] += int(tok)
+    return totals
+
+
+def pagetypeinfo_diff(before_path: Path, after_path: Path) -> int:
+    """Emit migrate-type pageblock counts and non-zero deltas."""
+    before = parse_pagetype_blocks(before_path)
+    after = parse_pagetype_blocks(after_path)
+    for name in dict.fromkeys([*before, *after]):
+        direction = "higher" if name == "movable" else "lower"
+        b_count = before.get(name, 0)
+        a_count = after.get(name, 0)
+        if b_count > 0:
+            sys.stdout.write(
+                f"pagetype_blocks_{name}_before\t{b_count}\tcount\t{direction}\n"
+            )
+        if a_count > 0:
+            sys.stdout.write(
+                f"pagetype_blocks_{name}_after\t{a_count}\tcount\t{direction}\n"
+            )
+        if name in before and name in after:
+            delta = a_count - b_count
+            if delta != 0:
+                sys.stdout.write(
+                    f"pagetype_blocks_{name}_delta\t{delta}\tcount\t{direction}\n"
+                )
+    return 0
+
+
+def format_seconds(value: float) -> str:
+    """Format a duration in seconds without trailing zeros."""
+    return f"{value:.6f}".rstrip("0").rstrip(".") or "0"
+
+
+def procstat_dump(output: str | None) -> int:
+    """Snapshot /proc/stat aggregate CPU line and /proc/interrupts."""
+    stat_src = Path(os.environ.get("PROCSTAT_FILE") or "/proc/stat")
+    irq_src = Path(os.environ.get("INTERRUPTS_FILE") or "/proc/interrupts")
+    cpu_line = ""
+    for line in stat_src.read_text(encoding="utf-8").splitlines():
+        if line.startswith("cpu "):
+            cpu_line = line
+            break
+    irq_content = irq_src.read_text(encoding="utf-8")
+    if irq_content and not irq_content.endswith("\n"):
+        irq_content += "\n"
+    clk_tck = runtime_clk_tck()
+    header = f"# source: {stat_src}\n# source: {irq_src}\n"
+    if clk_tck > 0:
+        header += f"# clk_tck: {clk_tck}\n"
+    write_output(f"{header}[stat]\n{cpu_line}\n[interrupts]\n{irq_content}", output)
+    return 0
+
+
+def parse_procstat(path: Path) -> tuple[int, list[int], list[str]]:
+    """Return (clk_tck, cpu_ticks, interrupt_lines) from a procstat snapshot."""
+    clk_tck = 0
+    cpu_fields: list[int] = []
+    interrupt_lines: list[str] = []
+    section = ""
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        stripped = raw.strip()
+        if stripped.startswith("# clk_tck:"):
+            val = stripped.removeprefix("# clk_tck:").strip()
+            if val.isdigit():
+                clk_tck = int(val)
+            continue
+        if stripped.startswith("#"):
+            continue
+        if stripped in {"[stat]", "[interrupts]"}:
+            section = stripped
+            continue
+        if section == "[stat]" and raw.startswith("cpu ") and not cpu_fields:
+            cpu_fields = [int(tok) for tok in raw.split()[1:] if tok.isdigit()]
+        elif section == "[interrupts]" and stripped:
+            interrupt_lines.append(raw)
+    if clk_tck <= 0:
+        clk_tck = runtime_clk_tck()
+    return clk_tck, cpu_fields, interrupt_lines
+
+
+def sum_controller_interrupts(lines: list[str], controller: str) -> int | None:
+    """Sum per-CPU IRQ counts for rows matching <controller>q<N>."""
+    if not lines:
+        return None
+    columns = len(CPU_HEADER_RE.findall(lines[0]))
+    if columns == 0:
+        return None
+    pattern = re.compile(rf"^{re.escape(controller)}q[0-9]+$")
+    total = 0
+    matched = False
+    for line in lines[1:]:
+        tokens = line.split()
+        if len(tokens) > columns + 1 and pattern.match(tokens[-1]):
+            total += sum(int(tok) for tok in tokens[1 : columns + 1])
+            matched = True
+    return total if matched else None
+
+
+def procstat_diff(
+    before_path: Path,
+    after_path: Path,
+    controller: str | None,
+) -> int:
+    """Emit CPU time and optional controller IRQ deltas between two snapshots."""
+    b_tck, b_cpu, b_irqs = parse_procstat(before_path)
+    a_tck, a_cpu, a_irqs = parse_procstat(after_path)
+    clk_tck = a_tck if a_tck > 0 else b_tck
+    lines: list[str] = []
+    if (
+        clk_tck > 0
+        and len(b_cpu) >= MIN_PROCSTAT_FIELDS
+        and len(a_cpu) >= MIN_PROCSTAT_FIELDS
+    ):
+        deltas = [a_cpu[i] - b_cpu[i] for i in range(MIN_PROCSTAT_FIELDS)]
+        d_user, d_nice, d_system, _d_idle, d_iowait, d_irq, d_softirq, d_steal = deltas
+        busy = (d_user + d_nice + d_system + d_irq + d_softirq) / clk_tck
+        softirq = d_softirq / clk_tck
+        if busy >= 0:
+            lines.append(f"procstat_busy\t{format_seconds(busy)}\ts\tlower\n")
+        if softirq >= 0:
+            lines.append(f"procstat_softirq\t{format_seconds(softirq)}\ts\tlower\n")
+        for name, ticks in (
+            ("procstat_iowait", d_iowait),
+            ("procstat_irq", d_irq),
+            ("procstat_steal", d_steal),
+        ):
+            if ticks > 0:
+                lines.append(f"{name}\t{format_seconds(ticks / clk_tck)}\ts\tlower\n")
+    if controller:
+        b_total = sum_controller_interrupts(b_irqs, controller)
+        a_total = sum_controller_interrupts(a_irqs, controller)
+        if b_total is not None and a_total is not None:
+            irq_delta = a_total - b_total
+            if irq_delta >= 0:
+                lines.append(f"procstat_interrupts\t{irq_delta}\tcount\tlower\n")
+    sys.stdout.write("".join(lines))
+    return 0
+
+
+def resolve_blockstat_device(base: Path, device: str) -> str:
+    """Return the block device name whose stat file holds the I/O counters."""
+    dev_name = Path(device).name
+    multipath_dir = base / dev_name / "multipath"
+    if multipath_dir.is_dir():
+        paths = sorted(multipath_dir.iterdir())
+        if len(paths) == 1:
+            return paths[0].name
+    return dev_name
+
+
+def blockstat_dump(device: str, output: str | None) -> int:
+    """Snapshot /sys/class/block/<dev>/stat with a source header."""
+    base = Path(os.environ.get("BLOCK_SYSFS_DIR") or "/sys/class/block")
+    counters_dev = resolve_blockstat_device(base, device)
+    stat_path = base / counters_dev / "stat"
+    stat_line = stat_path.read_text(encoding="utf-8").rstrip("\r\n")
+    write_output(f"# source: {stat_path}\n{stat_line}\n", output)
+    return 0
+
+
+def parse_blockstat(path: Path) -> list[int]:
+    """Parse numeric fields from a blockstat snapshot file."""
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        return [int(tok) for tok in line.split() if tok.isdigit()]
+    return []
+
+
+def blockstat_diff(before_path: Path, after_path: Path) -> int:
+    """Emit non-zero block layer I/O counter deltas between two snapshots."""
+    before = parse_blockstat(before_path)
+    after = parse_blockstat(after_path)
+    if len(before) < MIN_BLOCKSTAT_FIELDS or len(after) < MIN_BLOCKSTAT_FIELDS:
+        return 0
+    lines: list[str] = []
+    for idx, name, scale, unit, better in BLOCKSTAT_METRICS:
+        delta = after[idx] - before[idx]
+        if delta > 0:
+            lines.append(f"{name}\t{delta * scale}\t{unit}\t{better}\n")
+    sys.stdout.write("".join(lines))
+    return 0
+
+
+def memory_dump(output: str | None) -> int:
+    """Emit static kernel memory management configuration with source headers."""
+    root = Path(os.environ.get("MEMORY_ROOT") or "/")
+    out: list[str] = []
+    page_size = runtime_page_size()
+    if page_size > 0:
+        append_section(out, "sysconf(SC_PAGE_SIZE)", [f"page_size={page_size}\n"])
+    for source, pairs in memory_sections(root):
+        append_section(out, source, read_pairs(pairs))
+    write_output("".join(out), output)
+    return 0
+
+
+def machine_dump(output_dir: Path) -> int:
+    """Snapshot static machine facts into output_dir."""
+    proc_dir = Path(os.environ.get("MACHINE_PROC_DIR") or "/proc")
+    etc_dir = Path(os.environ.get("MACHINE_ETC_DIR") or "/etc")
+    sys_dir = Path(os.environ.get("MACHINE_SYS_DIR") or "/sys")
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    fact_files: tuple[tuple[Path, str], ...] = (
+        (proc_dir / "cpuinfo", "cpuinfo"),
+        (proc_dir / "meminfo", "meminfo"),
+        (proc_dir / "sys/kernel/arch", "arch"),
+        (proc_dir / "cmdline", "cmdline"),
+        (etc_dir / "os-release", "os-release"),
+    )
+    for src, name in fact_files:
+        try:
+            data = src.read_bytes()
+        except OSError:
+            continue
+        (output_dir / name).write_bytes(data)
+
+    lscpu = shutil.which("lscpu")
+    if lscpu is not None:
+        result = subprocess.run(
+            [lscpu],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if result.returncode == 0:
+            (output_dir / "lscpu").write_text(result.stdout, encoding="utf-8")
+
+    gov_lines: list[str] = []
+    for gov_path in sorted(
+        sys_dir.glob("devices/system/cpu/cpu*/cpufreq/scaling_governor")
+    ):
+        value = read_first_line(gov_path)
+        if value is not None:
+            gov_lines.append(f"{value}\n")
+    (output_dir / "governor").write_text("".join(gov_lines), encoding="utf-8")
+
+    memory_dump(str(output_dir / "memory"))
+    return 0
+
+
+def _configure_dump_diff(
+    cmd_parser: argparse.ArgumentParser,
+    dump_help: str,
+    diff_help: str,
+) -> tuple[argparse.ArgumentParser, argparse.ArgumentParser]:
+    """Attach standard dump and diff subcommands to cmd_parser."""
+    action_sub = cmd_parser.add_subparsers(dest="action", required=True)
+    dump_p = action_sub.add_parser("dump", help=dump_help)
+    dump_p.add_argument("--output", metavar="FILE", help="Write to FILE.")
+    diff_p = action_sub.add_parser("diff", help=diff_help)
+    diff_p.add_argument("before", metavar="BEFORE")
+    diff_p.add_argument("after", metavar="AFTER")
+    return dump_p, diff_p
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """Build the command-line argument parser."""
+    parser = argparse.ArgumentParser(
+        prog="kmon",
+        description=(
+            "Snapshot and diff kernel counters, MM configuration, and machine facts."
+        ),
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    _configure_dump_diff(
+        sub.add_parser("vmstat", help="Read or diff /proc/vmstat."),
+        "Snapshot /proc/vmstat.",
+        "Diff two vmstat snapshots.",
+    )
+    _configure_dump_diff(
+        sub.add_parser("mthp", help="Read or diff per-size mTHP stats."),
+        "Snapshot mTHP stats.",
+        "Diff two mTHP snapshots.",
+    )
+
+    buddy_parser = sub.add_parser("buddyinfo", help="Read or diff /proc/buddyinfo.")
+    buddy_sub = buddy_parser.add_subparsers(dest="action", required=True)
+    buddy_dump_p = buddy_sub.add_parser("dump", help="Snapshot /proc/buddyinfo.")
+    buddy_dump_p.add_argument("--output", metavar="FILE", help="Write to FILE.")
+    buddy_diff_p = buddy_sub.add_parser("diff", help="Diff two buddyinfo snapshots.")
+    buddy_diff_p.add_argument("before", metavar="BEFORE")
+    buddy_diff_p.add_argument("after", metavar="AFTER")
+    buddy_hist_p = buddy_sub.add_parser(
+        "hist", help="Emit krecord histogram rows from one or two buddyinfo snapshots."
+    )
+    buddy_hist_p.add_argument("first", metavar="FILE")
+    buddy_hist_p.add_argument("second", metavar="AFTER", nargs="?")
+
+    _configure_dump_diff(
+        sub.add_parser("pagetypeinfo", help="Read or diff /proc/pagetypeinfo."),
+        "Snapshot /proc/pagetypeinfo.",
+        "Diff two pagetypeinfo snapshots.",
+    )
+
+    _, procstat_diff_p = _configure_dump_diff(
+        sub.add_parser(
+            "procstat", help="Read or diff /proc/stat and /proc/interrupts."
+        ),
+        "Snapshot /proc/stat and /proc/interrupts.",
+        "Diff two procstat snapshots.",
+    )
+    procstat_diff_p.add_argument(
+        "--controller",
+        metavar="NAME",
+        help="Sum IRQ counts for rows matching <NAME>q<N>.",
+    )
+
+    blockstat_dump_p, _ = _configure_dump_diff(
+        sub.add_parser("blockstat", help="Read or diff /sys/class/block/<dev>/stat."),
+        "Snapshot /sys/class/block/<dev>/stat.",
+        "Diff two blockstat snapshots.",
+    )
+    blockstat_dump_p.add_argument(
+        "--device",
+        metavar="DEV",
+        required=True,
+        help="Block device name or path (for example nvme0n1 or /dev/nvme0n1).",
+    )
+
+    memory_parser = sub.add_parser("memory", help="Snapshot static MM configuration.")
+    memory_parser.add_argument("--output", metavar="FILE", help="Write to FILE.")
+
+    machine_parser = sub.add_parser("machine", help="Snapshot static machine facts.")
+    machine_sub = machine_parser.add_subparsers(dest="action", required=True)
+    machine_dump_p = machine_sub.add_parser(
+        "dump", help="Snapshot static machine facts into a directory."
+    )
+    machine_dump_p.add_argument(
+        "--output",
+        metavar="DIR",
+        required=True,
+        help="Directory to write machine fact files into.",
+    )
+
+    return parser
+
+
+def _dispatch_buddyinfo(args: argparse.Namespace) -> int:
+    """Dispatch buddyinfo subcommand actions."""
+    if args.action == "dump":
+        return buddyinfo_dump(args.output)
+    if args.action == "hist":
+        second = Path(args.second) if args.second is not None else None
+        return buddyinfo_hist(Path(args.first), second)
+    return buddyinfo_diff(Path(args.before), Path(args.after))
+
+
+def main() -> int:
+    """Parse arguments and dispatch to the requested subcommand."""
+    args = build_parser().parse_args()
+    handlers: dict[str, Callable[[argparse.Namespace], int]] = {
+        "vmstat": lambda a: (
+            vmstat_dump(a.output)
+            if a.action == "dump"
+            else vmstat_diff(a.before, a.after)
+        ),
+        "mthp": lambda a: (
+            mthp_dump(a.output) if a.action == "dump" else mthp_diff(a.before, a.after)
+        ),
+        "buddyinfo": _dispatch_buddyinfo,
+        "pagetypeinfo": lambda a: (
+            pagetypeinfo_dump(a.output)
+            if a.action == "dump"
+            else pagetypeinfo_diff(Path(a.before), Path(a.after))
+        ),
+        "procstat": lambda a: (
+            procstat_dump(a.output)
+            if a.action == "dump"
+            else procstat_diff(Path(a.before), Path(a.after), a.controller)
+        ),
+        "blockstat": lambda a: (
+            blockstat_dump(a.device, a.output)
+            if a.action == "dump"
+            else blockstat_diff(Path(a.before), Path(a.after))
+        ),
+        "memory": lambda a: memory_dump(a.output),
+        "machine": lambda a: machine_dump(Path(a.output)),
+    }
+    return handlers[args.command](args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -6,7 +6,7 @@
 # it. The run's unit keeps %t/%i/environment.
 
 [Unit]
-Description=Monitor of the io_uring reads and writes of %i.service
+Description=Monitor of the io_uring reads and writes beside %i.service
 Documentation=man:iouring_monitor(1)
 PartOf=%i.service
 Before=%i.service
@@ -16,10 +16,6 @@ StopWhenUnneeded=yes
 Type=notify
 NotifyAccess=main
 EnvironmentFile=%t/%i/environment
-ExecSearchPath=/usr/local/bin:/usr/bin:/run/current-system/sw/bin
+ExecSearchPath=%h/.local/bin:/usr/local/bin:/usr/bin:/run/current-system/sw/bin
 ExecStartPre=touch ${LOG}/monitors/iouring_monitor
-ExecStart=iouring_monitor --summary --align --jsonl ${LOG}/monitors/iouring_monitor
-CapabilityBoundingSet=CAP_BPF CAP_PERFMON
-LockPersonality=yes
-NoNewPrivileges=yes
-RestrictSUIDSGID=yes
+ExecStart=iouring_monitor --summary --align --cgroup ${CGROUP} --jsonl ${LOG}/monitors/iouring_monitor

@@ -19,18 +19,20 @@
 def values($slots): $slots | to_entries[]
 	| if .key == ($slots | length) - 1 then [pow(2; .key), pow(2; 53), .value]
 	  else [pow(2; .key), "", .value] end;
-def name: if .event_type | startswith("nvme") then "nvme_\(.op_class)"
+def name:
+	if (.event_type // "") | startswith("nvme") then "nvme_\(.op_class)"
+	elif (.event_type // "") | startswith("syscall") then "syscall_\(.name)"
 	else "io_uring_\(.op_name // "" | ascii_downcase)" end;
 def rows($name; $unit; buckets): buckets | [$name, $unit] + . ;
-(map(select(.event_type | endswith("size_alignment"))) | group_by(name)
+(map(select((.event_type // "") | endswith("size_alignment"))) | group_by(name)
 	| map({key: (.[0] | name), value: .}) | from_entries) as $sizes
 | .[]
 | name as $name
-| if .event_type == "nvme_summary" then
+| if .event_type == "nvme_summary" or .event_type == "syscall_summary" then
 	rows("\($name)_latency"; "ns"; ranges(.lat_log2_ns))
 elif .event_type == "summary" then
 	rows("\($name)_latency"; "ns"; ranges(.latency_ns_log2))
-elif (.event_type == "nvme_alignment" or .event_type == "alignment") and .count > 0 then
+elif (.event_type == "nvme_alignment" or .event_type == "alignment" or .event_type == "syscall_alignment") and .count > 0 then
 	rows("\($name)_alignment"; "B"; values(.both_log2)),
 	rows("\($name)_start_alignment"; "B"; values(.start_log2)),
 	rows("\($name)_length_alignment"; "B"; values(.len_log2)),
@@ -41,5 +43,9 @@ elif (.event_type == "nvme_alignment" or .event_type == "alignment") and .count 
 	end),
 	(($sizes[$name] // []) | sort_by(-.count) | .[:$most][]
 	 | rows("\($name)_alignment_of_\(.bytes)"; "B"; values(.both_log2)))
+elif .table == "folio_orders" and (.page_bytes // 0) > 0 then
+	.page_bytes as $ps
+	| rows("pgcache_folio_size"; "B";
+		(.orders | to_entries[] | [$ps * pow(2; .key), "", .value]))
 else empty end
 | select(.[4] > 0) | @tsv

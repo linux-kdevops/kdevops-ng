@@ -19,7 +19,7 @@ Type=exec
 # the report is made: the unit keeps a copy.
 EnvironmentFile=-%t/%i/environment
 EnvironmentFile=-%t/blktrace@%i/environment
-ExecSearchPath=/usr/local/bin:/usr/sbin:/usr/bin:/run/current-system/sw/bin
+ExecSearchPath=%h/.local/bin:/usr/local/bin:/usr/sbin:/usr/bin:/run/current-system/sw/bin
 # btt leaves its plots where it runs.
 RuntimeDirectory=blktrace@%i
 WorkingDirectory=%t/blktrace@%i
@@ -29,7 +29,3 @@ ExecStopPost=blkparse --input=${DISK} --input-directory=${LOG}/monitors/blktrace
 ExecStopPost=btt --input-file=${LOG}/monitors/blktrace.binary --output=${LOG}/monitors/blktrace
 ExecStopPost=rm --recursive --force ${LOG}/monitors/blktrace.raw ${LOG}/monitors/blktrace.binary
 TimeoutStopSec=30min
-CapabilityBoundingSet=CAP_SYS_ADMIN
-LockPersonality=yes
-NoNewPrivileges=yes
-RestrictSUIDSGID=yes

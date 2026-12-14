@@ -40,10 +40,11 @@ sandbox+=(--property=ProtectHome=read-only --property=ReadWritePaths="$directory
 # The unit's cgroup is gone with the unit, so the unit prints its
 # counters as it stops. A manager that reloads meanwhile reads the line
 # again with each dollar sign doubled, so the line escapes none.
-stop="-/bin/sh -c 'cd /sys/fs/cgroup\$(sed --quiet s/^0:://p /proc/self/cgroup) && {
+stop="-/bin/sh -c 'cg=\$(sed --quiet s/^0:://p /proc/self/cgroup) && cd /sys/fs/cgroup\$cg && {
 echo; grep --with-filename --no-messages . cpu.stat cpu.pressure
 memory.peak memory.swap.peak memory.pressure memory.events io.pressure
 io.stat pids.peak; grep --with-filename --no-messages pgmajfault memory.stat;
+echo unit:$unit; echo cgroup:\$cg;
 uname --machine | sed s/^/machine.arch:/;
 uname --kernel-release | sed s/^/machine.kernel:/;
 grep --count ^processor /proc/cpuinfo | sed s/^/machine.cpus:/;

@@ -3,11 +3,13 @@
 #
 # The instance names the unit of a run, which requires this one: the
 # run starts once the monitor is attached, and the monitor stops after
-# it. The run's unit keeps %t/%i/environment.
+# it. The run's unit keeps %t/%i/environment, and %t/%i/disk when the
+# run targets a block device.
 
 [Unit]
-Description=Monitor of the NVMe commands of %i.service
+Description=Monitor of the NVMe commands beside %i.service
 Documentation=man:nvme_tp_monitor(1)
+# Skip when the run does not name a block device in %t/%i/disk.
 ConditionPathExists=%t/%i/disk
 PartOf=%i.service
 Before=%i.service
@@ -17,11 +19,6 @@ StopWhenUnneeded=yes
 Type=notify
 NotifyAccess=main
 EnvironmentFile=%t/%i/environment
-ExecSearchPath=/usr/local/bin:/usr/bin:/run/current-system/sw/bin
+ExecSearchPath=%h/.local/bin:/usr/local/bin:/usr/bin:/run/current-system/sw/bin
 ExecStartPre=touch ${LOG}/monitors/nvme_tp_monitor
 ExecStart=nvme_tp_monitor --summary --align --disk ${DISK} --jsonl ${LOG}/monitors/nvme_tp_monitor
-# libbpf opens the BTF of nvme_core, a module, which takes CAP_SYS_ADMIN.
-CapabilityBoundingSet=CAP_BPF CAP_PERFMON CAP_SYS_ADMIN
-LockPersonality=yes
-NoNewPrivileges=yes
-RestrictSUIDSGID=yes

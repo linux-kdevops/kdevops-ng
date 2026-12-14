@@ -17,16 +17,14 @@ if [ "${1-}" != --aux-path ] || [ "${3-}" != --job ] || [ "${5-}" != --filename 
 	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
 	exit 2
 fi
-aux_path=$(realpath --canonicalize-missing "$2") filename=$6 run=${8%.service}
+aux_path=$(realpath --canonicalize-missing "$2") run=${8%.service}
 job=$(realpath "$4")
-files=$(realpath "$(dirname "$0")")/files
-runtime=${XDG_RUNTIME_DIR:-/run}
-[ "$EUID" -ne 0 ] || runtime=/run
+manager=(--user) runtime=${XDG_RUNTIME_DIR:-/run}
+[ "$EUID" -ne 0 ] || manager=() runtime=/run
 
 PS4='$ ' && set -o xtrace
 rm --recursive --force --verbose "${runtime:?}/${run:?}"
 mkdir --parents --verbose "$aux_path" "$runtime/$run"
-"$files/before" "$aux_path" "$filename" "$job"
 mapfile -t environment <"$aux_path/environment"
 if grep --quiet --line-regexp --fixed-strings '[warm-up]' "$job"; then
 	env "${environment[@]}" fio --output-format=json --section=warm-up \
@@ -38,8 +36,10 @@ if grep --quiet --line-regexp --fixed-strings '[warm-up]' "$job"; then
 	cp --verbose /proc/stat /proc/interrupts "$aux_path/system.before"
 fi
 printf 'LOG=%s\n' "$aux_path" >"$runtime/$run/environment"
+systemctl "${manager[@]}" start fio.slice
+cgroup=$(systemctl "${manager[@]}" show --property=ControlGroup --value fio.slice)
+[ -z "$cgroup" ] || printf 'CGROUP=/sys/fs/cgroup%s\n' "$cgroup" >>"$runtime/$run/environment"
 if [ -f "$aux_path/device/name" ]; then
 	cp --verbose "$aux_path/device/name" "$runtime/$run/disk"
 	printf 'DISK=%s\n' "$(<"$aux_path/device/name")" >>"$runtime/$run/environment"
 fi
-cp --verbose /dev/null "$aux_path/prepared"

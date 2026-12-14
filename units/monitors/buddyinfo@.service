@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+#
+# The instance names the unit of a run, which requires this one:
+# /proc/buddyinfo is dumped before the run starts and again once it is
+# gone, into monitors/ of its files. The run's unit keeps
+# %t/%i/environment.
+
+[Unit]
+Description=Buddy allocator free blocks before and after %i.service
+Documentation=man:proc_buddyinfo(5)
+PartOf=%i.service
+Before=%i.service
+StopWhenUnneeded=yes
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+EnvironmentFile=-%t/%i/environment
+EnvironmentFile=-%t/buddyinfo@%i/environment
+RuntimeDirectory=buddyinfo@%i
+ExecStartPre=cp %t/%i/environment %t/buddyinfo@%i/environment
+ExecSearchPath=%h/.local/bin:%h/.nix-profile/bin:/usr/local/bin:/usr/bin:/run/current-system/sw/bin
+ExecStart=kmon buddyinfo dump --output ${LOG}/monitors/buddyinfo.before
+ExecStop=kmon buddyinfo dump --output ${LOG}/monitors/buddyinfo.after
+LockPersonality=yes
+NoNewPrivileges=yes
+RestrictSUIDSGID=yes
