@@ -38,7 +38,7 @@ columns (:doc:`/getting-started/requirements`):
          :caption: host
          :class: cmd-host
 
-         $ sudo apt install python3 shellcheck shfmt black ruff
+         $ sudo apt install python3 shellcheck shfmt black ruff pre-commit yamllint
          $ sudo apt install python3-sphinx python3-pydata-sphinx-theme \
              python3-sphinx-copybutton python3-sphinx-design \
              python3-sphinx-autobuild python3-doc8
@@ -50,7 +50,7 @@ columns (:doc:`/getting-started/requirements`):
          :caption: host
          :class: cmd-host
 
-         $ sudo dnf install python3 ShellCheck black ruff
+         $ sudo dnf install python3 ShellCheck black ruff pre-commit yamllint
          $ sudo dnf install python3-sphinx python3-pydata-sphinx-theme \
              python3-sphinx-copybutton python3-sphinx-design \
              python3-sphinx-autobuild
@@ -65,7 +65,7 @@ columns (:doc:`/getting-started/requirements`):
          :class: cmd-host
 
          $ sudo add-apt-repository universe
-         $ sudo apt install python3 shellcheck shfmt black
+         $ sudo apt install python3 shellcheck shfmt black pre-commit yamllint
          $ sudo apt install python3-sphinx python3-pydata-sphinx-theme \
              python3-sphinx-copybutton python3-sphinx-design \
              python3-sphinx-autobuild python3-doc8
@@ -100,14 +100,17 @@ of these pages, each with the flake's pinned :term:`tools <Tool>`:
 
    $ nix flake check
 
-:src:`scripts/commit-msg` runs the checks of a commit message as the
-commit-msg hook. Link the script into your hooks directory once:
+:src:`.pre-commit-config.yaml` runs :src:`scripts/check-style.sh`, the
+per-filetype linters on staged files, the commit-message check and
+``nix flake check`` before a push, using the host's or Nix shell's tools
+(never downloading external hook repos). Install the Git hooks once:
 
 .. code-block:: console
    :class: cmd-host
 
-   $ ln --symbolic --verbose --relative scripts/commit-msg \
-       "$(git rev-parse --git-path hooks)/commit-msg"
+   $ pre-commit install --hook-type pre-commit --hook-type commit-msg \
+       --hook-type pre-push
+   $ pre-commit run --all-files
 
 Documentation
 =============

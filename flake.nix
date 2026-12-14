@@ -89,38 +89,58 @@
         pkgs.black
         pkgs.ruff
         pkgs.pyright
+        pkgs.nixfmt
+        pkgs.pre-commit
+        pkgs.stdenv.cc
+        pkgs.clang-tools
+        pkgs.checkmake
+        pkgs.gawk
+        pkgs.systemdMinimal
         pkgs.python3Packages.doc8
         pkgs.markdownlint-cli2
+        pkgs.yamllint
         (docsPython pkgs)
       ];
     in
     {
       # knix's nixpkgs: the patches of its overlays are made for that
       # release.
-      nixosConfigurations.guest = knix.inputs.nixpkgs.lib.nixosSystem {
-        specialArgs = { inherit host knix; };
-        modules = [
-          knix.nixosModules.backends.imageless
-          {
-            nixpkgs.overlays = [
-              knix.overlays.default
-              (built "blktests" blktests-src)
-              (built "fio" fio-src)
-              (built "pynfs" pynfs-src)
-              (built "xfstests" xfstests-src)
-            ];
-          }
-          ./nix/guest/guest.nix
-          ./nix/guest/home.nix
-        ];
-      };
-
-      nixosConfigurations.minimal = nixpkgs.lib.nixosSystem {
-        modules = [ ./nix/guest/minimal.nix ];
-      };
+      nixosConfigurations =
+        let
+          system =
+            modules:
+            knix.inputs.nixpkgs.lib.nixosSystem {
+              specialArgs = { inherit host knix; };
+              inherit modules;
+            };
+          guest = [
+            knix.nixosModules.backends.imageless
+            {
+              nixpkgs.overlays = [
+                knix.overlays.default
+                (built "blktests" blktests-src)
+                (built "fio" fio-src)
+                (built "pynfs" pynfs-src)
+                (built "xfstests" xfstests-src)
+              ];
+            }
+            ./nix/guest/guest.nix
+            ./nix/guest/home.nix
+          ];
+        in
+        {
+          guest = system guest;
+          # A system of its own: vLLM's closure is 6 GiB that no other
+          # suite uses, and a module in guest.nix would change the shape
+          # of every machine.
+          minimal = nixpkgs.lib.nixosSystem {
+            modules = [ ./nix/guest/minimal.nix ];
+          };
+        };
 
       packages = forAllSystems (pkgs: {
         dagu = pkgs.callPackage ./nix/dagu/package.nix { };
+        monitors = pkgs.callPackage ./nix/monitors/package.nix { };
       });
 
       devShells = forAllSystems (
@@ -181,6 +201,7 @@
               pkgs.util-linux
               # What runs the workflows (docs/engines/dagu.rst).
               self.packages.${pkgs.stdenv.hostPlatform.system}.dagu
+              self.packages.${pkgs.stdenv.hostPlatform.system}.monitors
               # What keeps vendor/ in step with upstream
               # (docs/contributing/vendor.rst).
               pkgs.git-subrepo
@@ -215,21 +236,41 @@
         lint =
           pkgs.runCommand "kdevops-ng-lint"
             {
-              nativeBuildInputs = checkers pkgs;
+              nativeBuildInputs = checkers pkgs ++ [
+                self.packages.${pkgs.stdenv.hostPlatform.system}.dagu
+              ];
             }
             ''
               cd ${./.}
               shellcheck --external-sources --source-path=SCRIPTDIR \
-                scripts/check-style.sh scripts/commit-msg scripts/docs scripts/serve \
-                scripts/check-profiles.sh \
+                scripts/check-style.sh scripts/commit-msg \
+                scripts/docs scripts/serve scripts/check-profiles.sh \
                 $(find tasks engines -type f ! -path '*/files/*' ! -name '*.yaml')
-              shfmt --diff scripts/check-style.sh scripts/commit-msg scripts/docs \
-                scripts/serve scripts/check-profiles.sh tasks engines
-              black --check scripts tests docs/conf.py
-              ruff check --no-cache scripts tests
+              shfmt --diff scripts/check-style.sh scripts/commit-msg \
+                scripts/docs scripts/serve \
+                scripts/check-profiles.sh tasks engines
+              black --check monitors monitors/kmon scripts tests docs/conf.py
+              ruff check --no-cache monitors monitors/kmon scripts tests
               HOME=$TMPDIR pyright
+              HOME=$TMPDIR pyright monitors/kmon
+              nixfmt --check flake.nix $(find nix -name '*.nix')
+              for cf in monitors/*.c; do
+                cc -fsyntax-only -Wall -Wextra "$cf"
+                clang-format --dry-run --Werror "$cf"
+                clang-tidy --quiet --extra-arg=-Wall --extra-arg=-Wextra "$cf"
+              done
+              checkmake --config=.checkmake monitors/Makefile
+              python3 scripts/check-syntax.py \
+                $(find tasks -name '*.awk') \
+                pyrightconfig.json .markdownlint-cli2.jsonc \
+                .agents/hooks.json ruff.toml
+              udevadm verify $(find tasks -name '*.rules')
               doc8 docs
               markdownlint-cli2 '**/*.md'
+              yamllint --strict .pre-commit-config.yaml .readthedocs.yaml \
+                $(find engines tasks -name '*.yaml' -o -name '*.yml')
+              HOME=$TMPDIR dagu --config engines/dagu/config.yaml validate \
+                $(find engines/dagu/dags -name '*.yaml')
               # Through bash: no build sandbox has the /usr/bin/env of the
               # script's shebang.
               bash scripts/check-profiles.sh

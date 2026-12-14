@@ -1,0 +1,162 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# Local-only hooks: every hook runs a tool provided by the host or the
+# Nix devShell (designs/principles.md, 2). Install once:
+#   pre-commit install --hook-type pre-commit --hook-type commit-msg --hook-type pre-push
+exclude: '^(vendor|LICENSES)/'
+default_stages: [pre-commit]
+
+repos:
+  - repo: local
+    hooks:
+      - id: check-style
+        name: check-style.sh
+        entry: bash scripts/check-style.sh
+        language: system
+        pass_filenames: false
+
+      - id: check-prose-staged
+        name: check-prose (staged diff)
+        entry: python3 scripts/check-prose.py --staged
+        language: system
+        pass_filenames: false
+
+      - id: shellcheck
+        name: shellcheck
+        entry: shellcheck --external-sources --source-path=SCRIPTDIR
+        language: system
+        types: [shell]
+        exclude: '/files/'
+
+      - id: shfmt
+        name: shfmt
+        entry: shfmt --diff
+        language: system
+        types: [shell]
+        exclude: '/files/'
+
+      - id: black
+        name: black
+        entry: black --check
+        language: system
+        types: [python]
+
+      - id: ruff
+        name: ruff
+        entry: ruff check --no-cache
+        language: system
+        types: [python]
+        exclude: '^docs/conf\.py$'
+
+      - id: pyright
+        name: pyright
+        entry: pyright
+        language: system
+        types: [python]
+        exclude: '^docs/conf\.py$'
+
+      - id: nixfmt
+        name: nixfmt
+        entry: nixfmt --check
+        language: system
+        files: '\.nix$'
+
+      - id: cc-syntax
+        name: cc -fsyntax-only
+        entry: cc -fsyntax-only -Wall -Wextra
+        language: system
+        files: '\.c$'
+
+      - id: clang-format
+        name: clang-format
+        entry: clang-format --dry-run --Werror
+        language: system
+        files: '\.[ch]$'
+
+      - id: clang-tidy
+        name: clang-tidy
+        entry: clang-tidy --quiet --extra-arg=-Wall --extra-arg=-Wextra
+        language: system
+        files: '\.c$'
+
+      - id: checkmake
+        name: checkmake
+        entry: checkmake --config=.checkmake
+        language: system
+        files: '(^|/)Makefile$'
+
+      - id: check-syntax
+        name: awk, json, jsonc and toml syntax check
+        entry: python3 scripts/check-syntax.py
+        language: system
+        files: '\.(awk|jsonc?|toml)$'
+
+      - id: udevadm-verify
+        name: udevadm verify
+        entry: udevadm verify
+        language: system
+        files: '\.rules$'
+
+      - id: doc8
+        name: doc8
+        entry: doc8
+        language: system
+        files: '^docs/.*\.rst$'
+
+      - id: markdownlint
+        name: markdownlint-cli2
+        entry: markdownlint-cli2
+        language: system
+        files: '\.md$'
+
+      - id: yamllint
+        name: yamllint
+        entry: yamllint --strict
+        language: system
+        types: [yaml]
+
+      - id: dagu-validate
+        name: dagu validate
+        entry: dagu --config engines/dagu/config.yaml validate
+        language: system
+        files: '^engines/dagu/dags/.*\.yaml$'
+
+      - id: sphinx-docs
+        name: sphinx docs build
+        entry: bash scripts/docs
+        language: system
+        files: '^docs/'
+        pass_filenames: false
+
+      - id: nix-flake-eval
+        name: nix flake check (--no-build)
+        entry: nix flake check --no-build path:.
+        language: system
+        files: '^(flake\.(nix|lock)|nix/)'
+        pass_filenames: false
+
+      - id: check-profiles
+        name: check-profiles.sh
+        entry: bash scripts/check-profiles.sh
+        language: system
+        files: '^tasks/kernel/files/profiles/'
+        pass_filenames: false
+
+      - id: unittest
+        name: unit tests
+        entry: python3 -m unittest discover --start-directory tests
+        language: system
+        files: '^(monitors/|units/monitors/|tests/|tasks/.*/files/.*\.(jq|awk)$)'
+        pass_filenames: false
+
+      - id: commit-msg
+        name: commit-msg style and trailers
+        entry: bash scripts/check-style.sh --commit-msg
+        language: system
+        stages: [commit-msg]
+
+      - id: nix-flake-check
+        name: nix flake check
+        entry: nix flake check path:.
+        language: system
+        pass_filenames: false
+        stages: [pre-push]
