@@ -251,7 +251,7 @@ A start is one sample. Its files replace the files of the start before:
 writes the other files. The last lines of ``stderr`` hold fio's exit
 status, the kernel that the machine ran and the unit's resource usage.
 
-Before fio starts, :src:`tasks/fio/files/before` keeps the device's
+Before fio starts, :src:`tasks/fio/prepare` keeps the device's
 attributes in ``device/``. These are the device's model, firmware,
 transport and size, every attribute of its ``queue/`` from sysfs, and for
 NVMe what :cmd:`nvme` ``id-ctrl`` and ``id-ns`` print. The script also
@@ -264,7 +264,7 @@ fio. Two of them are:
 - ``IU``, the device's indirection unit: its optimal I/O size, or else its
   physical block size. ``precondition`` writes in blocks of this size.
 
-After fio ends, :src:`tasks/fio/files/after` keeps the rest. The task
+After fio ends, :src:`tasks/fio/start` keeps the post-run counters. The task
 runs both scripts from your checkout. When the task runs as a unit,
 ``tasks/systemd/run`` writes fio's output to ``stdout`` and ``stderr`` as
 fio prints it. You can follow a run with :cmd:`tail` from the host or
@@ -697,7 +697,7 @@ Watch a run with a monitor
 ==========================
 
 A :term:`monitor <Monitor>` watches one layer of the kernel while fio
-runs. :src:`tasks/fio/files/units` holds a unit for each:
+runs. :src:`units/monitors` holds a unit for each:
 
 ``nvme_tp_monitor``
    The NVMe commands of the device, by class, with the time each took
@@ -713,6 +713,12 @@ runs. :src:`tasks/fio/files/units` holds a unit for each:
    completion. The trace of a two-minute run on a fast device takes
    13 GiB of the Linux tree's filesystem until the report is made, and
    the report some minutes.
+
+``nvme_smart_log``
+   The device's SMART log, read as the run starts and again once it
+   ended. The record holds the log before the run with the device, and
+   what the device counted over the run as ``smart_read_bytes``. It
+   costs the run nothing: no command of it is counted while fio runs.
 
 The first two are programs of `ebpf-syscall`_ in their summary mode: the
 kernel counts, and the monitor writes once as it stops. A machine has

@@ -24,6 +24,7 @@ Community
    getting-started/index
    tasks/index
    engines/index
+   monitors
    records
    terms
    contributing/index
