@@ -30,8 +30,11 @@ It passes an option on the task's command line, and hands the task a
 tool's variable in the step's environment or with `--setenv` on the line
 of the task's unit (I1, I2, U3). Its own inputs are its engine's: how
 they are declared, given and checked is that engine's way (section 2). An
-input keeps the name of what it becomes: `ref` for `--ref`, `ARCH` for
-kbuild's.
+input keeps the upstream tool's option, field or variable name where one
+exists (`ref` for `--ref`, `ARCH` for kbuild's, `model` for vLLM's
+`--model`), and its schema `description` links to the official upstream
+documentation for that parameter so MCP clients such as Dagu's expose
+its semantics directly.
 
 ### W3. A workflow started with only what it works on runs
 
