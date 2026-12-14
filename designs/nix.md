@@ -48,7 +48,127 @@ package in `vendor/knix/pkgs` that names the upstream commit or tag it
 builds. A tree given to `tasks/knix/closure-tree` goes past that, for
 one build.
 
-## 4. Updates
+## 4. vLLM with CUDA
+
+vLLM comes from `nixos-unstable` (`vendor/knix/flake.nix`), where
+nixpkgs marks its CUDA build broken. `vendor/knix/pkgs/vllm/package.nix`
+lifts the mark and holds what the build needs. An update of
+`nixpkgs-unstable` checks each one, and drops it once the build passes
+without it:
+
+- flash-attention gets the CUTLASS that it pins as a submodule, without
+  the patch nixpkgs has for the newer one. That commit of CUTLASS moves
+  with the commit of flash-attention.
+- DeepGEMM is built from a copy of its tree.
+- QuACK is in vLLM's Python environment. vLLM imports it as any model
+  warms up on a GPU, and nixpkgs removes it from the requirements.
+- `vendor/knix/overlays/nccl.nix` holds the hash of NCCL's archive for
+  one version. nixpkgs' commit 2eb0827ef08f fetches that archive in a way
+  that keeps its hash, so the overlay goes with the first pin that has
+  it.
+
+The `vllm` package is a wrapper and the units over that build, which
+takes an hour. What changes often goes in the wrapper or a unit, where
+it costs no build of vLLM.
+
+### CUDA release
+
+A driver compiles the PTX of no `nvcc` newer than its own release, and
+flash-attention ships its FA2 kernels as PTX for every GPU newer than
+compute capability 8.0. A stack built with a newer CUDA than the driver
+takes therefore loads, and fails at the first kernel with "the provided
+PTX was compiled with an unsupported toolchain".
+
+So the whole CUDA package set is built with one release, the one the
+host's driver takes, which `nvidia-smi` prints as "CUDA Version".
+`config.cudaVersion` names it (`vendor/knix/overlays/cuda-version.nix`),
+through `cudaVersion` of `legacyPackages.<system>.cuda`, the option
+`knix.gpu.cudaVersion`, or `--cuda-version` of `tasks/knix/build/vllm`. Without
+it nixpkgs builds with its newest.
+
+Below 13.5 the overlay takes `cuda-core` and `nccl4py` out of FlashInfer:
+`cuda-core` 1.3.0 builds with no `cuda-bindings` older than 13.5.0, and
+FlashInfer imports both only to talk between GPUs. A host with more than
+one GPU and an older CUDA needs an older `cuda-core` first.
+
+NVIDIA's tables are the authority, not a forum:
+
+- which driver branch each CUDA release needs: "CUDA Toolkit and
+  Corresponding Driver Versions" in
+  <https://docs.nvidia.com/cuda/cuda-toolkit-release-notes/>;
+- which driver and CUDA a DGX Spark runs:
+  <https://docs.nvidia.com/dgx/dgx-spark/release-notes.html>.
+
+| CUDA | Driver branch |
+|------|---------------|
+| 13.0 | R580          |
+| 13.1 | R590          |
+| 13.2 | R595          |
+| 13.3 | R610          |
+| 13.4 | R615          |
+| 13.5 | R620          |
+
+The stacks to build for, each as the vendor ships the host:
+
+| Host      | System     | Driver | CUDA | Capability |
+|-----------|------------|--------|------|------------|
+| DGX Spark | DGX OS 7   | R580   | 13.0 | 12.1       |
+
+A host moves to a newer CUDA when its vendor's release notes list a
+driver of that branch, not before: DGX OS 7 offers a Spark no branch
+above R580.
+
+### Host requirements
+
+Only the driver. The package holds the rest:
+
+- `CUDA_HOME` defaults, in the wrapper, to the tree nixpkgs' FlashInfer
+  gives for it (`flashinfer-python.cudaHome`): FlashInfer compiles its
+  kernels as a model first uses them, with that tree's `nvcc` and
+  headers and the compiler of the wrapper's `PATH`. An `nvcc` of the
+  host is of another release and refuses that compiler.
+- The driver's libraries are found at `/run/opengl-driver/lib`, where
+  every CUDA program of nixpkgs looks for them. A host that is not
+  NixOS has none there: its administrator makes that path a link to a
+  directory of links to the host's `libcuda.so*` and `libnvidia*.so*`,
+  and to nothing else of the host's library directory. The wrapper
+  ends `LD_LIBRARY_PATH` with that path: the host's `libcuda` opens
+  `libnvidia-ptxjitcompiler.so.1` by name, and a process of Nix reads
+  no loader cache of the host. `cuda-bindings` needs the path itself,
+  since it opens `/run/opengl-driver/lib/libcuda.so.1` by that name as
+  LMCache shares the KV cache with its server.
+- `libdw.so`, which DeepGEMM opens to print the stack of a kernel that
+  fails. Without it the trace is shorter.
+
+LMCache from 0.5.8 has no engine inside vLLM: the cache is in a server
+of its own, which `LMCacheMPConnector` reaches. The connector starts
+that server (`lmcache.mp.autostart`), so it runs in vLLM's unit, stops
+with it, and its memory counts in the unit's. It starts the server with
+the bare interpreter, which finds LMCache by the `PYTHONPATH` of the
+wrapper and by nothing else.
+
+The units listen on 127.0.0.1 alone. The readiness unit asks the port,
+not the server, so another server on that port answers for one that
+died: a host frees the port first.
+
+## 5. Rust library sources
+
+kbuild reads the Rust library's sources under the compiler's sysroot,
+where rustup keeps them. nixpkgs' `rustc` has none there. knix's
+`rustc` (`vendor/knix/lib/toolchain.nix`) is that compiler wrapped with
+a sysroot that links the compiler's `lib/` and holds the sources at
+`lib/rustlib/src/rust/library`.
+
+- No shell exports `RUST_LIB_SRC`. The variable says where Nix keeps
+  the sources, and not what to build, and a systemd unit started from
+  a shell does not get it (`designs/units.md`, 3).
+- The wrapper adds its sysroot only where the caller names none, so
+  kbuild's own `--sysroot` for `core` still holds.
+- With `RUST_LIB_SRC` unset, a v7.4-rc4 kernel with `CONFIG_RUST=y`
+  builds `rust/core.o` and `rust/kernel.o` under `LLVM=1`, and the
+  `rust-analyzer` and `CLIPPY=1` targets pass.
+
+## 6. Updates
 
 No update is scheduled, and no workflow runs one. Each is a commit of
 its own that holds the lock, or the lock and the one line of
@@ -70,20 +190,3 @@ its own that holds the lock, or the lock and the one line of
   patches that an overlay carried, so the commit in `vendor/knix`
   drops what the release now has. nixpkgs ends the fixes of the old
   release about a month after the new one.
-
-## 5. Rust library sources
-
-kbuild reads the Rust library's sources under the compiler's sysroot,
-where rustup keeps them. nixpkgs' `rustc` has none there. knix's
-`rustc` (`vendor/knix/lib/toolchain.nix`) is that compiler wrapped with
-a sysroot that links the compiler's `lib/` and holds the sources at
-`lib/rustlib/src/rust/library`.
-
-- No shell exports `RUST_LIB_SRC`. The variable says where Nix keeps
-  the sources, and not what to build, and a systemd unit started from
-  a shell does not get it (`designs/units.md`, 3).
-- The wrapper adds its sysroot only where the caller names none, so
-  kbuild's own `--sysroot` for `core` still holds.
-- With `RUST_LIB_SRC` unset, a v7.4-rc4 kernel with `CONFIG_RUST=y`
-  builds `rust/core.o` and `rust/kernel.o` under `LLVM=1`, and the
-  `rust-analyzer` and `CLIPPY=1` targets pass.
