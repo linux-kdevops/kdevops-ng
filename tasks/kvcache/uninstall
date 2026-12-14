@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/kvcache/uninstall
+##
+## Remove what tasks/kvcache/install made: the link in ~/.local/bin, and
+## the monitor units from your service manager:
+##
+##   tasks/kvcache/uninstall
+set -o errexit -o nounset -o pipefail
+if [ $# -ne 0 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+
+PS4='$ ' && set -o xtrace
+rm --force --verbose ~/.local/bin/kvcache-bench
+systemctl --user disable nvidia-smi-dmon@.service \
+	iouring_monitor@.service nvme_tp_monitor@.service nvme_smart_log@.service \
+	syscall_monitor@.service mmap_readamp@.service \
+	vmstat@.service mthp_stats@.service buddyinfo@.service pagetypeinfo@.service \
+	procstat@.service blockstat@.service perf_stat@.service
