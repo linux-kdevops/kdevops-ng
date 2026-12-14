@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/qemu-system/nvme-geometry --machine NAME [--mdts N] [--logical-block-size N] [--physical-block-size N]
+##
+## Write a QEMU drop-in for NAME that sets the first NVMe controller's
+## mdts and/or its first namespace's logical and physical block sizes
+## (https://www.qemu.org/docs/master/system/devices/nvme.html):
+##
+##   tasks/qemu-system/nvme-geometry --machine fio-replay \
+##       --mdts 7 --logical-block-size 512 --physical-block-size 512
+set -o errexit -o nounset -o pipefail
+usage() { sed --quiet 's/^## \{0,1\}//p' "$0" >&2 && exit 2; }
+machine='' mdts='' lbs='' pbs=''
+while [ $# -gt 0 ]; do
+	case $1 in
+	--machine)
+		[ $# -ge 2 ] || usage
+		machine=$2
+		shift 2
+		;;
+	--mdts)
+		[ $# -ge 2 ] || usage
+		mdts=$2
+		shift 2
+		;;
+	--logical-block-size)
+		[ $# -ge 2 ] || usage
+		lbs=$2
+		shift 2
+		;;
+	--physical-block-size)
+		[ $# -ge 2 ] || usage
+		pbs=$2
+		shift 2
+		;;
+	*) usage ;;
+	esac
+done
+[ -n "$machine" ] || usage
+[ -n "$mdts" ] || [ -n "$lbs" ] || [ -n "$pbs" ] || usage
+config=${XDG_CONFIG_HOME:-$HOME/.config}/qemu/systemd/$machine.qemu.d
+drop_in=$config/20-nvme-geometry.conf
+
+PS4='$ ' && set -o xtrace
+mkdir --parents --verbose "$config"
+{
+	printf '# SPDX-License-Identifier: copyleft-next-0.3.1\n\n[QEMU]\n'
+	[ -z "$mdts" ] || printf 'set=device.nvme0.mdts=%s\n' "$mdts"
+	[ -z "$lbs" ] || printf 'set=device.ns0.logical_block_size=%s\n' "$lbs"
+	[ -z "$pbs" ] || printf 'set=device.ns0.physical_block_size=%s\n' "$pbs"
+} >"$drop_in.new"
+mv --force --verbose "$drop_in.new" "$drop_in"
+systemctl --user start qemu-system-generator.service
