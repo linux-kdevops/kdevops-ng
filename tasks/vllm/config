@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/vllm/config --config FILE [--model NAME]
+##
+## Write the vLLM configuration file FILE under its name in
+## ~/.config/vllm, replacing its model line when NAME is non-empty,
+## followed by the lines of ~/.config/vllm/host.yaml where this host has
+## one:
+##
+##   tasks/vllm/config --config tasks/vllm/files/configs/lmcache.yaml
+set -o errexit -o nounset -o pipefail
+usage() { sed --quiet 's/^## \{0,1\}//p' "$0" >&2 && exit 2; }
+config='' model=''
+while [ $# -gt 0 ]; do
+	case $1 in
+	--config)
+		[ $# -ge 2 ] || usage
+		config=$2
+		shift 2
+		;;
+	--model)
+		[ $# -ge 2 ] || usage
+		model=$2
+		shift 2
+		;;
+	*) usage ;;
+	esac
+done
+[ -n "$config" ] || usage
+config=$(realpath "$config")
+installed=${XDG_CONFIG_HOME:-$HOME/.config}/vllm
+# What only this host can say, as the share of a memory the GPU and
+# the processor have in common.
+host=$installed/host.yaml
+[ -f "$host" ] || host=/dev/null
+target=$installed/$(basename "$config")
+
+PS4='$ ' && set -o xtrace
+mkdir --parents --verbose "$installed"
+if [ -n "$model" ]; then
+	awk -v m="$model" \
+		'/^model:/ { print "model: " m; seen = 1; next } { print } END { if (!seen) print "model: " m }' \
+		"$config" >"$target.new"
+	cat "$host" >>"$target.new"
+else
+	cat "$config" "$host" >"$target.new"
+fi
+mv --force --verbose "$target.new" "$target"
