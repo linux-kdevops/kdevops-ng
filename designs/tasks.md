@@ -132,6 +132,28 @@ engine takes for its result:
   repeatable, as `tasks/libguestfs/download_image` does for an image in
   place that passed its checks.
 
+### T7. `files/` holds data and filter programs, never lifecycle hooks
+
+`tasks/<subsystem>/files/` holds static data (job files, configs,
+profiles, tool lists, unit or udev templates) and pure filter programs
+handed to a tool by flag (`*.jq`, `*.awk`). It never holds executable
+shell scripts (`before`, `after`, `setup`, `cleanup`) called as hidden
+subroutines of a task, and no task hides its transcript by redirecting
+stdout and stderr into a private log file.
+
+When no upstream tool exists and a plain shell command does not suffice,
+write a standalone tool in the language fit for the job (with its own
+CLI, tests and linters, as `monitors/kmon` is) instead of putting
+parsing, math or state logic in a task. Add a task around that tool only
+when developers repeat tedious arguments for a common goal; otherwise
+invoke the tool directly from a unit or by hand.
+
+Actions that must bracket a workload (before/after counter snapshots,
+tracing, device queries) are Layer 9 monitor units under
+`units/monitors/`. Static machine or device state belongs in Layer 1 or
+Layer 4. Suite-specific pre-flight work belongs in a standalone
+`tasks/<subsystem>/prepare` task ordered by the workflow (Layer 11).
+
 ## 3. Why the line is here
 
 ### Why not a task for each tool
@@ -551,7 +573,7 @@ none of them.
 
 ## 9. Review
 
-Check each changed task against T1 to T6, I1 to I4, O1, U1 to U8 and R1.
+Check each changed task against T1 to T7, I1 to I4, O1, U1 to U8 and R1.
 A finding names the rule, the file and line, what fails, and the smaller
 design.
 
