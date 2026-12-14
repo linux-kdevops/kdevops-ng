@@ -1,0 +1,119 @@
+From b0fefde7b3577399e30dc005ffcb831709d051c6 Mon Sep 17 00:00:00 2001
+From: Daniel Gomez <da.gomez@samsung.com>
+Date: Mon, 14 Dec 2026 01:20:20 +0100
+Subject: [PATCH] syscall_replayer: map syscalls by name and translate open
+ flags cross-arch
+
+syscall_replayer dispatched records using the numeric nr against the
+replay host's compile-time syscall_table.h, so replaying an arm64 capture
+on x86_64 misclassified openat (56) as clone, close (57) as fork, and
+read/write (63/64) as unknown. It also passed captured open flags raw,
+where O_DIRECT, O_LARGEFILE, O_DIRECTORY, and O_NOFOLLOW use different
+bit positions on arm64 vs x86_64.
+
+Resolve each record's host syscall number from the JSONL "name" field
+via SYSCALL_LIST (falling back to numeric nr when absent), record
+meta.arch, and translate those four open flag bits when capture and
+replay architectures differ.
+
+Signed-off-by: Daniel Gomez <da.gomez@samsung.com>
+---
+ syscall_replayer.c | 51 +++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 48 insertions(+), 3 deletions(-)
+
+diff --git a/syscall_replayer.c b/syscall_replayer.c
+index 18205b7..70d2a0f 100755
+--- a/syscall_replayer.c
++++ b/syscall_replayer.c
+@@ -71,6 +71,48 @@ static const char *opt_summary;
+ static const char *opt_root;
+ static struct { const char *from; size_t from_len; const char *to; } pathmaps[MAX_PATHMAPS];
+ static int n_pathmaps;
++static char capture_arch[32];
++
++static bool sc_nr_from_name(const char *name, int *out)
++{
++	if (!name || !name[0])
++		return false;
++#define SC_MATCH(n, x86, a64, kind) if (!strcmp(name, #n)) { *out = SC_##n; return true; }
++	SYSCALL_LIST(SC_MATCH)
++#undef SC_MATCH
++	return false;
++}
++
++static uint32_t translate_open_flags(uint32_t flags)
++{
++	bool cap_arm64 = !strcmp(capture_arch, "aarch64") || !strcmp(capture_arch, "arm64");
++	bool cap_x86 = !strcmp(capture_arch, "x86_64");
++#if defined(__aarch64__)
++	bool host_arm64 = true;
++#elif defined(__x86_64__)
++	bool host_arm64 = false;
++#else
++	return flags;
++#endif
++	if ((!cap_arm64 && !cap_x86) || cap_arm64 == host_arm64)
++		return flags;
++
++	/* Only O_DIRECT, O_LARGEFILE, O_DIRECTORY, O_NOFOLLOW differ between
++	 * x86_64 (asm-generic) and arm64 (arch/arm64/include/uapi/asm/fcntl.h). */
++	uint32_t out = flags & ~(00040000U | 00100000U | 00200000U | 00400000U);
++	if (cap_arm64) {
++		if (flags & 00040000U) out |= O_DIRECTORY;
++		if (flags & 00100000U) out |= O_NOFOLLOW;
++		if (flags & 00200000U) out |= O_DIRECT;
++		if (flags & 00400000U) out |= 00100000U; /* x86_64 O_LARGEFILE */
++	} else {
++		if (flags & 00040000U) out |= O_DIRECT;
++		if (flags & 00100000U) out |= 00400000U; /* arm64 O_LARGEFILE */
++		if (flags & 00200000U) out |= O_DIRECTORY;
++		if (flags & 00400000U) out |= O_NOFOLLOW;
++	}
++	return out;
++}
+ 
+ /* ---- one capture record ------------------------------------------------ */
+ struct rec {
+@@ -358,7 +400,7 @@ static bool resolve_path(const struct rec *r, const char *path, char *out, size_
+ 
+ static int open_flags_for_replay(uint32_t flags)
+ {
+-	int f = (int)flags;
++	int f = (int)translate_open_flags(flags);
+ 	if (!opt_allow_writes) {
+ 		f &= ~(O_WRONLY | O_RDWR | O_CREAT | O_TRUNC | O_APPEND | O_EXCL);
+ 		f |= O_RDONLY;
+@@ -880,10 +922,12 @@ static int parse_call(cJSON *o, struct rec *r)
+ 	r->ts_exit = juint(o, "ts_exit_ns");
+ 	r->tgid = (uint32_t)juint(o, "tgid");
+ 	r->tid = (uint32_t)juint(o, "tid");
+-	r->nr = (int)jint(o, "nr", -1);
+ 	jstr(o, "kind", kind, sizeof(kind));
+ 	r->kind = kind_of_name(kind);
+ 	jstr(o, "name", r->name, sizeof(r->name));
++	int mapped_nr = -1;
++	bool by_name = sc_nr_from_name(r->name, &mapped_nr);
++	r->nr = by_name ? mapped_nr : (int)jint(o, "nr", -1);
+ 	r->fd = (int)jint(o, "fd", -1);
+ 	r->fd2 = (int)jint(o, "fd2", -1);
+ 	r->count = jint(o, "count", 0);
+@@ -899,7 +943,7 @@ static int parse_call(cJSON *o, struct rec *r)
+ 	jstr(o, "path2", r->path2, sizeof(r->path2));
+ 	jstr(o, "path_resolved", r->path_resolved, sizeof(r->path_resolved));
+ 	jstr(o, "cwd", r->cwd, sizeof(r->cwd));
+-	return r->nr < 0 ? -1 : 0;
++	return (by_name || r->nr >= 0) ? 0 : -1;
+ }
+ 
+ /* an inherited descriptor: open it now and map it */
+@@ -1009,6 +1053,7 @@ int main(int argc, char **argv)
+ 				return 1;
+ 			}
+ 			capture_start_ns = juint(o, "start_ns");
++			jstr(o, "arch", capture_arch, sizeof(capture_arch));
+ 			have_meta = true;
+ 		} else if (!strcmp(type, "inherited")) {
+ 			open_inherited(o);
+-- 
+2.53.0
+

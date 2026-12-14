@@ -1,0 +1,74 @@
+From 131279d4535cf9b55bfef16797a1331c46e39dd2 Mon Sep 17 00:00:00 2001
+From: Daniel Gomez <da.gomez@samsung.com>
+Date: Sun, 13 Dec 2026 21:26:08 +0100
+Subject: [PATCH] syscall_monitor: split sc_exit_group for summary and stream
+ modes
+
+sc_exit_group referenced both sum_inflight and inflight in one BPF
+program. When running without --summary, sum_inflight has autocreate
+disabled and the kernel verifier rejects sc_exit_group with -EINVAL
+("BPF map 'sum_inflight' is referenced but wasn't created").
+
+Split sc_exit_group into sc_exit_group (stream mode, inflight only) and
+sc_sum_exit_group (summary mode, sum_inflight only) and disable autoload
+on the inactive program.
+
+Signed-off-by: Daniel Gomez <da.gomez@samsung.com>
+---
+ syscall_monitor.bpf.c | 19 +++++++++++++++----
+ syscall_monitor.c     |  2 ++
+ 2 files changed, 17 insertions(+), 4 deletions(-)
+
+diff --git a/syscall_monitor.bpf.c b/syscall_monitor.bpf.c
+index 56a07b6..a7dcec8 100755
+--- a/syscall_monitor.bpf.c
++++ b/syscall_monitor.bpf.c
+@@ -726,10 +726,21 @@ int sc_exit_group(struct trace_event_raw_sched_process_template *ctx)
+ 	u32 tid = (u32)pid_tgid;
+ 
+ 	/* drop a stale stash of an exiting thread; forget an exited group */
+-	if (summary_mode)
+-		bpf_map_delete_elem(&sum_inflight, &pid_tgid);
+-	else
+-		bpf_map_delete_elem(&inflight, &pid_tgid);
++	bpf_map_delete_elem(&inflight, &pid_tgid);
++	if (tid == tgid && target_tgid != 0)
++		bpf_map_delete_elem(&tracked, &tgid);
++	return 0;
++}
++
++SEC("tracepoint/sched/sched_process_exit")
++int sc_sum_exit_group(struct trace_event_raw_sched_process_template *ctx)
++{
++	u64 pid_tgid = bpf_get_current_pid_tgid();
++	u32 tgid = pid_tgid >> 32;
++	u32 tid = (u32)pid_tgid;
++
++	/* drop a stale stash of an exiting thread; forget an exited group */
++	bpf_map_delete_elem(&sum_inflight, &pid_tgid);
+ 	if (tid == tgid && target_tgid != 0)
+ 		bpf_map_delete_elem(&tracked, &tgid);
+ 	return 0;
+diff --git a/syscall_monitor.c b/syscall_monitor.c
+index f492b50..53a7d83 100644
+--- a/syscall_monitor.c
++++ b/syscall_monitor.c
+@@ -957,6 +957,7 @@ int main(int argc, char **argv)
+ 	if (opt_summary) {
+ 		bpf_program__set_autoload(skel->progs.sc_enter, false);
+ 		bpf_program__set_autoload(skel->progs.sc_exit, false);
++		bpf_program__set_autoload(skel->progs.sc_exit_group, false);
+ 		bpf_map__set_autocreate(skel->maps.events, false);
+ 		bpf_map__set_autocreate(skel->maps.inflight, false);
+ 		bpf_map__set_autocreate(skel->maps.scratch, false);
+@@ -965,6 +966,7 @@ int main(int argc, char **argv)
+ 	} else {
+ 		bpf_program__set_autoload(skel->progs.sc_sum_enter, false);
+ 		bpf_program__set_autoload(skel->progs.sc_sum_exit, false);
++		bpf_program__set_autoload(skel->progs.sc_sum_exit_group, false);
+ 		bpf_map__set_autocreate(skel->maps.sum_inflight, false);
+ 		bpf_map__set_autocreate(skel->maps.sum_stats, false);
+ 		bpf_map__set_autocreate(skel->maps.sum_all, false);
+-- 
+2.53.0
+

@@ -1,0 +1,288 @@
+From cda91eba5ee93b78007faebb67255b6ae17607db Mon Sep 17 00:00:00 2001
+From: Daniel Gomez <da.gomez@samsung.com>
+Date: Thu, 10 Dec 2026 20:17:17 +0100
+Subject: [PATCH] monitors: match descendant cgroups with --cgroup
+
+Both syscall_monitor and mmap_readamp compared bpf_get_current_cgroup_id()
+against the target directory's inode, which matched only the exact leaf
+cgroup and missed child services placed inside a systemd slice.
+
+Resolve the target directory's depth below the cgroup2 root in userspace
+and match with bpf_get_current_ancestor_cgroup_id(target_cgroup_level) in
+both BPF programs so --cgroup works on both leaf service cgroups and
+parent slices.
+
+Signed-off-by: Daniel Gomez <da.gomez@kernel.org>
+---
+ mmap_readamp.bpf.c    |  7 ++--
+ mmap_readamp.c        | 77 +++++++++++++++++++++++++++++++++----------
+ syscall_monitor.bpf.c |  4 ++-
+ syscall_monitor.c     | 75 +++++++++++++++++++++++++++++++----------
+ 4 files changed, 126 insertions(+), 37 deletions(-)
+
+diff --git a/mmap_readamp.bpf.c b/mmap_readamp.bpf.c
+index a2490a6..9e45afa 100644
+--- a/mmap_readamp.bpf.c
++++ b/mmap_readamp.bpf.c
+@@ -26,6 +26,7 @@
+ const volatile __u32 page_shift = 12;
+ const volatile __u64 page_size = 4096;
+ const volatile __u64 target_cgroup_id = 0;
++const volatile int target_cgroup_level = 0;
+ 
+ #define FOLIO_ORDERS 16
+ struct {
+@@ -249,7 +250,8 @@ static __always_inline int read_fd_inode(__u32 fd_num, __u32 *dev, __u64 *ino)
+ }
+ static __always_inline int account_io(__u32 fd_num, __u64 count, __u32 is_write)
+ {
+-    if (target_cgroup_id && bpf_get_current_cgroup_id() != target_cgroup_id)
++    if (target_cgroup_id &&
++        bpf_get_current_ancestor_cgroup_id(target_cgroup_level) != target_cgroup_id)
+         return 0;
+     __u32 dev;
+     __u64 ino;
+@@ -282,7 +284,8 @@ static __always_inline bool task_matches(__u32 tgid)
+ {
+     if (target_tgid && tgid != target_tgid)
+         return false;
+-    if (target_cgroup_id && bpf_get_current_cgroup_id() != target_cgroup_id)
++    if (target_cgroup_id &&
++        bpf_get_current_ancestor_cgroup_id(target_cgroup_level) != target_cgroup_id)
+         return false;
+     return true;
+ }
+diff --git a/mmap_readamp.c b/mmap_readamp.c
+index 53aad8c..c0779eb 100644
+--- a/mmap_readamp.c
++++ b/mmap_readamp.c
+@@ -4,6 +4,7 @@
+ // per-file fault counters. Read-amp numerator = fault_bytes (faults * 4 KiB); the logical-bytes
+ // denominator comes from the workload (fio iolog / the app), reported separately.
+ #include <errno.h>
++#include <limits.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <signal.h>
+@@ -203,6 +204,61 @@ static void scrape_geometry(int gfd)
+     closedir(d);
+ }
+ 
++static int cgroup2_resolve(const char *path, unsigned long long *id_out,
++                           int *level_out)
++{
++    char resolved[PATH_MAX];
++    struct stat st;
++    struct statfs sfs;
++
++    if (!realpath(path, resolved)) {
++        fprintf(stderr, "invalid --cgroup %s: %s\n", path, strerror(errno));
++        return -1;
++    }
++    if (stat(resolved, &st) < 0) {
++        fprintf(stderr, "invalid --cgroup %s: %s\n", path, strerror(errno));
++        return -1;
++    }
++    if (!S_ISDIR(st.st_mode)) {
++        fprintf(stderr, "invalid --cgroup %s: not a directory\n", path);
++        return -1;
++    }
++    if (statfs(resolved, &sfs) < 0 || sfs.f_type != CGROUP2_SUPER_MAGIC) {
++        fprintf(stderr, "invalid --cgroup %s: not a cgroup2 directory\n", path);
++        return -1;
++    }
++    *id_out = (unsigned long long)st.st_ino;
++
++    int level = 0;
++    char cur[PATH_MAX];
++    snprintf(cur, sizeof(cur), "%s", resolved);
++    dev_t root_dev = st.st_dev;
++    ino_t cur_ino = st.st_ino;
++    for (;;) {
++        char *slash = strrchr(cur, '/');
++        if (!slash)
++            break;
++        if (slash == cur) {
++            if (cur[1] == '\0')
++                break;
++            cur[1] = '\0';
++        } else {
++            *slash = '\0';
++        }
++        struct stat pst;
++        struct statfs psfs;
++        if (stat(cur, &pst) < 0 || statfs(cur, &psfs) < 0)
++            break;
++        if (psfs.f_type != CGROUP2_SUPER_MAGIC || pst.st_dev != root_dev ||
++            pst.st_ino == cur_ino)
++            break;
++        level++;
++        cur_ino = pst.st_ino;
++    }
++    *level_out = level;
++    return 0;
++}
++
+ int main(int argc, char **argv)
+ {
+     int dur = 0;
+@@ -220,23 +276,9 @@ int main(int argc, char **argv)
+         }
+     }
+     unsigned long long cgroup_id = 0;
+-    if (cgroup_path) {
+-        struct stat cgst;
+-        struct statfs cgsfs;
+-        if (stat(cgroup_path, &cgst) < 0) {
+-            fprintf(stderr, "invalid --cgroup %s: %s\n", cgroup_path, strerror(errno));
+-            return 2;
+-        }
+-        if (!S_ISDIR(cgst.st_mode)) {
+-            fprintf(stderr, "invalid --cgroup %s: not a directory\n", cgroup_path);
+-            return 2;
+-        }
+-        if (statfs(cgroup_path, &cgsfs) < 0 || cgsfs.f_type != CGROUP2_SUPER_MAGIC) {
+-            fprintf(stderr, "invalid --cgroup %s: not a cgroup2 directory\n", cgroup_path);
+-            return 2;
+-        }
+-        cgroup_id = (unsigned long long)cgst.st_ino;
+-    }
++    int cgroup_level = 0;
++    if (cgroup_path && cgroup2_resolve(cgroup_path, &cgroup_id, &cgroup_level) < 0)
++        return 2;
+     long ps = sysconf(_SC_PAGESIZE);
+     unsigned long long page_size = ps > 0 ? (unsigned long long)ps : 4096ULL;
+     unsigned int page_shift = 0;
+@@ -254,6 +296,7 @@ int main(int argc, char **argv)
+     if (!skel) { fprintf(stderr, "open failed\n"); if (jf) fclose(jf); return 1; }
+     skel->rodata->target_tgid = pid;
+     skel->rodata->target_cgroup_id = cgroup_id;
++    skel->rodata->target_cgroup_level = cgroup_level;
+     skel->rodata->page_size = page_size;
+     skel->rodata->page_shift = page_shift;
+     if (mmap_readamp_bpf__load(skel)) {
+diff --git a/syscall_monitor.bpf.c b/syscall_monitor.bpf.c
+index 7883cb6..44002b6 100755
+--- a/syscall_monitor.bpf.c
++++ b/syscall_monitor.bpf.c
+@@ -50,6 +50,7 @@ volatile const unsigned int target_tgid = 0;   /* 0 = every thread group */
+ volatile const unsigned int self_tgid = 0;     /* the loader; never recorded */
+ volatile const bool follow_children = true;
+ volatile const unsigned long long target_cgroup_id = 0;
++volatile const int target_cgroup_level = 0;
+ volatile const bool summary_mode = false;
+ volatile const bool summary_align = false;
+ 
+@@ -97,7 +98,8 @@ static __always_inline bool is_tracked(u32 tgid)
+ {
+ 	if (tgid == self_tgid)
+ 		return false;
+-	if (target_cgroup_id && bpf_get_current_cgroup_id() != target_cgroup_id)
++	if (target_cgroup_id &&
++	    bpf_get_current_ancestor_cgroup_id(target_cgroup_level) != target_cgroup_id)
+ 		return false;
+ 	if (target_tgid == 0)
+ 		return true;
+diff --git a/syscall_monitor.c b/syscall_monitor.c
+index ccdd8a6..a446638 100644
+--- a/syscall_monitor.c
++++ b/syscall_monitor.c
+@@ -549,6 +549,60 @@ static void export_legacy(const char *path, double duration_s)
+ 		cap.legacy_dropped ? ", truncated" : "");
+ }
+ 
++static int cgroup2_resolve(const char *path, uint64_t *id_out, int *level_out)
++{
++	char resolved[PATH_MAX];
++	struct stat st;
++	struct statfs sfs;
++
++	if (!realpath(path, resolved)) {
++		fprintf(stderr, "invalid --cgroup %s: %s\n", path, strerror(errno));
++		return -1;
++	}
++	if (stat(resolved, &st) < 0) {
++		fprintf(stderr, "invalid --cgroup %s: %s\n", path, strerror(errno));
++		return -1;
++	}
++	if (!S_ISDIR(st.st_mode)) {
++		fprintf(stderr, "invalid --cgroup %s: not a directory\n", path);
++		return -1;
++	}
++	if (statfs(resolved, &sfs) < 0 || sfs.f_type != CGROUP2_SUPER_MAGIC) {
++		fprintf(stderr, "invalid --cgroup %s: not a cgroup2 directory\n", path);
++		return -1;
++	}
++	*id_out = (uint64_t)st.st_ino;
++
++	int level = 0;
++	char cur[PATH_MAX];
++	snprintf(cur, sizeof(cur), "%s", resolved);
++	dev_t root_dev = st.st_dev;
++	ino_t cur_ino = st.st_ino;
++	for (;;) {
++		char *slash = strrchr(cur, '/');
++		if (!slash)
++			break;
++		if (slash == cur) {
++			if (cur[1] == '\0')
++				break;
++			cur[1] = '\0';
++		} else {
++			*slash = '\0';
++		}
++		struct stat pst;
++		struct statfs psfs;
++		if (stat(cur, &pst) < 0 || statfs(cur, &psfs) < 0)
++			break;
++		if (psfs.f_type != CGROUP2_SUPER_MAGIC || pst.st_dev != root_dev ||
++		    pst.st_ino == cur_ino)
++			break;
++		level++;
++		cur_ino = pst.st_ino;
++	}
++	*level_out = level;
++	return 0;
++}
++
+ static void usage(const char *argv0)
+ {
+ 	fprintf(stderr,
+@@ -618,23 +672,9 @@ int main(int argc, char **argv)
+ 		return 2;
+ 	}
+ 	uint64_t cgroup_id = 0;
+-	if (opt_cgroup) {
+-		struct stat cgst;
+-		struct statfs cgsfs;
+-		if (stat(opt_cgroup, &cgst) < 0) {
+-			fprintf(stderr, "invalid --cgroup %s: %s\n", opt_cgroup, strerror(errno));
+-			return 2;
+-		}
+-		if (!S_ISDIR(cgst.st_mode)) {
+-			fprintf(stderr, "invalid --cgroup %s: not a directory\n", opt_cgroup);
+-			return 2;
+-		}
+-		if (statfs(opt_cgroup, &cgsfs) < 0 || cgsfs.f_type != CGROUP2_SUPER_MAGIC) {
+-			fprintf(stderr, "invalid --cgroup %s: not a cgroup2 directory\n", opt_cgroup);
+-			return 2;
+-		}
+-		cgroup_id = (uint64_t)cgst.st_ino;
+-	}
++	int cgroup_level = 0;
++	if (opt_cgroup && cgroup2_resolve(opt_cgroup, &cgroup_id, &cgroup_level) < 0)
++		return 2;
+ 
+ 	/* the workload waits on a pipe until the probes are attached */
+ 	int gate[2] = {-1, -1};
+@@ -672,6 +712,7 @@ int main(int argc, char **argv)
+ 	skel->rodata->self_tgid = (unsigned int)getpid();
+ 	skel->rodata->follow_children = opt_follow;
+ 	skel->rodata->target_cgroup_id = cgroup_id;
++	skel->rodata->target_cgroup_level = cgroup_level;
+ 	skel->rodata->summary_mode = opt_summary;
+ 	skel->rodata->summary_align = opt_align;
+ 	if (opt_summary) {
+-- 
+2.53.0
+

@@ -24,7 +24,8 @@ let
   ]);
 in
 stdenvNoCC.mkDerivation {
-  name = "kvcache-bench";
+  pname = "kvcache-bench";
+  version = "0.1.0";
 
   src = ./kvcache-bench.py;
   dontUnpack = true;
@@ -41,6 +42,7 @@ stdenvNoCC.mkDerivation {
 
   doInstallCheck = true;
   installCheckPhase = ''
+    $out/bin/kvcache-bench --version
     $out/bin/kvcache-bench --list-presets
   '';
 

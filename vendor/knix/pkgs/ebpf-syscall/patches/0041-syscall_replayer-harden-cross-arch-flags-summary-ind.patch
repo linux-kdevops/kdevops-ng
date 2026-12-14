@@ -1,0 +1,267 @@
+From 83506b2febc7d2ec5cee6f8b33e2137fd22d39fd Mon Sep 17 00:00:00 2001
+From: Daniel Gomez <da.gomez@samsung.com>
+Date: Mon, 14 Dec 2026 01:26:22 +0100
+Subject: [PATCH] syscall_replayer: harden cross-arch flags, summary indexing,
+ and cleanup
+
+Address cross-architecture review findings in syscall_replayer and
+syscall_monitor:
+- Translate O_* flags in fcntl(F_SETFL) and use translated O_CLOEXEC on open.
+- Index per-syscall summary counters by dense enum sc_index (SC_IDX_MAX) so
+  x86_64-only syscalls replayed on arm64 are never dropped from --summary.
+- Restrict raw numeric nr fallback in parse_call() to matching architectures
+  when name is absent.
+- Clear O_TMPFILE in read-only replay and open_inherited().
+- Preserve AT_EMPTY_PATH in fstatat, strip x86_64 MAP_32BIT on arm64, start
+  absent arm64 SC_NR values at -2 - __COUNTER__, and drop unused summary_mode
+  rodata from syscall_monitor.
+
+Signed-off-by: Daniel Gomez <da.gomez@samsung.com>
+---
+ syscall_monitor.bpf.c |  1 -
+ syscall_monitor.c     |  1 -
+ syscall_replayer.c    | 85 +++++++++++++++++++++++++++++++------------
+ syscall_table.h       |  7 ++--
+ 4 files changed, 66 insertions(+), 28 deletions(-)
+
+diff --git a/syscall_monitor.bpf.c b/syscall_monitor.bpf.c
+index a7dcec8..8682a5c 100755
+--- a/syscall_monitor.bpf.c
++++ b/syscall_monitor.bpf.c
+@@ -51,7 +51,6 @@ volatile const unsigned int self_tgid = 0;     /* the loader; never recorded */
+ volatile const bool follow_children = true;
+ volatile const unsigned long long target_cgroup_id = 0;
+ volatile const int target_cgroup_level = 0;
+-volatile const bool summary_mode = false;
+ volatile const bool summary_align = false;
+ 
+ struct {
+diff --git a/syscall_monitor.c b/syscall_monitor.c
+index 53a7d83..61d7596 100644
+--- a/syscall_monitor.c
++++ b/syscall_monitor.c
+@@ -952,7 +952,6 @@ int main(int argc, char **argv)
+ 	skel->rodata->follow_children = opt_follow;
+ 	skel->rodata->target_cgroup_id = cgroup_id;
+ 	skel->rodata->target_cgroup_level = cgroup_level;
+-	skel->rodata->summary_mode = opt_summary;
+ 	skel->rodata->summary_align = opt_align;
+ 	if (opt_summary) {
+ 		bpf_program__set_autoload(skel->progs.sc_enter, false);
+diff --git a/syscall_replayer.c b/syscall_replayer.c
+index 70d2a0f..6314956 100755
+--- a/syscall_replayer.c
++++ b/syscall_replayer.c
+@@ -73,16 +73,44 @@ static struct { const char *from; size_t from_len; const char *to; } pathmaps[MA
+ static int n_pathmaps;
+ static char capture_arch[32];
+ 
+-static bool sc_nr_from_name(const char *name, int *out)
++static bool sc_lookup_name(const char *name, int *nr_out, int *idx_out)
+ {
+ 	if (!name || !name[0])
+ 		return false;
+-#define SC_MATCH(n, x86, a64, kind) if (!strcmp(name, #n)) { *out = SC_##n; return true; }
++#define SC_MATCH(n, x86, a64, kind) \
++	if (!strcmp(name, #n)) { *nr_out = SC_##n; *idx_out = SC_IDX_##n; return true; }
+ 	SYSCALL_LIST(SC_MATCH)
+ #undef SC_MATCH
+ 	return false;
+ }
+ 
++static int sc_idx_from_nr(int nr)
++{
++#define SC_NR_MATCH(n, x86, a64, kind) if (nr == SC_##n) return SC_IDX_##n;
++	SYSCALL_LIST(SC_NR_MATCH)
++#undef SC_NR_MATCH
++	return -1;
++}
++
++static const char *const sc_idx_names[SC_IDX_MAX] = {
++#define SC_IDX_NM(n, x86, a64, kind) [SC_IDX_##n] = #n,
++	SYSCALL_LIST(SC_IDX_NM)
++#undef SC_IDX_NM
++};
++
++static bool capture_matches_host_arch(void)
++{
++	if (!capture_arch[0])
++		return true;
++	if (!strcmp(capture_arch, SC_ARCH_NAME))
++		return true;
++#if defined(__aarch64__)
++	if (!strcmp(capture_arch, "arm64"))
++		return true;
++#endif
++	return false;
++}
++
+ static uint32_t translate_open_flags(uint32_t flags)
+ {
+ 	bool cap_arm64 = !strcmp(capture_arch, "aarch64") || !strcmp(capture_arch, "arm64");
+@@ -118,7 +146,7 @@ static uint32_t translate_open_flags(uint32_t flags)
+ struct rec {
+ 	uint64_t seq, ts_enter, ts_exit;
+ 	uint32_t tgid, tid;
+-	int nr, kind;
++	int nr, idx, kind;
+ 	int fd, fd2;
+ 	int64_t count, offset;
+ 	bool offset_known;
+@@ -157,7 +185,7 @@ struct queue {
+ struct counters {
+ 	uint64_t total, ok, mismatch, failed, skipped_fd, skipped_write, unsupported;
+ 	uint64_t bytes_read, bytes_expected;
+-	uint64_t per_nr[512];
++	uint64_t per_idx[SC_IDX_MAX];
+ };
+ 
+ struct worker {
+@@ -403,6 +431,9 @@ static int open_flags_for_replay(uint32_t flags)
+ 	int f = (int)translate_open_flags(flags);
+ 	if (!opt_allow_writes) {
+ 		f &= ~(O_WRONLY | O_RDWR | O_CREAT | O_TRUNC | O_APPEND | O_EXCL);
++#ifdef O_TMPFILE
++		f &= ~(O_TMPFILE & ~O_DIRECTORY);
++#endif
+ 		f |= O_RDONLY;
+ 	}
+ 	return f;
+@@ -469,7 +500,7 @@ static enum outcome replay_one(struct worker *w, const struct rec *r)
+ 		got = openat(dirfd, path, flags, r->mode);
+ 		if (got < 0)
+ 			return OUT_FAILED;
+-		fd_set_entry(t, (int)r->ret, (int)got, (r->flags & O_CLOEXEC) != 0);
++		fd_set_entry(t, (int)r->ret, (int)got, (flags & O_CLOEXEC) != 0);
+ 		return OUT_OK;
+ 	}
+ 	case SC_close:
+@@ -526,7 +557,7 @@ static enum outcome replay_one(struct worker *w, const struct rec *r)
+ 			return OUT_OK;
+ 		}
+ 		if (r->flags == F_SETFL) {
+-			int fl = (int)r->arg;
++			int fl = (int)translate_open_flags((uint32_t)r->arg);
+ 			if (!opt_allow_writes)
+ 				fl &= ~(O_APPEND);
+ 			got = fcntl(fd, F_SETFL, fl);
+@@ -620,7 +651,7 @@ static enum outcome replay_one(struct worker *w, const struct rec *r)
+ 		if (r->nr == SC_access || r->nr == SC_faccessat || r->nr == SC_faccessat2)
+ 			got = faccessat(dirfd, path, (int)r->mode, 0);
+ 		else
+-			got = fstatat(dirfd, path, &st, r->nr == SC_lstat ? AT_SYMLINK_NOFOLLOW : (int)(r->flags & AT_SYMLINK_NOFOLLOW));
++			got = fstatat(dirfd, path, &st, r->nr == SC_lstat ? AT_SYMLINK_NOFOLLOW : (int)(r->flags & (AT_SYMLINK_NOFOLLOW | AT_EMPTY_PATH)));
+ 		return verify_ret(r, got);
+ 	}
+ 	case SC_getdents64: {
+@@ -693,6 +724,10 @@ static enum outcome replay_one(struct worker *w, const struct rec *r)
+ 	/* ---- memory mappings ---- */
+ 	case SC_mmap: {
+ 		int flags = (int)r->flags & ~(MAP_FIXED | MAP_FIXED_NOREPLACE);
++#if defined(__aarch64__)
++		if (!strcmp(capture_arch, "x86_64"))
++			flags &= ~0x40; /* x86_64-only MAP_32BIT */
++#endif
+ 		int prot = (int)r->mode;
+ 		fd = -1;
+ 		if (!(flags & MAP_ANONYMOUS)) {
+@@ -850,8 +885,8 @@ static void *worker_main(void *arg)
+ 		}
+ 		pace(&r);
+ 		w->c.total++;
+-		if (r.nr >= 0 && r.nr < 512)
+-			w->c.per_nr[r.nr]++;
++		if (r.idx >= 0 && r.idx < SC_IDX_MAX)
++			w->c.per_idx[r.idx]++;
+ 		enum outcome o;
+ 		if (opt_dry)
+ 			o = OUT_OK;
+@@ -925,9 +960,13 @@ static int parse_call(cJSON *o, struct rec *r)
+ 	jstr(o, "kind", kind, sizeof(kind));
+ 	r->kind = kind_of_name(kind);
+ 	jstr(o, "name", r->name, sizeof(r->name));
+-	int mapped_nr = -1;
+-	bool by_name = sc_nr_from_name(r->name, &mapped_nr);
+-	r->nr = by_name ? mapped_nr : (int)jint(o, "nr", -1);
++	r->nr = -1;
++	r->idx = -1;
++	bool by_name = sc_lookup_name(r->name, &r->nr, &r->idx);
++	if (!by_name && !r->name[0] && capture_matches_host_arch()) {
++		r->nr = (int)jint(o, "nr", -1);
++		r->idx = sc_idx_from_nr(r->nr);
++	}
+ 	r->fd = (int)jint(o, "fd", -1);
+ 	r->fd2 = (int)jint(o, "fd2", -1);
+ 	r->count = jint(o, "count", 0);
+@@ -943,7 +982,7 @@ static int parse_call(cJSON *o, struct rec *r)
+ 	jstr(o, "path2", r->path2, sizeof(r->path2));
+ 	jstr(o, "path_resolved", r->path_resolved, sizeof(r->path_resolved));
+ 	jstr(o, "cwd", r->cwd, sizeof(r->cwd));
+-	return (by_name || r->nr >= 0) ? 0 : -1;
++	return (by_name || r->nr >= 0 || r->name[0]) ? 0 : -1;
+ }
+ 
+ /* an inherited descriptor: open it now and map it */
+@@ -961,7 +1000,11 @@ static void open_inherited(cJSON *o)
+ 	if (opt_dry)
+ 		return;
+ 	rewrite_path(path, out, sizeof(out));
+-	int rfd = open(out, open_flags_for_replay(flags & ~O_CREAT & ~O_TRUNC));
++	int inh_flags = open_flags_for_replay(flags & ~O_CREAT & ~O_TRUNC);
++#ifdef O_TMPFILE
++	inh_flags &= ~(O_TMPFILE & ~O_DIRECTORY);
++#endif
++	int rfd = open(out, inh_flags);
+ 	if (rfd < 0) {
+ 		fprintf(stderr, "[replayer] inherited fd %d of tgid %u: cannot open %s: %s\n", fd, tgid, out, strerror(errno));
+ 		return;
+@@ -1112,8 +1155,8 @@ int main(int argc, char **argv)
+ 		tot.unsupported += c->unsupported;
+ 		tot.bytes_read += c->bytes_read;
+ 		tot.bytes_expected += c->bytes_expected;
+-		for (int nr = 0; nr < 512; nr++)
+-			tot.per_nr[nr] += c->per_nr[nr];
++		for (int i = 0; i < SC_IDX_MAX; i++)
++			tot.per_idx[i] += c->per_idx[i];
+ 	}
+ 	uint64_t elapsed = now_ns() - replay_start_ns;
+ 	fprintf(stderr, "[replayer] %s%llu records, %d thread groups: ok %llu, mismatch %llu, failed %llu, "
+@@ -1140,14 +1183,10 @@ int main(int argc, char **argv)
+ 				(unsigned long long)tot.bytes_read, (unsigned long long)tot.bytes_expected,
+ 				(unsigned long long)elapsed);
+ 			bool first = true;
+-			for (int nr = 0; nr < 512; nr++) {
+-				if (!tot.per_nr[nr])
++			for (int i = 0; i < SC_IDX_MAX; i++) {
++				if (!tot.per_idx[i])
+ 					continue;
+-				const char *nm = "unknown";
+-#define SC_NM(name, x86, a64, kind) if (nr == SC_##name) nm = #name;
+-				SYSCALL_LIST(SC_NM)
+-#undef SC_NM
+-				fprintf(s, "%s\"%s\":%llu", first ? "" : ",", nm, (unsigned long long)tot.per_nr[nr]);
++				fprintf(s, "%s\"%s\":%llu", first ? "" : ",", sc_idx_names[i], (unsigned long long)tot.per_idx[i]);
+ 				first = false;
+ 			}
+ 			fprintf(s, "}}\n");
+diff --git a/syscall_table.h b/syscall_table.h
+index f4b641a..c88f8d4 100644
+--- a/syscall_table.h
++++ b/syscall_table.h
+@@ -108,9 +108,10 @@ enum sc_kind {
+ #define SC_NR(name, x86, a64, kind) SC_##name = x86,
+ #define SC_ARCH_NAME "x86_64"
+ #elif defined(__TARGET_ARCH_arm64) || defined(__aarch64__)
+-/* A call the architecture lacks gets a number of its own below zero, so
+- * that a switch over the list has no two cases alike. */
+-#define SC_NR(name, x86, a64, kind) SC_##name = (a64) < 0 ? -1 - __COUNTER__ : (a64),
++/* A call the architecture lacks gets a number of its own below -1, so
++ * that a switch over the list has no two cases alike and none collides
++ * with the -1 sentinel. */
++#define SC_NR(name, x86, a64, kind) SC_##name = (a64) < 0 ? -2 - __COUNTER__ : (a64),
+ #define SC_ARCH_NAME "aarch64"
+ #else
+ #error "syscall_table.h: add this architecture's syscall numbers"
+-- 
+2.53.0
+

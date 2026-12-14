@@ -75,8 +75,8 @@ stdenv.mkDerivation (finalAttrs: {
 
   # Commits not yet in the repository: the arm64 build of
   # syscall_monitor, and for nvme_tp_monitor and iouring_monitor the
-  # --summary mode, its --align, the binary capture and the recipes
-  # that measure what each costs.
+  # --summary mode, its --align, the binary capture, --version and the
+  # recipes that measure what each costs.
   patches = lib.filesystem.listFilesRecursive ./patches;
 
   nativeBuildInputs = [
@@ -132,7 +132,7 @@ stdenv.mkDerivation (finalAttrs: {
     runHook preBuild
     # `all` names nvme_tp_monitor through a variable defined only
     # below the rule, so make reads it as empty; build it explicitly.
-    make CFLAGS="-g -O2 -Wall -Wextra -I${cjson}/include/cjson" \
+    make CFLAGS="-g -O2 -Wall -Wextra -I${cjson}/include/cjson -DMONITOR_VERSION=\\\"0.2026.11.23\\\"" \
       all nvme_tp_monitor nvme_uring_cmd_smoke nvme_kv_smoke
     cc -g -O2 pagemon_viz_v2.c -o pagemon_viz
     ( cd ${finalAttrs.cargoRoot} && cargo build --release --offline )

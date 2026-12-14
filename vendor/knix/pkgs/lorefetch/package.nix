@@ -28,7 +28,20 @@ buildGoModule {
     hash = "sha256-FrPX5gVwt2JyytMdnZrtY6OtnsRIOjdQkbfdyyvLRVM=";
   };
 
+  patches = lib.filesystem.listFilesRecursive ./patches;
+
   vendorHash = null;
+
+  ldflags = [
+    "-s"
+    "-w"
+    "-X main.version=0.2026.01.26"
+  ];
+
+  doInstallCheck = true;
+  installCheckPhase = ''
+    $out/bin/lorefetch --version
+  '';
 
   meta = {
     description = "Fetch lore.kernel.org search results as an mbox or maildir";

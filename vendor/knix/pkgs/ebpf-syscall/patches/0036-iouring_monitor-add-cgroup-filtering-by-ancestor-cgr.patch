@@ -1,0 +1,205 @@
+From 4d84a33ef1e061375eae077e0661913ae35ddd39 Mon Sep 17 00:00:00 2001
+From: Daniel Gomez <da.gomez@samsung.com>
+Date: Thu, 10 Dec 2026 22:07:17 +0100
+Subject: [PATCH] iouring_monitor: add --cgroup filtering by ancestor cgroup
+
+iouring_monitor filtered only by --pid, so a run beside a workload slice
+or service recorded io_uring activity from every process on the machine.
+
+Add --cgroup PATH to iouring_monitor, resolving the cgroup2 directory's
+inode and depth below the cgroup2 root and filtering submissions in
+handle_intent, sum_submit and bin_submit with
+bpf_get_current_ancestor_cgroup_id().
+
+Signed-off-by: Daniel Gomez <da.gomez@kernel.org>
+---
+ iouring_monitor.bpf.c | 14 ++++++++
+ iouring_monitor.c     | 80 +++++++++++++++++++++++++++++++++++++++----
+ 2 files changed, 88 insertions(+), 6 deletions(-)
+
+diff --git a/iouring_monitor.bpf.c b/iouring_monitor.bpf.c
+index 1e3fb42..5659caf 100644
+--- a/iouring_monitor.bpf.c
++++ b/iouring_monitor.bpf.c
+@@ -100,6 +100,14 @@ struct {
+ } dropcnt SEC(".maps");
+ 
+ volatile const __u32 targ_pid = 0;   /* 0 = all pids */
++volatile const __u64 targ_cgroup_id = 0;
++volatile const int targ_cgroup_level = 0;
++
++static __always_inline bool cgroup_matches(void)
++{
++	return !targ_cgroup_id ||
++	       bpf_get_current_ancestor_cgroup_id(targ_cgroup_level) == targ_cgroup_id;
++}
+ 
+ extern void *bpf_rdonly_cast(const void *obj__ign, __u32 btf_id__k) __ksym;
+ #define iou_cast(ptr, type) \
+@@ -124,6 +132,8 @@ static __always_inline int handle_intent(struct io_kiocb *req,
+ 	__u32 tgid = id >> 32;
+ 	if (targ_pid && tgid != targ_pid)
+ 		return 0;
++	if (!cgroup_matches())
++		return 0;
+ 
+ 	/* fexit hands the arguments over with their types: plain loads */
+ 	__u8  opcode = sqe->opcode;
+@@ -415,6 +425,8 @@ int BPF_PROG(sum_submit, struct io_kiocb *req)
+ 		return 0;
+ 	if (targ_pid && (__u32)(bpf_get_current_pid_tgid() >> 32) != targ_pid)
+ 		return 0;
++	if (!cgroup_matches())
++		return 0;
+ 	s = bpf_map_lookup_elem(&stats, &cls);
+ 	if (!s)
+ 		return 0;
+@@ -576,6 +588,8 @@ int BPF_PROG(bin_submit, struct io_kiocb *req)
+ 	id = bpf_get_current_pid_tgid();
+ 	if (targ_pid && (__u32)(id >> 32) != targ_pid)
+ 		return 0;
++	if (!cgroup_matches())
++		return 0;
+ 	tid = (__u32)id;
+ 
+ 	seen = bpf_map_lookup_elem(&bin_last_tid, &zero);
+diff --git a/iouring_monitor.c b/iouring_monitor.c
+index dfadfd2..b3c7569 100644
+--- a/iouring_monitor.c
++++ b/iouring_monitor.c
+@@ -21,6 +21,65 @@
+ #include "bincap_write.h"
+ #include "align_read.h"
+ #include <fcntl.h>
++#include <limits.h>
++#include <sys/stat.h>
++#include <sys/vfs.h>
++#include <linux/magic.h>
++
++static int cgroup2_resolve(const char *path, unsigned long long *id_out,
++			   int *level_out)
++{
++	char resolved[PATH_MAX];
++	struct stat st;
++	struct statfs sfs;
++
++	if (!realpath(path, resolved)) {
++		fprintf(stderr, "invalid --cgroup %s: %s\n", path, strerror(errno));
++		return -1;
++	}
++	if (stat(resolved, &st) < 0) {
++		fprintf(stderr, "invalid --cgroup %s: %s\n", path, strerror(errno));
++		return -1;
++	}
++	if (!S_ISDIR(st.st_mode)) {
++		fprintf(stderr, "invalid --cgroup %s: not a directory\n", path);
++		return -1;
++	}
++	if (statfs(resolved, &sfs) < 0 || sfs.f_type != CGROUP2_SUPER_MAGIC) {
++		fprintf(stderr, "invalid --cgroup %s: not a cgroup2 directory\n", path);
++		return -1;
++	}
++	*id_out = (unsigned long long)st.st_ino;
++
++	int level = 0;
++	char cur[PATH_MAX];
++	snprintf(cur, sizeof(cur), "%s", resolved);
++	dev_t root_dev = st.st_dev;
++	ino_t cur_ino = st.st_ino;
++	for (;;) {
++		char *slash = strrchr(cur, '/');
++		if (!slash)
++			break;
++		if (slash == cur) {
++			if (cur[1] == '\0')
++				break;
++			cur[1] = '\0';
++		} else {
++			*slash = '\0';
++		}
++		struct stat pst;
++		struct statfs psfs;
++		if (stat(cur, &pst) < 0 || statfs(cur, &psfs) < 0)
++			break;
++		if (psfs.f_type != CGROUP2_SUPER_MAGIC || pst.st_dev != root_dev ||
++		    pst.st_ino == cur_ino)
++			break;
++		level++;
++		cur_ino = pst.st_ino;
++	}
++	*level_out = level;
++	return 0;
++}
+ 
+ enum iou_etype { IOU_INTENT = 0, IOU_COMPLETION = 1 };
+ 
+@@ -363,7 +422,9 @@ enum mode { STREAM, SUMMARY, BINARY };
+  * libbpf says of a failure is kept back, as the caller has on_complete
+  * to try.
+  */
+-static struct iouring_monitor_bpf *open_load(unsigned int pid, enum mode mode,
++static struct iouring_monitor_bpf *open_load(unsigned int pid,
++					     unsigned long long cgroup_id,
++					     int cgroup_level, enum mode mode,
+ 					     int btf_complete, int align)
+ {
+ 	struct iouring_monitor_bpf *skel = iouring_monitor_bpf__open();
+@@ -376,6 +437,8 @@ static struct iouring_monitor_bpf *open_load(unsigned int pid, enum mode mode,
+ 	if (!skel)
+ 		return NULL;
+ 	skel->rodata->targ_pid = pid;
++	skel->rodata->targ_cgroup_id = cgroup_id;
++	skel->rodata->targ_cgroup_level = cgroup_level;
+ 	skel->rodata->sum_align = align;
+ 
+ 	bpf_program__set_autoload(skel->progs.prep_read, stream);
+@@ -498,11 +561,12 @@ int main(int argc, char **argv)
+ 	unsigned int pid = 0;
+ 	int dur = 0;
+ 	int summary = 0, align = 0;
+-	const char *jsonl = NULL, *binary = NULL;
++	const char *jsonl = NULL, *binary = NULL, *cgroup_path = NULL;
+ 	enum mode mode;
+ 
+ 	for (int i = 1; i < argc; i++) {
+ 		if (!strcmp(argv[i], "--pid") && i+1 < argc) pid = (unsigned)atoi(argv[++i]);
++		else if (!strcmp(argv[i], "--cgroup") && i+1 < argc) cgroup_path = argv[++i];
+ 		else if (!strcmp(argv[i], "--dur") && i+1 < argc) dur = atoi(argv[++i]);
+ 		else if (!strcmp(argv[i], "--jsonl") && i+1 < argc) jsonl = argv[++i];
+ 		else if (!strcmp(argv[i], "--summary")) summary = 1;
+@@ -514,7 +578,7 @@ int main(int argc, char **argv)
+ 		else if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) {
+ 			fprintf(stderr,
+-				"usage: %s [--pid PID] [--dur SECONDS] [--jsonl PATH] [--summary [--align]]\n"
+-				"       %s [--pid PID] [--dur SECONDS] --binary PATH\n"
++				"usage: %s [--pid PID] [--cgroup PATH] [--dur SECONDS] [--jsonl PATH] [--summary [--align]]\n"
++				"       %s [--pid PID] [--cgroup PATH] [--dur SECONDS] --binary PATH\n"
+ 				"       %s --version\n",
+ 				argv[0], argv[0], argv[0]);
+ 			return 0;
+@@ -524,6 +588,10 @@ int main(int argc, char **argv)
+ 		fprintf(stderr, "--align goes with --summary\n");
+ 		return 2;
+ 	}
++	unsigned long long cgroup_id = 0;
++	int cgroup_level = 0;
++	if (cgroup_path && cgroup2_resolve(cgroup_path, &cgroup_id, &cgroup_level) < 0)
++		return 2;
+ 	mode = binary ? BINARY : summary ? SUMMARY : STREAM;
+ 
+ 	out = stdout;
+@@ -531,9 +599,9 @@ int main(int argc, char **argv)
+ 
+ 	/* The stream takes the tp_btf completion program where the kernel
+ 	 * loads it, and the tp one where it does not. */
+-	struct iouring_monitor_bpf *skel = open_load(pid, mode, 1, align);
++	struct iouring_monitor_bpf *skel = open_load(pid, cgroup_id, cgroup_level, mode, 1, align);
+ 	if (!skel && mode == STREAM)
+-		skel = open_load(pid, mode, 0, 0);
++		skel = open_load(pid, cgroup_id, cgroup_level, mode, 0, 0);
+ 	if (!skel) {
+ 		fprintf(stderr, "load failed (%s). Need root + BTF + io_uring kernel.\n",
+ 			mode != STREAM ? "io_uring_submit_req / io_uring_complete tp_btf"
+-- 
+2.53.0
+

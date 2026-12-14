@@ -1,0 +1,359 @@
+From bf9fd11157753d753a9527bdc5c49968161642f4 Mon Sep 17 00:00:00 2001
+From: Daniel Gomez <da.gomez@samsung.com>
+Date: Thu, 10 Dec 2026 11:48:29 +0100
+Subject: [PATCH 33/33] mmap_readamp: use runtime page size, count folio orders
+ and add --cgroup
+
+mmap_readamp hardcoded a 4096-byte page size in both the BPF program and
+the loader, misreporting byte totals on 16 KiB and 64 KiB kernels. It
+also discarded the folio order already read from
+mm_filemap_add_to_page_cache and supported only PID filtering.
+
+Pass sysconf(_SC_PAGESIZE) and its shift through skeleton rodata, guard
+ctx->order with bpf_core_field_exists, record a per-CPU folio-order
+histogram emitted as a folio_orders JSONL table, detach probes before
+dumping maps and add --cgroup for cgroup v2 filtering.
+
+Signed-off-by: Daniel Gomez <da.gomez@samsung.com>
+---
+ mmap_readamp.bpf.c |  51 ++++++++++++++-----
+ mmap_readamp.c     | 121 +++++++++++++++++++++++++++++++++++++++------
+ 2 files changed, 145 insertions(+), 27 deletions(-)
+
+diff --git a/mmap_readamp.bpf.c b/mmap_readamp.bpf.c
+index 6d9a551..a2490a6 100644
+--- a/mmap_readamp.bpf.c
++++ b/mmap_readamp.bpf.c
+@@ -22,8 +22,18 @@
+ #include <bpf/bpf_core_read.h>
+ #include <bpf/bpf_tracing.h>
+ 
+-#define PAGE_SHIFT 12
+-#define PAGE_SIZE 4096
++// Runtime base page size, set via skeleton rodata from sysconf(_SC_PAGESIZE).
++const volatile __u32 page_shift = 12;
++const volatile __u64 page_size = 4096;
++const volatile __u64 target_cgroup_id = 0;
++
++#define FOLIO_ORDERS 16
++struct {
++    __uint(type, BPF_MAP_TYPE_PERCPU_ARRAY);
++    __uint(max_entries, FOLIO_ORDERS);
++    __type(key, __u32);
++    __type(value, __u64);
++} folio_orders SEC(".maps");
+ 
+ // fault_flag bits (include/linux/mm_types.h -- stable ABI)
+ #define FAULT_FLAG_WRITE 0x01
+@@ -239,6 +249,8 @@ static __always_inline int read_fd_inode(__u32 fd_num, __u32 *dev, __u64 *ino)
+ }
+ static __always_inline int account_io(__u32 fd_num, __u64 count, __u32 is_write)
+ {
++    if (target_cgroup_id && bpf_get_current_cgroup_id() != target_cgroup_id)
++        return 0;
+     __u32 dev;
+     __u64 ino;
+     if (read_fd_inode(fd_num, &dev, &ino))
+@@ -263,9 +275,18 @@ static __always_inline int account_io(__u32 fd_num, __u64 count, __u32 is_write)
+     return 0;
+ }
+ 
+-// optional pid filter (0 = trace all). Set via skeleton rodata before load.
++// optional pid/cgroup filters (0 = trace all). Set via skeleton rodata before load.
+ const volatile __u32 target_tgid = 0;
+ 
++static __always_inline bool task_matches(__u32 tgid)
++{
++    if (target_tgid && tgid != target_tgid)
++        return false;
++    if (target_cgroup_id && bpf_get_current_cgroup_id() != target_cgroup_id)
++        return false;
++    return true;
++}
++
+ // debug stage counters: 0=enter 1=passed-filter 2=null-file 3=created 4=exit 5=found 6=retry 7=emit
+ struct {
+     __uint(type, BPF_MAP_TYPE_ARRAY);
+@@ -285,7 +306,7 @@ int BPF_PROG(on_fault_enter, struct vm_fault *vmf)
+ {
+     __u64 pid_tgid = bpf_get_current_pid_tgid();
+     __u32 tgid = pid_tgid >> 32;
+-    if (target_tgid && tgid != target_tgid)
++    if (!task_matches(tgid))
+         return 0;
+     dbg_inc(0);
+ 
+@@ -308,7 +329,7 @@ int BPF_PROG(on_fault_enter, struct vm_fault *vmf)
+ 
+     struct fault_key k = {
+         .pid_tgid = pid_tgid,
+-        .addr_page = BPF_CORE_READ(vmf, address) >> PAGE_SHIFT,
++        .addr_page = BPF_CORE_READ(vmf, address) >> page_shift,
+     };
+     struct pending p = {
+         .dev = BPF_CORE_READ(file, f_mapping, host, i_sb, s_dev),
+@@ -329,7 +350,7 @@ int BPF_PROG(on_fault_exit, struct vm_fault *vmf, int ret)
+     __u64 pid_tgid = bpf_get_current_pid_tgid();
+     struct fault_key k = {
+         .pid_tgid = pid_tgid,
+-        .addr_page = BPF_CORE_READ(vmf, address) >> PAGE_SHIFT,
++        .addr_page = BPF_CORE_READ(vmf, address) >> page_shift,
+     };
+     dbg_inc(4);
+     struct pending *p = bpf_map_lookup_elem(&pending_faults, &k);
+@@ -355,10 +376,10 @@ int BPF_PROG(on_fault_exit, struct vm_fault *vmf, int ret)
+         }
+         if (st) {
+             __sync_fetch_and_add(&st->completed_faults, 1);
+-            __sync_fetch_and_add(&st->fault_bytes, PAGE_SIZE);
++            __sync_fetch_and_add(&st->fault_bytes, page_size);
+             if (major) {
+                 __sync_fetch_and_add(&st->major_faults, 1);
+-                __sync_fetch_and_add(&st->major_bytes, PAGE_SIZE);
++                __sync_fetch_and_add(&st->major_bytes, page_size);
+                 __sync_fetch_and_add(&st->retries, !!(r & VM_FAULT_RETRY));
+             } else {
+                 __sync_fetch_and_add(&st->minor_faults, 1);
+@@ -384,7 +405,11 @@ int on_pgcache_add(struct trace_event_raw_mm_filemap_op_page_cache *ctx)
+         .dev = BPF_CORE_READ(ctx, s_dev),
+         .ino = BPF_CORE_READ(ctx, i_ino),
+     };
+-    __u8 order = BPF_CORE_READ(ctx, order);
++    __u8 order = bpf_core_field_exists(ctx->order) ? BPF_CORE_READ(ctx, order) : 0;
++    __u32 ord = order < FOLIO_ORDERS ? order : FOLIO_ORDERS - 1;
++    __u64 *oc = bpf_map_lookup_elem(&folio_orders, &ord);
++    if (oc)
++        (*oc)++;
+     struct pgcache_stats *s = bpf_map_lookup_elem(&pgcache, &k);
+     if (!s) {
+         struct pgcache_stats zero = {};
+@@ -392,8 +417,8 @@ int on_pgcache_add(struct trace_event_raw_mm_filemap_op_page_cache *ctx)
+         s = bpf_map_lookup_elem(&pgcache, &k);
+     }
+     if (s) {
+-        __sync_fetch_and_add(&s->fill_pages, (__u64)1 << order);
+-        __sync_fetch_and_add(&s->fill_bytes, (__u64)PAGE_SIZE << order);
++        __sync_fetch_and_add(&s->fill_pages, (__u64)1 << ord);
++        __sync_fetch_and_add(&s->fill_bytes, page_size << ord);
+     }
+     return 0;
+ }
+@@ -454,8 +479,8 @@ int on_dio_begin(struct trace_event_raw_iomap_dio_rw_begin *ctx)
+     __u64 ino = BPF_CORE_READ(ctx, ino);
+     __u64 pos = BPF_CORE_READ(ctx, pos);
+     __u64 count = BPF_CORE_READ(ctx, count);
+-    __u64 start = pos >> PAGE_SHIFT;
+-    __u64 end = (pos + count + PAGE_SIZE - 1) >> PAGE_SHIFT;
++    __u64 start = pos >> page_shift;
++    __u64 end = (pos + count + page_size - 1) >> page_shift;
+     for (int i = 0; i < 256; i++) { // bounded: 4 KiB reads = 1 page; caps a single DIO at 1 MiB footprint
+         if (start + i >= end)
+             break;
+diff --git a/mmap_readamp.c b/mmap_readamp.c
+index c8d830f..53aad8c 100644
+--- a/mmap_readamp.c
++++ b/mmap_readamp.c
+@@ -12,10 +12,15 @@
+ #include <bpf/libbpf.h>
+ #include <bpf/bpf.h>
+ #include <dirent.h>
++#include <linux/magic.h>
++#include <sys/stat.h>
++#include <sys/statfs.h>
+ #include <time.h>
+ #include "mmap_readamp.skel.h"
+ #include "sd_notify.h"
+ 
++#define FOLIO_ORDERS 16
++
+ struct file_key {
+     unsigned int tgid;
+     unsigned int dev;
+@@ -61,7 +66,7 @@ struct page_key {
+     unsigned long long pgoff;
+ };
+ 
+-static volatile int stop;
++static volatile sig_atomic_t stop;
+ static void on_sig(int s) { (void)s; stop = 1; }
+ 
+ // Walk a map with batched lookups: iterating a large, sparse hash map one
+@@ -203,15 +208,40 @@ int main(int argc, char **argv)
+     int dur = 0;
+     unsigned int pid = 0;
+     const char *jsonl = NULL;
++    const char *cgroup_path = NULL;
+     for (int i = 1; i < argc; i++) {
+         if (!strcmp(argv[i], "--pid") && i + 1 < argc) pid = atoi(argv[++i]);
+         else if (!strcmp(argv[i], "--dur") && i + 1 < argc) dur = atoi(argv[++i]);
+         else if (!strcmp(argv[i], "--jsonl") && i + 1 < argc) jsonl = argv[++i];
++        else if (!strcmp(argv[i], "--cgroup") && i + 1 < argc) cgroup_path = argv[++i];
+         else {
+-            fprintf(stderr, "usage: %s [--pid TGID] [--dur SECONDS] [--jsonl PATH]\n", argv[0]);
++            fprintf(stderr, "usage: %s [--pid TGID] [--cgroup PATH] [--dur SECONDS] [--jsonl PATH]\n", argv[0]);
++            return 2;
++        }
++    }
++    unsigned long long cgroup_id = 0;
++    if (cgroup_path) {
++        struct stat cgst;
++        struct statfs cgsfs;
++        if (stat(cgroup_path, &cgst) < 0) {
++            fprintf(stderr, "invalid --cgroup %s: %s\n", cgroup_path, strerror(errno));
++            return 2;
++        }
++        if (!S_ISDIR(cgst.st_mode)) {
++            fprintf(stderr, "invalid --cgroup %s: not a directory\n", cgroup_path);
++            return 2;
++        }
++        if (statfs(cgroup_path, &cgsfs) < 0 || cgsfs.f_type != CGROUP2_SUPER_MAGIC) {
++            fprintf(stderr, "invalid --cgroup %s: not a cgroup2 directory\n", cgroup_path);
+             return 2;
+         }
++        cgroup_id = (unsigned long long)cgst.st_ino;
+     }
++    long ps = sysconf(_SC_PAGESIZE);
++    unsigned long long page_size = ps > 0 ? (unsigned long long)ps : 4096ULL;
++    unsigned int page_shift = 0;
++    for (unsigned long long t = page_size; t > 1; t >>= 1)
++        page_shift++;
+     // Machine-readable copy of every table below, one object per row, keyed by
+     // "table"; dev is major:minor so a reader can join it with stat(2).
+     FILE *jf = NULL;
+@@ -221,27 +251,58 @@ int main(int argc, char **argv)
+     }
+ 
+     struct mmap_readamp_bpf *skel = mmap_readamp_bpf__open();
+-    if (!skel) { fprintf(stderr, "open failed\n"); return 1; }
++    if (!skel) { fprintf(stderr, "open failed\n"); if (jf) fclose(jf); return 1; }
+     skel->rodata->target_tgid = pid;
+-    if (mmap_readamp_bpf__load(skel)) { fprintf(stderr, "load failed (verifier?)\n"); return 1; }
++    skel->rodata->target_cgroup_id = cgroup_id;
++    skel->rodata->page_size = page_size;
++    skel->rodata->page_shift = page_shift;
++    if (mmap_readamp_bpf__load(skel)) {
++        fprintf(stderr, "load failed (verifier?)\n");
++        mmap_readamp_bpf__destroy(skel);
++        if (jf) fclose(jf);
++        return 1;
++    }
+     scrape_geometry(bpf_map__fd(skel->maps.dev_geoms)); // populate per-device IU/NOWS/MDTS before tracing
+-    if (mmap_readamp_bpf__attach(skel)) { fprintf(stderr, "attach failed (filemap_fault fentry?)\n"); return 1; }
++    if (mmap_readamp_bpf__attach(skel)) {
++        fprintf(stderr, "attach failed (filemap_fault fentry?)\n");
++        mmap_readamp_bpf__destroy(skel);
++        if (jf) fclose(jf);
++        return 1;
++    }
+ 
+-    signal(SIGINT, on_sig); signal(SIGTERM, on_sig); signal(SIGALRM, on_sig);
++    struct sigaction sa = { .sa_handler = on_sig };
++    sigemptyset(&sa.sa_mask);
++    sigaction(SIGINT, &sa, NULL);
++    sigaction(SIGTERM, &sa, NULL);
++    sigaction(SIGALRM, &sa, NULL);
++    sigset_t mask, oldmask;
++    sigemptyset(&mask);
++    sigaddset(&mask, SIGINT);
++    sigaddset(&mask, SIGTERM);
++    sigaddset(&mask, SIGALRM);
+     fprintf(stderr, "tracing filemap_fault demand faults%s%u ... Ctrl-C to stop\n",
+             pid ? " for pid " : " (all pids)", pid);
+-    if (sd_notify_ready("mmap_readamp", "attached: tgid=%u", pid)) return 1;
++    if (sd_notify_ready("mmap_readamp", "attached: tgid=%u", pid)) {
++        mmap_readamp_bpf__destroy(skel);
++        if (jf) fclose(jf);
++        return 1;
++    }
+     if (jf) {
+         struct timespec ts;
+         clock_gettime(CLOCK_MONOTONIC, &ts);
+         fprintf(jf, "{\"type\":\"meta\",\"tool\":\"mmap_readamp\",\"clock\":\"CLOCK_MONOTONIC\","
+-                    "\"start_ns\":%llu,\"target_tgid\":%u,\"page_bytes\":4096}\n",
+-                (unsigned long long)ts.tv_sec * 1000000000ULL + (unsigned long long)ts.tv_nsec, pid);
++                    "\"start_ns\":%llu,\"target_tgid\":%u,\"page_bytes\":%llu}\n",
++                (unsigned long long)ts.tv_sec * 1000000000ULL + (unsigned long long)ts.tv_nsec,
++                pid, page_size);
+         fflush(jf);
+     }
++    sigprocmask(SIG_BLOCK, &mask, &oldmask);
+     if (dur) alarm(dur);
+-    while (!stop) pause();
++    while (!stop)
++        sigsuspend(&oldmask);
++    sigprocmask(SIG_SETMASK, &oldmask, NULL);
+     sd_notify_stopping("mmap_readamp");
++    mmap_readamp_bpf__detach(skel);
+ 
+     int dfd = bpf_map__fd(skel->maps.dbg);
+     const char *names[8] = {"enter", "passed-filter", "null-file", "created",
+@@ -288,6 +349,38 @@ int main(int argc, char **argv)
+     }
+     if (!pany) printf("(no page-cache fills captured)\n");
+ 
++    int ncpu = libbpf_num_possible_cpus();
++    if (ncpu > 0) {
++        unsigned long long *percpu = calloc((size_t)ncpu, sizeof(*percpu));
++        unsigned long long totals[FOLIO_ORDERS] = {0};
++        unsigned long long any_order = 0;
++        if (percpu) {
++            for (unsigned int ord = 0; ord < FOLIO_ORDERS; ord++) {
++                if (bpf_map__lookup_elem(skel->maps.folio_orders, &ord, sizeof(ord),
++                                         percpu, (size_t)ncpu * sizeof(*percpu), 0) == 0) {
++                    for (int c = 0; c < ncpu; c++)
++                        totals[ord] += percpu[c];
++                    any_order += totals[ord];
++                }
++            }
++            free(percpu);
++        }
++        if (any_order) {
++            printf("\n%-8s %12s %14s   (page-cache folio order histogram)\n",
++                   "order", "folio_bytes", "folios");
++            for (unsigned int ord = 0; ord < FOLIO_ORDERS; ord++)
++                if (totals[ord])
++                    printf("%-8u %12llu %14llu\n", ord, page_size << ord, totals[ord]);
++            if (jf) {
++                fprintf(jf, "{\"table\":\"folio_orders\",\"page_bytes\":%llu,\"orders\":[",
++                        page_size);
++                for (unsigned int ord = 0; ord < FOLIO_ORDERS; ord++)
++                    fprintf(jf, "%s%llu", ord ? "," : "", totals[ord]);
++                fprintf(jf, "]}\n");
++            }
++        }
++    }
++
+     // INTENT via read/pread/preadv AND write/pwrite/pwritev syscalls, per file+direction (fd->inode).
+     // Empty for pure mmap (no syscalls); populated for a pread/pwrite/O_DIRECT path -- LMCache writes here.
+     int sfd = bpf_map__fd(skel->maps.syscall_reads);
+@@ -422,7 +515,7 @@ int main(int argc, char **argv)
+         if (bpf_map_lookup_elem(ifd, &ink, &iv) == 0) {
+             char di[40];
+             snprintf(di, sizeof(di), "%u:%llu", ink.dev, ink.ino);
+-            printf("%-16s %16.2f %12llu\n", di, iv.ra_prepared_pages * 4096.0 / 1e6, iv.ra_calls);
++            printf("%-16s %16.2f %12llu\n", di, iv.ra_prepared_pages * (double)page_size / 1e6, iv.ra_calls);
+             if (jf)
+                 fprintf(jf, "{\"table\":\"readahead\",\"dev\":\"%u:%u\",\"ino\":%llu,"
+                             "\"ra_prepared_pages\":%llu,\"ra_calls\":%llu}\n",
+@@ -444,15 +537,15 @@ int main(int argc, char **argv)
+     map_for_each(gfd, sizeof(struct page_key), sizeof(unsigned char), tally_page, &pdmp);
+     unsigned long long npg = pdmp.npg;
+     enum { NT = PAGE_TALLY };
+-    printf("\n%-16s %14s %16s   (distinct pages x 4KiB = floor AT THE CURRENT LAYOUT,"
++    printf("\n%-16s %14s %16s   (distinct pages x %llu B = floor AT THE CURRENT LAYOUT,"
+            " not the app's useful bytes; a repack shrinks it toward useful)\n",
+-           "dev:inode", "unique_pages", "footprint_MB");
++           "dev:inode", "unique_pages", "footprint_MB", page_size);
+     if (!npg) printf("(no pages tracked)\n");
+     for (int b = 0; b < NT; b++)
+         if (tal[b].pages) {
+             char di[40];
+             snprintf(di, sizeof(di), "%u:%llu", tal[b].dev, tal[b].ino);
+-            printf("%-16s %14llu %14.2f\n", di, tal[b].pages, tal[b].pages * 4096.0 / 1e6);
++            printf("%-16s %14llu %14.2f\n", di, tal[b].pages, tal[b].pages * (double)page_size / 1e6);
+             if (jf)
+                 fprintf(jf, "{\"table\":\"pages\",\"dev\":\"%u:%u\",\"ino\":%llu,\"unique_pages\":%llu}\n",
+                         tal[b].dev >> 20, tal[b].dev & 0xfffff, tal[b].ino, tal[b].pages);
+-- 
+2.53.0
+

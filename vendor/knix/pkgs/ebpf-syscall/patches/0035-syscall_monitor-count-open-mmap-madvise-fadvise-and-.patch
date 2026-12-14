@@ -1,0 +1,301 @@
+From 2a312f7ba11c4c368e5e22c65ee74fcb07f37dad Mon Sep 17 00:00:00 2001
+From: Daniel Gomez <da.gomez@samsung.com>
+Date: Thu, 10 Dec 2026 20:27:57 +0100
+Subject: [PATCH] syscall_monitor: count open, mmap, madvise, fadvise and
+ fallocate intent flags
+
+In --summary mode, syscall_monitor recorded call counts, bytes, latencies
+and alignment, but discarded the flags, protection bits and advice
+arguments that show how an application opened files or hinted the kernel.
+
+Add a per-CPU sum_intent counter array in --summary mode covering open,
+openat and openat2 flags (with arch-specific O_DIRECT on x86_64 and
+arm64), mmap flags and protections, madvise and fadvise64 advice, and
+fallocate modes. Emit non-zero counters as syscall_intent JSONL lines.
+
+Signed-off-by: Daniel Gomez <da.gomez@kernel.org>
+---
+ syscall_monitor.bpf.c | 137 ++++++++++++++++++++++++++++++++++++++++++
+ syscall_monitor.c     |  38 ++++++++++++
+ syscall_table.h       |  49 +++++++++++++++
+ 3 files changed, 224 insertions(+)
+
+diff --git a/syscall_monitor.bpf.c b/syscall_monitor.bpf.c
+index 44002b6..fa9ee63 100755
+--- a/syscall_monitor.bpf.c
++++ b/syscall_monitor.bpf.c
+@@ -542,6 +542,142 @@ struct {
+ 	__type(value, struct sc_sum_stats);
+ } sum_stats SEC(".maps");
+ 
++struct {
++	__uint(type, BPF_MAP_TYPE_PERCPU_ARRAY);
++	__uint(max_entries, SC_INTENT_MAX);
++	__type(key, u32);
++	__type(value, u64);
++} sum_intent SEC(".maps");
++
++static __always_inline void intent_inc(u32 id)
++{
++	u64 *v = bpf_map_lookup_elem(&sum_intent, &id);
++
++	if (v)
++		(*v)++;
++}
++
++#if defined(__TARGET_ARCH_arm64)
++#define SC_O_DIRECT (1U << 16)
++#else
++#define SC_O_DIRECT (1U << 14)
++#endif
++#define SC_O_ACCMODE  3U
++#define SC_O_CREAT    (1U << 6)
++#define SC_O_TRUNC    (1U << 9)
++#define SC_O_APPEND   (1U << 10)
++#define SC_O_DSYNC    (1U << 12)
++#define SC_O_CLOEXEC  (1U << 19)
++#define SC_O_SYNC     ((1U << 20) | SC_O_DSYNC)
++
++#define SC_PROT_READ   0x1U
++#define SC_PROT_WRITE  0x2U
++#define SC_PROT_EXEC   0x4U
++#define SC_MAP_SHARED  0x01U
++#define SC_MAP_PRIVATE 0x02U
++#define SC_MAP_ANON    0x20U
++#define SC_MAP_POP     0x008000U
++#define SC_MAP_HUGE    0x040000U
++
++static __always_inline void record_open_intent(u64 flags)
++{
++	u32 acc = (u32)(flags & SC_O_ACCMODE);
++
++	if (acc == 0)
++		intent_inc(SC_INT_open_rdonly);
++	else if (acc == 1)
++		intent_inc(SC_INT_open_wronly);
++	else if (acc == 2)
++		intent_inc(SC_INT_open_rdwr);
++	if (flags & SC_O_DIRECT)
++		intent_inc(SC_INT_open_direct);
++	else
++		intent_inc(SC_INT_open_buffered);
++	if (flags & SC_O_SYNC)
++		intent_inc(SC_INT_open_sync);
++	if (flags & SC_O_CREAT)
++		intent_inc(SC_INT_open_creat);
++	if (flags & SC_O_TRUNC)
++		intent_inc(SC_INT_open_trunc);
++	if (flags & SC_O_APPEND)
++		intent_inc(SC_INT_open_append);
++	if (flags & SC_O_CLOEXEC)
++		intent_inc(SC_INT_open_cloexec);
++}
++
++static __always_inline void record_intent(long nr, int kind,
++					  unsigned long a1, unsigned long a2,
++					  unsigned long a3)
++{
++	if (kind == SC_OPEN) {
++		record_open_intent(nr == SC_open ? a1 : a2);
++	} else if (kind == SC_OPEN2) {
++		u64 flags = 0;
++
++		if (bpf_probe_read_user(&flags, sizeof(flags), (const void *)a2) == 0)
++			record_open_intent(flags);
++	} else if (kind == SC_MAP) {
++		u32 prot = (u32)a2;
++		u32 flags = (u32)a3;
++		u32 mtype = flags & 0x0fU;
++
++		if (mtype == SC_MAP_SHARED || mtype == 0x03U)
++			intent_inc(SC_INT_mmap_shared);
++		else if (mtype == SC_MAP_PRIVATE)
++			intent_inc(SC_INT_mmap_private);
++		if (flags & SC_MAP_ANON)
++			intent_inc(SC_INT_mmap_anonymous);
++		else
++			intent_inc(SC_INT_mmap_file);
++		if (flags & SC_MAP_POP)
++			intent_inc(SC_INT_mmap_populate);
++		if (flags & SC_MAP_HUGE)
++			intent_inc(SC_INT_mmap_hugetlb);
++		if (prot & SC_PROT_READ)
++			intent_inc(SC_INT_mmap_prot_read);
++		if (prot & SC_PROT_WRITE)
++			intent_inc(SC_INT_mmap_prot_write);
++		if (prot & SC_PROT_EXEC)
++			intent_inc(SC_INT_mmap_prot_exec);
++	} else if (nr == SC_madvise) {
++		switch ((int)a2) {
++		case 1:  intent_inc(SC_INT_madv_random); break;
++		case 2:  intent_inc(SC_INT_madv_sequential); break;
++		case 3:  intent_inc(SC_INT_madv_willneed); break;
++		case 4:  intent_inc(SC_INT_madv_dontneed); break;
++		case 8:  intent_inc(SC_INT_madv_free); break;
++		case 14: intent_inc(SC_INT_madv_hugepage); break;
++		case 15: intent_inc(SC_INT_madv_nohugepage); break;
++		case 22: intent_inc(SC_INT_madv_populate_read); break;
++		case 23: intent_inc(SC_INT_madv_populate_write); break;
++		default: break;
++		}
++	} else if (nr == SC_fadvise64) {
++		switch ((int)a3) {
++		case 0: intent_inc(SC_INT_fadv_normal); break;
++		case 1: intent_inc(SC_INT_fadv_random); break;
++		case 2: intent_inc(SC_INT_fadv_sequential); break;
++		case 3: intent_inc(SC_INT_fadv_willneed); break;
++		case 4: intent_inc(SC_INT_fadv_dontneed); break;
++		case 5: intent_inc(SC_INT_fadv_noreuse); break;
++		default: break;
++		}
++	} else if (nr == SC_fallocate) {
++		u32 mode = (u32)a1;
++
++		if (mode == 0)
++			intent_inc(SC_INT_falloc_default);
++		if (mode & 0x01U)
++			intent_inc(SC_INT_falloc_keep_size);
++		if (mode & 0x02U)
++			intent_inc(SC_INT_falloc_punch_hole);
++		if (mode & 0x08U)
++			intent_inc(SC_INT_falloc_collapse_range);
++		if (mode & 0x10U)
++			intent_inc(SC_INT_falloc_zero_range);
++	}
++}
++
+ SEC("tracepoint/sched/sched_process_exit")
+ int sc_exit_group(struct trace_event_raw_sched_process_template *ctx)
+ {
+@@ -686,6 +822,7 @@ int sc_sum_enter(struct trace_event_raw_sys_enter *ctx)
+ 			req.has_offset = 1;
+ 		}
+ 	}
++	record_intent(nr, kind, a1, a2, a3);
+ 
+ 	if (bpf_map_update_elem(&sum_inflight, &pid_tgid, &req, BPF_ANY) < 0)
+ 		count(SC_CNT_STASH_FAIL);
+diff --git a/syscall_monitor.c b/syscall_monitor.c
+index a446638..8264e76 100644
+--- a/syscall_monitor.c
++++ b/syscall_monitor.c
+@@ -118,6 +118,16 @@ struct sc_align_hist {
+ 	unsigned long long size_overflow;
+ };
+ 
++struct sc_intent_meta {
++	const char *syscall;
++	const char *flag;
++};
++#define SC_INTENT_ROW(id, sc, fl) [SC_INT_##id] = { sc, fl },
++static const struct sc_intent_meta sc_intents[SC_INTENT_MAX] = {
++	SC_INTENT_LIST(SC_INTENT_ROW)
++};
++#undef SC_INTENT_ROW
++
+ struct sc_sum_stats {
+ 	unsigned long long calls;
+ 	unsigned long long errors;
+@@ -233,6 +243,33 @@ static int write_summary(struct syscall_monitor_bpf *skel, FILE *out,
+ 		}
+ 	}
+ 
++	if (!err) {
++		unsigned long long *icpu = calloc((size_t)ncpu, sizeof(*icpu));
++		if (!icpu) {
++			err = 1;
++		} else {
++			for (uint32_t id = 0; id < SC_INTENT_MAX; id++) {
++				if (bpf_map__lookup_elem(skel->maps.sum_intent, &id,
++							 sizeof(id), icpu,
++							 (size_t)ncpu * sizeof(*icpu), 0)) {
++					err = 1;
++					break;
++				}
++				unsigned long long total = 0;
++				for (int c = 0; c < ncpu; c++)
++					total += icpu[c];
++				if (!total)
++					continue;
++				fprintf(out,
++					"{\"event_type\":\"syscall_intent\","
++					"\"syscall\":\"%s\",\"flag\":\"%s\","
++					"\"count\":%llu}\n",
++					sc_intents[id].syscall, sc_intents[id].flag, total);
++			}
++			free(icpu);
++		}
++	}
++
+ 	free(size_rows);
+ 	free(cpu);
+ 	if (fflush(out) || ferror(out))
+@@ -728,6 +765,7 @@ int main(int argc, char **argv)
+ 		bpf_program__set_autoload(skel->progs.sc_sum_exit, false);
+ 		bpf_map__set_autocreate(skel->maps.sum_inflight, false);
+ 		bpf_map__set_autocreate(skel->maps.sum_stats, false);
++		bpf_map__set_autocreate(skel->maps.sum_intent, false);
+ 		bpf_map__set_autocreate(skel->maps.align_sizes, false);
+ 	}
+ 	if (syscall_monitor_bpf__load(skel)) {
+diff --git a/syscall_table.h b/syscall_table.h
+index a16de9e..a92ec5c 100644
+--- a/syscall_table.h
++++ b/syscall_table.h
+@@ -184,4 +184,53 @@ enum sc_counter {
+ 	SC_CNT_MAX
+ };
+ 
++/* application-intent flag and advice counters for --summary mode */
++#define SC_INTENT_LIST(X) \
++	X(open_rdonly,           "open",      "o_rdonly")       \
++	X(open_wronly,           "open",      "o_wronly")       \
++	X(open_rdwr,             "open",      "o_rdwr")         \
++	X(open_direct,           "open",      "o_direct")       \
++	X(open_buffered,         "open",      "o_buffered")     \
++	X(open_sync,             "open",      "o_sync")         \
++	X(open_creat,            "open",      "o_creat")        \
++	X(open_trunc,            "open",      "o_trunc")        \
++	X(open_append,           "open",      "o_append")       \
++	X(open_cloexec,          "open",      "o_cloexec")      \
++	X(mmap_shared,           "mmap",      "map_shared")     \
++	X(mmap_private,          "mmap",      "map_private")    \
++	X(mmap_anonymous,        "mmap",      "map_anonymous")  \
++	X(mmap_file,             "mmap",      "map_file")       \
++	X(mmap_populate,         "mmap",      "map_populate")   \
++	X(mmap_hugetlb,          "mmap",      "map_hugetlb")    \
++	X(mmap_prot_read,        "mmap",      "prot_read")      \
++	X(mmap_prot_write,       "mmap",      "prot_write")     \
++	X(mmap_prot_exec,        "mmap",      "prot_exec")      \
++	X(madv_sequential,       "madvise",   "sequential")     \
++	X(madv_random,           "madvise",   "random")         \
++	X(madv_willneed,         "madvise",   "willneed")       \
++	X(madv_dontneed,         "madvise",   "dontneed")       \
++	X(madv_hugepage,         "madvise",   "hugepage")       \
++	X(madv_nohugepage,       "madvise",   "nohugepage")     \
++	X(madv_free,             "madvise",   "free")           \
++	X(madv_populate_read,    "madvise",   "populate_read")  \
++	X(madv_populate_write,   "madvise",   "populate_write") \
++	X(fadv_normal,           "fadvise64", "normal")         \
++	X(fadv_random,           "fadvise64", "random")         \
++	X(fadv_sequential,       "fadvise64", "sequential")     \
++	X(fadv_willneed,         "fadvise64", "willneed")       \
++	X(fadv_dontneed,         "fadvise64", "dontneed")       \
++	X(fadv_noreuse,          "fadvise64", "noreuse")        \
++	X(falloc_default,        "fallocate", "default")        \
++	X(falloc_keep_size,      "fallocate", "keep_size")      \
++	X(falloc_punch_hole,     "fallocate", "punch_hole")     \
++	X(falloc_zero_range,     "fallocate", "zero_range")     \
++	X(falloc_collapse_range, "fallocate", "collapse_range")
++
++#define SC_INTENT_ENUM(id, sc, flag) SC_INT_##id,
++enum sc_intent {
++	SC_INTENT_LIST(SC_INTENT_ENUM)
++	SC_INTENT_MAX
++};
++#undef SC_INTENT_ENUM
++
+ #endif /* SYSCALL_TABLE_H */
+-- 
+2.53.0
+

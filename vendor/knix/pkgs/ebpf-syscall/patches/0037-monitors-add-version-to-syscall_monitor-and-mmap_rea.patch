@@ -1,0 +1,93 @@
+From 4f5281688342e36f545c95efe79fa6c608960159 Mon Sep 17 00:00:00 2001
+From: Daniel Gomez <da.gomez@samsung.com>
+Date: Fri, 11 Dec 2026 15:19:14 +0100
+Subject: [PATCH] monitors: add --version to syscall_monitor and mmap_readamp
+
+nvme_tp_monitor and iouring_monitor accepted --version, while
+syscall_monitor and mmap_readamp rejected it with an unknown option
+error.
+
+Add --version (and --help for mmap_readamp) printing the monitor name
+and MONITOR_VERSION to stdout and exiting 0, matching the other
+monitors.
+
+Signed-off-by: Daniel Gomez <da.gomez@kernel.org>
+---
+ mmap_readamp.c    | 20 ++++++++++++++++++--
+ syscall_monitor.c |  8 ++++++++
+ 2 files changed, 26 insertions(+), 2 deletions(-)
+
+diff --git a/mmap_readamp.c b/mmap_readamp.c
+index c0779eb..6af71d0 100644
+--- a/mmap_readamp.c
++++ b/mmap_readamp.c
+@@ -20,6 +20,10 @@
+ #include "mmap_readamp.skel.h"
+ #include "sd_notify.h"
+ 
++#ifndef MONITOR_VERSION
++#define MONITOR_VERSION "0.0.0"
++#endif
++
+ #define FOLIO_ORDERS 16
+ 
+ struct file_key {
+@@ -270,8 +274,20 @@ int main(int argc, char **argv)
+         else if (!strcmp(argv[i], "--dur") && i + 1 < argc) dur = atoi(argv[++i]);
+         else if (!strcmp(argv[i], "--jsonl") && i + 1 < argc) jsonl = argv[++i];
+         else if (!strcmp(argv[i], "--cgroup") && i + 1 < argc) cgroup_path = argv[++i];
+-        else {
+-            fprintf(stderr, "usage: %s [--pid TGID] [--cgroup PATH] [--dur SECONDS] [--jsonl PATH]\n", argv[0]);
++        else if (!strcmp(argv[i], "--version")) {
++            printf("mmap_readamp %s\n", MONITOR_VERSION);
++            return 0;
++        } else if (!strcmp(argv[i], "-h") || !strcmp(argv[i], "--help")) {
++            fprintf(stderr,
++                "usage: %s [--pid TGID] [--cgroup PATH] [--dur SECONDS] [--jsonl PATH]\n"
++                "       %s --version\n",
++                argv[0], argv[0]);
++            return 0;
++        } else {
++            fprintf(stderr,
++                "usage: %s [--pid TGID] [--cgroup PATH] [--dur SECONDS] [--jsonl PATH]\n"
++                "       %s --version\n",
++                argv[0], argv[0]);
+             return 2;
+         }
+     }
+diff --git a/syscall_monitor.c b/syscall_monitor.c
+index 8264e76..5e16749 100644
+--- a/syscall_monitor.c
++++ b/syscall_monitor.c
+@@ -33,6 +33,10 @@
+ #include <bpf/libbpf.h>
+ #include "syscall_table.h"
+ #include "align_read.h"
++
++#ifndef MONITOR_VERSION
++#define MONITOR_VERSION "0.0.0"
++#endif
+ #include "sd_notify.h"
+ #include "syscall_monitor.skel.h"
+ 
+@@ -657,6 +661,7 @@ static void usage(const char *argv0)
+ 		"  --label NAME       workload label stored in the capture header\n"
+ 		"  --max-events N     cap on events kept for the legacy summary (default %d)\n"
+ 		"  --quiet            no per-capture summary on stderr\n"
++		"  --version          print the monitor version and exit\n"
+ 		"  --no-prompt, --detailed, --no-detailed   accepted for compatibility\n",
+ 		argv0, MAX_LEGACY_EVENTS);
+ }
+@@ -687,6 +692,9 @@ int main(int argc, char **argv)
+ 			}
+ 			opt_exec = &argv[i + 1];
+ 			break;
++		} else if (!strcmp(argv[i], "--version")) {
++			printf("syscall_monitor %s\n", MONITOR_VERSION);
++			return 0;
+ 		} else if (!strcmp(argv[i], "-h") || !strcmp(argv[i], "--help")) {
+ 			usage(argv[0]);
+ 			return 0;
+-- 
+2.53.0
+

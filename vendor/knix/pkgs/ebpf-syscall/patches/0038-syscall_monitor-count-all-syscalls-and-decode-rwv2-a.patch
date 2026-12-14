@@ -1,0 +1,682 @@
+From 8fc87c3f4f396950f2f7bc8903100c9a82d16545 Mon Sep 17 00:00:00 2001
+From: Daniel Gomez <da.gomez@samsung.com>
+Date: Fri, 11 Dec 2026 21:07:16 +0100
+Subject: [PATCH] syscall_monitor: count all syscalls and decode rwv2 and
+ io_uring intent
+
+Summary mode previously dropped every system call outside SYSCALL_LIST,
+leaving gaps in application profiling. Count calls, errors and total
+latency for every Linux system call (0..511) in a per-CPU array while
+retaining full latency histograms, byte counts and alignment histograms
+for tracked storage, memory and process system calls.
+
+Extend application-intent flag counting to preadv2, pwritev2 (RWF_*),
+io_uring_setup (IORING_SETUP_*) and io_uring_enter (IORING_ENTER_*),
+storing intent counters in a single-entry per-CPU struct updated
+branchlessly to avoid verifier state explosion.
+
+Signed-off-by: Daniel Gomez <da.gomez@samsung.com>
+---
+ syscall_monitor.bpf.c | 252 ++++++++++++++++++++++++++----------------
+ syscall_monitor.c     | 209 +++++++++++++++++++++++++++++++++--
+ syscall_table.h       |  37 ++++++-
+ 3 files changed, 393 insertions(+), 105 deletions(-)
+
+diff --git a/syscall_monitor.bpf.c b/syscall_monitor.bpf.c
+index fa9ee63..56a07b6 100755
+--- a/syscall_monitor.bpf.c
++++ b/syscall_monitor.bpf.c
+@@ -419,6 +419,12 @@ int sc_enter(struct trace_event_raw_sys_enter *ctx)
+ 		}
+ 		break;
+ 	case SC_OPAQUE:
++		if (nr == SC_io_uring_setup) {
++			r->count = a0;           /* entries */
++			bpf_probe_read_user(&r->flags, sizeof(r->flags),
++					    (const char *)a1 + 8);
++			break;
++		}
+ 		r->fd = (int)a0;
+ 		fd_identity(r->fd, r);
+ 		if (nr == SC_io_uring_enter) {
+@@ -542,20 +548,27 @@ struct {
+ 	__type(value, struct sc_sum_stats);
+ } sum_stats SEC(".maps");
+ 
++#define SC_ALL_MAX 512
++
++struct sc_all_stats {
++	u64 calls;
++	u64 errors;
++	u64 lat_sum_ns;
++};
++
+ struct {
+ 	__uint(type, BPF_MAP_TYPE_PERCPU_ARRAY);
+-	__uint(max_entries, SC_INTENT_MAX);
++	__uint(max_entries, SC_ALL_MAX);
+ 	__type(key, u32);
+-	__type(value, u64);
+-} sum_intent SEC(".maps");
+-
+-static __always_inline void intent_inc(u32 id)
+-{
+-	u64 *v = bpf_map_lookup_elem(&sum_intent, &id);
++	__type(value, struct sc_all_stats);
++} sum_all SEC(".maps");
+ 
+-	if (v)
+-		(*v)++;
+-}
++struct {
++	__uint(type, BPF_MAP_TYPE_PERCPU_ARRAY);
++	__uint(max_entries, 1);
++	__type(key, u32);
++	__type(value, struct sc_intent_counts);
++} sum_intent SEC(".maps");
+ 
+ #if defined(__TARGET_ARCH_arm64)
+ #define SC_O_DIRECT (1U << 16)
+@@ -579,102 +592,129 @@ static __always_inline void intent_inc(u32 id)
+ #define SC_MAP_POP     0x008000U
+ #define SC_MAP_HUGE    0x040000U
+ 
+-static __always_inline void record_open_intent(u64 flags)
++static __always_inline void record_open_intent(struct sc_intent_counts *s,
++					       u64 flags)
+ {
+ 	u32 acc = (u32)(flags & SC_O_ACCMODE);
+ 
+-	if (acc == 0)
+-		intent_inc(SC_INT_open_rdonly);
+-	else if (acc == 1)
+-		intent_inc(SC_INT_open_wronly);
+-	else if (acc == 2)
+-		intent_inc(SC_INT_open_rdwr);
+-	if (flags & SC_O_DIRECT)
+-		intent_inc(SC_INT_open_direct);
+-	else
+-		intent_inc(SC_INT_open_buffered);
+-	if (flags & SC_O_SYNC)
+-		intent_inc(SC_INT_open_sync);
+-	if (flags & SC_O_CREAT)
+-		intent_inc(SC_INT_open_creat);
+-	if (flags & SC_O_TRUNC)
+-		intent_inc(SC_INT_open_trunc);
+-	if (flags & SC_O_APPEND)
+-		intent_inc(SC_INT_open_append);
+-	if (flags & SC_O_CLOEXEC)
+-		intent_inc(SC_INT_open_cloexec);
++	s->cnt[SC_INT_open_rdonly] += (acc == 0);
++	s->cnt[SC_INT_open_wronly] += (acc == 1);
++	s->cnt[SC_INT_open_rdwr] += (acc == 2);
++	s->cnt[SC_INT_open_direct] += !!(flags & SC_O_DIRECT);
++	s->cnt[SC_INT_open_buffered] += !(flags & SC_O_DIRECT);
++	s->cnt[SC_INT_open_sync] += !!(flags & SC_O_SYNC);
++	s->cnt[SC_INT_open_creat] += !!(flags & SC_O_CREAT);
++	s->cnt[SC_INT_open_trunc] += !!(flags & SC_O_TRUNC);
++	s->cnt[SC_INT_open_append] += !!(flags & SC_O_APPEND);
++	s->cnt[SC_INT_open_cloexec] += !!(flags & SC_O_CLOEXEC);
+ }
+ 
+ static __always_inline void record_intent(long nr, int kind,
+ 					  unsigned long a1, unsigned long a2,
+-					  unsigned long a3)
++					  unsigned long a3, unsigned long a5)
+ {
++	u32 zero = 0;
++	struct sc_intent_counts *s = bpf_map_lookup_elem(&sum_intent, &zero);
++
++	if (!s)
++		return;
+ 	if (kind == SC_OPEN) {
+-		record_open_intent(nr == SC_open ? a1 : a2);
++		record_open_intent(s, nr == SC_open ? a1 : a2);
+ 	} else if (kind == SC_OPEN2) {
+ 		u64 flags = 0;
+ 
+ 		if (bpf_probe_read_user(&flags, sizeof(flags), (const void *)a2) == 0)
+-			record_open_intent(flags);
++			record_open_intent(s, flags);
+ 	} else if (kind == SC_MAP) {
+ 		u32 prot = (u32)a2;
+ 		u32 flags = (u32)a3;
+ 		u32 mtype = flags & 0x0fU;
+ 
+-		if (mtype == SC_MAP_SHARED || mtype == 0x03U)
+-			intent_inc(SC_INT_mmap_shared);
+-		else if (mtype == SC_MAP_PRIVATE)
+-			intent_inc(SC_INT_mmap_private);
+-		if (flags & SC_MAP_ANON)
+-			intent_inc(SC_INT_mmap_anonymous);
+-		else
+-			intent_inc(SC_INT_mmap_file);
+-		if (flags & SC_MAP_POP)
+-			intent_inc(SC_INT_mmap_populate);
+-		if (flags & SC_MAP_HUGE)
+-			intent_inc(SC_INT_mmap_hugetlb);
+-		if (prot & SC_PROT_READ)
+-			intent_inc(SC_INT_mmap_prot_read);
+-		if (prot & SC_PROT_WRITE)
+-			intent_inc(SC_INT_mmap_prot_write);
+-		if (prot & SC_PROT_EXEC)
+-			intent_inc(SC_INT_mmap_prot_exec);
++		s->cnt[SC_INT_mmap_shared] += (mtype == SC_MAP_SHARED || mtype == 0x03U);
++		s->cnt[SC_INT_mmap_private] += (mtype == SC_MAP_PRIVATE);
++		s->cnt[SC_INT_mmap_anonymous] += !!(flags & SC_MAP_ANON);
++		s->cnt[SC_INT_mmap_file] += !(flags & SC_MAP_ANON);
++		s->cnt[SC_INT_mmap_populate] += !!(flags & SC_MAP_POP);
++		s->cnt[SC_INT_mmap_hugetlb] += !!(flags & SC_MAP_HUGE);
++		s->cnt[SC_INT_mmap_prot_read] += !!(prot & SC_PROT_READ);
++		s->cnt[SC_INT_mmap_prot_write] += !!(prot & SC_PROT_WRITE);
++		s->cnt[SC_INT_mmap_prot_exec] += !!(prot & SC_PROT_EXEC);
+ 	} else if (nr == SC_madvise) {
+ 		switch ((int)a2) {
+-		case 1:  intent_inc(SC_INT_madv_random); break;
+-		case 2:  intent_inc(SC_INT_madv_sequential); break;
+-		case 3:  intent_inc(SC_INT_madv_willneed); break;
+-		case 4:  intent_inc(SC_INT_madv_dontneed); break;
+-		case 8:  intent_inc(SC_INT_madv_free); break;
+-		case 14: intent_inc(SC_INT_madv_hugepage); break;
+-		case 15: intent_inc(SC_INT_madv_nohugepage); break;
+-		case 22: intent_inc(SC_INT_madv_populate_read); break;
+-		case 23: intent_inc(SC_INT_madv_populate_write); break;
++		case 1:  s->cnt[SC_INT_madv_random]++; break;
++		case 2:  s->cnt[SC_INT_madv_sequential]++; break;
++		case 3:  s->cnt[SC_INT_madv_willneed]++; break;
++		case 4:  s->cnt[SC_INT_madv_dontneed]++; break;
++		case 8:  s->cnt[SC_INT_madv_free]++; break;
++		case 14: s->cnt[SC_INT_madv_hugepage]++; break;
++		case 15: s->cnt[SC_INT_madv_nohugepage]++; break;
++		case 22: s->cnt[SC_INT_madv_populate_read]++; break;
++		case 23: s->cnt[SC_INT_madv_populate_write]++; break;
+ 		default: break;
+ 		}
+ 	} else if (nr == SC_fadvise64) {
+ 		switch ((int)a3) {
+-		case 0: intent_inc(SC_INT_fadv_normal); break;
+-		case 1: intent_inc(SC_INT_fadv_random); break;
+-		case 2: intent_inc(SC_INT_fadv_sequential); break;
+-		case 3: intent_inc(SC_INT_fadv_willneed); break;
+-		case 4: intent_inc(SC_INT_fadv_dontneed); break;
+-		case 5: intent_inc(SC_INT_fadv_noreuse); break;
++		case 0: s->cnt[SC_INT_fadv_normal]++; break;
++		case 1: s->cnt[SC_INT_fadv_random]++; break;
++		case 2: s->cnt[SC_INT_fadv_sequential]++; break;
++		case 3: s->cnt[SC_INT_fadv_willneed]++; break;
++		case 4: s->cnt[SC_INT_fadv_dontneed]++; break;
++		case 5: s->cnt[SC_INT_fadv_noreuse]++; break;
+ 		default: break;
+ 		}
+ 	} else if (nr == SC_fallocate) {
+ 		u32 mode = (u32)a1;
+ 
+-		if (mode == 0)
+-			intent_inc(SC_INT_falloc_default);
+-		if (mode & 0x01U)
+-			intent_inc(SC_INT_falloc_keep_size);
+-		if (mode & 0x02U)
+-			intent_inc(SC_INT_falloc_punch_hole);
+-		if (mode & 0x08U)
+-			intent_inc(SC_INT_falloc_collapse_range);
+-		if (mode & 0x10U)
+-			intent_inc(SC_INT_falloc_zero_range);
++		s->cnt[SC_INT_falloc_default] += (mode == 0);
++		s->cnt[SC_INT_falloc_keep_size] += (mode & 1U);
++		s->cnt[SC_INT_falloc_punch_hole] += (mode >> 1) & 1U;
++		s->cnt[SC_INT_falloc_collapse_range] += (mode >> 3) & 1U;
++		s->cnt[SC_INT_falloc_zero_range] += (mode >> 4) & 1U;
++	} else if (nr == SC_preadv2) {
++		u32 flags = (u32)a5;
++
++		s->cnt[SC_INT_preadv2_hipri] += flags & 1U;
++		s->cnt[SC_INT_preadv2_nowait] += (flags >> 3) & 1U;
++		s->cnt[SC_INT_preadv2_dontcache] += (flags >> 7) & 1U;
++	} else if (nr == SC_pwritev2) {
++		u32 flags = (u32)a5;
++
++		s->cnt[SC_INT_pwritev2_hipri] += flags & 1U;
++		s->cnt[SC_INT_pwritev2_dsync] += (flags >> 1) & 1U;
++		s->cnt[SC_INT_pwritev2_sync] += (flags >> 2) & 1U;
++		s->cnt[SC_INT_pwritev2_nowait] += (flags >> 3) & 1U;
++		s->cnt[SC_INT_pwritev2_append] += (flags >> 4) & 1U;
++		s->cnt[SC_INT_pwritev2_noappend] += (flags >> 5) & 1U;
++		s->cnt[SC_INT_pwritev2_atomic] += (flags >> 6) & 1U;
++		s->cnt[SC_INT_pwritev2_dontcache] += (flags >> 7) & 1U;
++	} else if (nr == SC_io_uring_setup) {
++		u32 flags = 0;
++
++		if (bpf_probe_read_user(&flags, sizeof(flags),
++					(const char *)a1 + 8) == 0) {
++			s->cnt[SC_INT_iouring_setup_iopoll] += flags & 1U;
++			s->cnt[SC_INT_iouring_setup_sqpoll] += (flags >> 1) & 1U;
++			s->cnt[SC_INT_iouring_setup_sq_aff] += (flags >> 2) & 1U;
++			s->cnt[SC_INT_iouring_setup_cqsize] += (flags >> 3) & 1U;
++			s->cnt[SC_INT_iouring_setup_submit_all] += (flags >> 7) & 1U;
++			s->cnt[SC_INT_iouring_setup_coop_taskrun] += (flags >> 8) & 1U;
++			s->cnt[SC_INT_iouring_setup_sqe128] += (flags >> 10) & 1U;
++			s->cnt[SC_INT_iouring_setup_cqe32] += (flags >> 11) & 1U;
++			s->cnt[SC_INT_iouring_setup_single_issuer] += (flags >> 12) & 1U;
++			s->cnt[SC_INT_iouring_setup_defer_taskrun] += (flags >> 13) & 1U;
++			s->cnt[SC_INT_iouring_setup_no_mmap] += (flags >> 14) & 1U;
++			s->cnt[SC_INT_iouring_setup_registered_fd_only] += (flags >> 15) & 1U;
++			s->cnt[SC_INT_iouring_setup_hybrid_iopoll] += (flags >> 17) & 1U;
++		}
++	} else if (nr == SC_io_uring_enter) {
++		u32 flags = (u32)a3;
++
++		s->cnt[SC_INT_iouring_enter_getevents] += flags & 1U;
++		s->cnt[SC_INT_iouring_enter_sq_wakeup] += (flags >> 1) & 1U;
++		s->cnt[SC_INT_iouring_enter_sq_wait] += (flags >> 2) & 1U;
++		s->cnt[SC_INT_iouring_enter_ext_arg] += (flags >> 3) & 1U;
++		s->cnt[SC_INT_iouring_enter_registered_ring] += (flags >> 4) & 1U;
++		s->cnt[SC_INT_iouring_enter_no_iowait] += (flags >> 7) & 1U;
+ 	}
+ }
+ 
+@@ -768,20 +808,26 @@ int sc_sum_enter(struct trace_event_raw_sys_enter *ctx)
+ 	u64 pid_tgid = bpf_get_current_pid_tgid();
+ 	u32 tgid = pid_tgid >> 32;
+ 	long nr = ctx->id;
+-	int idx = index_of(nr);
+-	int kind;
++	int idx, kind;
+ 	struct sc_sum_req req = {};
+ 	unsigned long a0 = ctx->args[0], a1 = ctx->args[1], a2 = ctx->args[2];
+ 	unsigned long a3 = ctx->args[3], a5 = ctx->args[5];
+ 
+-	if (idx < 0)
++	if (nr < 0 || nr >= SC_ALL_MAX)
+ 		return 0;
+ 	if (!is_tracked(tgid))
+ 		return 0;
+-	kind = kind_of(nr);
++	idx = index_of(nr);
+ 	req.ts_enter = bpf_ktime_get_ns();
+-	req.idx = (u32)idx;
+ 	req.nr = (int)nr;
++	if (idx < 0) {
++		req.idx = SC_IDX_MAX;
++		if (bpf_map_update_elem(&sum_inflight, &pid_tgid, &req, BPF_ANY) < 0)
++			count(SC_CNT_STASH_FAIL);
++		return 0;
++	}
++	kind = kind_of(nr);
++	req.idx = (u32)idx;
+ 
+ 	if (kind == SC_RW) {
+ 		req.req_bytes = a2;
+@@ -822,7 +868,7 @@ int sc_sum_enter(struct trace_event_raw_sys_enter *ctx)
+ 			req.has_offset = 1;
+ 		}
+ 	}
+-	record_intent(nr, kind, a1, a2, a3);
++	record_intent(nr, kind, a1, a2, a3, a5);
+ 
+ 	if (bpf_map_update_elem(&sum_inflight, &pid_tgid, &req, BPF_ANY) < 0)
+ 		count(SC_CNT_STASH_FAIL);
+@@ -840,7 +886,7 @@ int sc_sum_exit(struct trace_event_raw_sys_exit *ctx)
+ 	u64 now, lat;
+ 	u32 idx;
+ 
+-	if (index_of(nr) < 0)
++	if (nr < 0 || nr >= SC_ALL_MAX)
+ 		return 0;
+ 	if (!is_tracked(tgid))
+ 		return 0;
+@@ -853,19 +899,31 @@ int sc_sum_exit(struct trace_event_raw_sys_exit *ctx)
+ 	now = bpf_ktime_get_ns();
+ 	lat = now > req->ts_enter ? now - req->ts_enter : 0;
+ 	idx = req->idx;
+-	st = bpf_map_lookup_elem(&sum_stats, &idx);
+-	if (st) {
+-		st->calls++;
+-		st->req_bytes += req->req_bytes;
+-		st->lat_sum_ns += lat;
+-		st->lat_log2_ns[sc_lat_slot(lat)]++;
+-		if (ctx->ret < 0)
+-			st->errors++;
+-		else if (req->is_rw)
+-			st->ret_bytes += (u64)ctx->ret;
+-		if (summary_align && req->req_bytes > 0)
+-			align_count(&st->align, idx, req->has_offset != 0,
+-				    req->offset, req->req_bytes);
++	if (idx < SC_IDX_MAX) {
++		st = bpf_map_lookup_elem(&sum_stats, &idx);
++		if (st) {
++			st->calls++;
++			st->req_bytes += req->req_bytes;
++			st->lat_sum_ns += lat;
++			st->lat_log2_ns[sc_lat_slot(lat)]++;
++			if (ctx->ret < 0)
++				st->errors++;
++			else if (req->is_rw)
++				st->ret_bytes += (u64)ctx->ret;
++			if (summary_align && req->req_bytes > 0)
++				align_count(&st->align, idx, req->has_offset != 0,
++					    req->offset, req->req_bytes);
++		}
++	} else {
++		u32 key = (u32)nr;
++		struct sc_all_stats *a = bpf_map_lookup_elem(&sum_all, &key);
++
++		if (a) {
++			a->calls++;
++			a->lat_sum_ns += lat;
++			if (ctx->ret < 0)
++				a->errors++;
++		}
+ 	}
+ 	bpf_map_delete_elem(&sum_inflight, &pid_tgid);
+ 	return 0;
+diff --git a/syscall_monitor.c b/syscall_monitor.c
+index 5e16749..f492b50 100644
+--- a/syscall_monitor.c
++++ b/syscall_monitor.c
+@@ -22,6 +22,7 @@
+ #include <string.h>
+ #include <sys/stat.h>
+ #include <sys/statfs.h>
++#include <sys/syscall.h>
+ #include <sys/sysmacros.h>
+ #include <linux/magic.h>
+ #include <sys/utsname.h>
+@@ -132,6 +133,161 @@ static const struct sc_intent_meta sc_intents[SC_INTENT_MAX] = {
+ };
+ #undef SC_INTENT_ROW
+ 
++#define SC_ALL_MAX 512
++
++struct sc_all_stats {
++	unsigned long long calls;
++	unsigned long long errors;
++	unsigned long long lat_sum_ns;
++};
++
++static const char *extra_sc_name(uint32_t nr, char buf[32])
++{
++	switch (nr) {
++#ifdef __NR_ioctl
++	case __NR_ioctl: return "ioctl";
++#endif
++#ifdef __NR_futex
++	case __NR_futex: return "futex";
++#endif
++#ifdef __NR_mprotect
++	case __NR_mprotect: return "mprotect";
++#endif
++#ifdef __NR_brk
++	case __NR_brk: return "brk";
++#endif
++#ifdef __NR_epoll_wait
++	case __NR_epoll_wait: return "epoll_wait";
++#endif
++#ifdef __NR_epoll_pwait
++	case __NR_epoll_pwait: return "epoll_pwait";
++#endif
++#ifdef __NR_epoll_ctl
++	case __NR_epoll_ctl: return "epoll_ctl";
++#endif
++#ifdef __NR_poll
++	case __NR_poll: return "poll";
++#endif
++#ifdef __NR_ppoll
++	case __NR_ppoll: return "ppoll";
++#endif
++#ifdef __NR_pselect6
++	case __NR_pselect6: return "pselect6";
++#endif
++#ifdef __NR_socket
++	case __NR_socket: return "socket";
++#endif
++#ifdef __NR_connect
++	case __NR_connect: return "connect";
++#endif
++#ifdef __NR_accept
++	case __NR_accept: return "accept";
++#endif
++#ifdef __NR_accept4
++	case __NR_accept4: return "accept4";
++#endif
++#ifdef __NR_bind
++	case __NR_bind: return "bind";
++#endif
++#ifdef __NR_listen
++	case __NR_listen: return "listen";
++#endif
++#ifdef __NR_sendto
++	case __NR_sendto: return "sendto";
++#endif
++#ifdef __NR_recvfrom
++	case __NR_recvfrom: return "recvfrom";
++#endif
++#ifdef __NR_sendmsg
++	case __NR_sendmsg: return "sendmsg";
++#endif
++#ifdef __NR_recvmsg
++	case __NR_recvmsg: return "recvmsg";
++#endif
++#ifdef __NR_setsockopt
++	case __NR_setsockopt: return "setsockopt";
++#endif
++#ifdef __NR_getsockopt
++	case __NR_getsockopt: return "getsockopt";
++#endif
++#ifdef __NR_pipe2
++	case __NR_pipe2: return "pipe2";
++#endif
++#ifdef __NR_eventfd2
++	case __NR_eventfd2: return "eventfd2";
++#endif
++#ifdef __NR_io_uring_register
++	case __NR_io_uring_register: return "io_uring_register";
++#endif
++#ifdef __NR_sched_yield
++	case __NR_sched_yield: return "sched_yield";
++#endif
++#ifdef __NR_nanosleep
++	case __NR_nanosleep: return "nanosleep";
++#endif
++#ifdef __NR_clock_nanosleep
++	case __NR_clock_nanosleep: return "clock_nanosleep";
++#endif
++#ifdef __NR_clock_gettime
++	case __NR_clock_gettime: return "clock_gettime";
++#endif
++#ifdef __NR_getpid
++	case __NR_getpid: return "getpid";
++#endif
++#ifdef __NR_gettid
++	case __NR_gettid: return "gettid";
++#endif
++#ifdef __NR_tgkill
++	case __NR_tgkill: return "tgkill";
++#endif
++#ifdef __NR_rt_sigaction
++	case __NR_rt_sigaction: return "rt_sigaction";
++#endif
++#ifdef __NR_rt_sigprocmask
++	case __NR_rt_sigprocmask: return "rt_sigprocmask";
++#endif
++#ifdef __NR_rt_sigreturn
++	case __NR_rt_sigreturn: return "rt_sigreturn";
++#endif
++#ifdef __NR_wait4
++	case __NR_wait4: return "wait4";
++#endif
++#ifdef __NR_prctl
++	case __NR_prctl: return "prctl";
++#endif
++#ifdef __NR_getrandom
++	case __NR_getrandom: return "getrandom";
++#endif
++#ifdef __NR_memfd_create
++	case __NR_memfd_create: return "memfd_create";
++#endif
++#ifdef __NR_flock
++	case __NR_flock: return "flock";
++#endif
++#ifdef __NR_sync_file_range
++	case __NR_sync_file_range: return "sync_file_range";
++#endif
++#ifdef __NR_mremap
++	case __NR_mremap: return "mremap";
++#endif
++#ifdef __NR_mlock
++	case __NR_mlock: return "mlock";
++#endif
++#ifdef __NR_munlock
++	case __NR_munlock: return "munlock";
++#endif
++#ifdef __NR_sched_setaffinity
++	case __NR_sched_setaffinity: return "sched_setaffinity";
++#endif
++#ifdef __NR_sched_getaffinity
++	case __NR_sched_getaffinity: return "sched_getaffinity";
++#endif
++	default:
++		snprintf(buf, 32, "sys_%u", nr);
++		return buf;
++	}
++}
++
+ struct sc_sum_stats {
+ 	unsigned long long calls;
+ 	unsigned long long errors;
+@@ -248,20 +404,58 @@ static int write_summary(struct syscall_monitor_bpf *skel, FILE *out,
+ 	}
+ 
+ 	if (!err) {
+-		unsigned long long *icpu = calloc((size_t)ncpu, sizeof(*icpu));
+-		if (!icpu) {
++		struct sc_all_stats *acpu = calloc((size_t)ncpu, sizeof(*acpu));
++		if (!acpu) {
+ 			err = 1;
+ 		} else {
+-			for (uint32_t id = 0; id < SC_INTENT_MAX; id++) {
+-				if (bpf_map__lookup_elem(skel->maps.sum_intent, &id,
+-							 sizeof(id), icpu,
+-							 (size_t)ncpu * sizeof(*icpu), 0)) {
++			for (uint32_t nr = 0; nr < SC_ALL_MAX; nr++) {
++				if (bpf_map__lookup_elem(skel->maps.sum_all, &nr,
++							 sizeof(nr), acpu,
++							 (size_t)ncpu * sizeof(*acpu), 0)) {
+ 					err = 1;
+ 					break;
+ 				}
++				struct sc_all_stats tot = {0};
++				for (int c = 0; c < ncpu; c++) {
++					tot.calls += acpu[c].calls;
++					tot.errors += acpu[c].errors;
++					tot.lat_sum_ns += acpu[c].lat_sum_ns;
++				}
++				if (!tot.calls)
++					continue;
++				char nbuf[32];
++				const char *name = extra_sc_name(nr, nbuf);
++				fprintf(out,
++					"{\"event_type\":\"syscall_summary\","
++					"\"name\":\"%s\",\"kind\":\"other\","
++					"\"calls\":%llu,\"errors\":%llu,"
++					"\"req_bytes\":0,\"ret_bytes\":0,"
++					"\"lat_sum_ns\":%llu,\"lat_log2_ns\":[],"
++					"\"start_ns\":%llu,\"end_ns\":%llu}\n",
++					name, tot.calls, tot.errors, tot.lat_sum_ns,
++					(unsigned long long)t_start,
++					(unsigned long long)t_end);
++			}
++			free(acpu);
++		}
++	}
++
++	if (!err) {
++		struct sc_intent_counts *icpu = calloc((size_t)ncpu, sizeof(*icpu));
++		uint32_t zero = 0;
++
++		if (!icpu) {
++			err = 1;
++		} else if (bpf_map__lookup_elem(skel->maps.sum_intent, &zero,
++						sizeof(zero), icpu,
++						(size_t)ncpu * sizeof(*icpu), 0)) {
++			err = 1;
++			free(icpu);
++		} else {
++			for (uint32_t id = 0; id < SC_INTENT_MAX; id++) {
+ 				unsigned long long total = 0;
+ 				for (int c = 0; c < ncpu; c++)
+-					total += icpu[c];
++					total += icpu[c].cnt[id];
+ 				if (!total)
+ 					continue;
+ 				fprintf(out,
+@@ -773,6 +967,7 @@ int main(int argc, char **argv)
+ 		bpf_program__set_autoload(skel->progs.sc_sum_exit, false);
+ 		bpf_map__set_autocreate(skel->maps.sum_inflight, false);
+ 		bpf_map__set_autocreate(skel->maps.sum_stats, false);
++		bpf_map__set_autocreate(skel->maps.sum_all, false);
+ 		bpf_map__set_autocreate(skel->maps.sum_intent, false);
+ 		bpf_map__set_autocreate(skel->maps.align_sizes, false);
+ 	}
+diff --git a/syscall_table.h b/syscall_table.h
+index a92ec5c..f4b641a 100644
+--- a/syscall_table.h
++++ b/syscall_table.h
+@@ -97,6 +97,7 @@ enum sc_kind {
+ 	X(preadv2,       327,    286,   SC_RWV)    \
+ 	X(pwritev2,      328,    287,   SC_RWV)    \
+ 	X(statx,         332,    291,   SC_PATH)   \
++	X(io_uring_setup, 425,   425,   SC_OPAQUE) \
+ 	X(io_uring_enter, 426,   426,   SC_OPAQUE) \
+ 	X(clone3,        435,    435,   SC_PROC)   \
+ 	X(close_range,   436,    436,   SC_FD)     \
+@@ -224,7 +225,37 @@ enum sc_counter {
+ 	X(falloc_keep_size,      "fallocate", "keep_size")      \
+ 	X(falloc_punch_hole,     "fallocate", "punch_hole")     \
+ 	X(falloc_zero_range,     "fallocate", "zero_range")     \
+-	X(falloc_collapse_range, "fallocate", "collapse_range")
++	X(falloc_collapse_range, "fallocate", "collapse_range") \
++	X(preadv2_hipri,         "preadv2",   "rwf_hipri")      \
++	X(preadv2_nowait,        "preadv2",   "rwf_nowait")     \
++	X(preadv2_dontcache,     "preadv2",   "rwf_dontcache")  \
++	X(pwritev2_hipri,        "pwritev2",  "rwf_hipri")      \
++	X(pwritev2_dsync,        "pwritev2",  "rwf_dsync")      \
++	X(pwritev2_sync,         "pwritev2",  "rwf_sync")       \
++	X(pwritev2_nowait,       "pwritev2",  "rwf_nowait")     \
++	X(pwritev2_append,       "pwritev2",  "rwf_append")     \
++	X(pwritev2_noappend,     "pwritev2",  "rwf_noappend")   \
++	X(pwritev2_atomic,       "pwritev2",  "rwf_atomic")     \
++	X(pwritev2_dontcache,    "pwritev2",  "rwf_dontcache")  \
++	X(iouring_setup_iopoll,             "io_uring_setup", "iopoll")             \
++	X(iouring_setup_sqpoll,             "io_uring_setup", "sqpoll")             \
++	X(iouring_setup_sq_aff,             "io_uring_setup", "sq_aff")             \
++	X(iouring_setup_cqsize,             "io_uring_setup", "cqsize")             \
++	X(iouring_setup_submit_all,         "io_uring_setup", "submit_all")         \
++	X(iouring_setup_coop_taskrun,       "io_uring_setup", "coop_taskrun")       \
++	X(iouring_setup_sqe128,             "io_uring_setup", "sqe128")             \
++	X(iouring_setup_cqe32,              "io_uring_setup", "cqe32")              \
++	X(iouring_setup_single_issuer,      "io_uring_setup", "single_issuer")      \
++	X(iouring_setup_defer_taskrun,      "io_uring_setup", "defer_taskrun")      \
++	X(iouring_setup_no_mmap,            "io_uring_setup", "no_mmap")            \
++	X(iouring_setup_registered_fd_only, "io_uring_setup", "registered_fd_only") \
++	X(iouring_setup_hybrid_iopoll,      "io_uring_setup", "hybrid_iopoll")      \
++	X(iouring_enter_getevents,          "io_uring_enter", "getevents")          \
++	X(iouring_enter_sq_wakeup,          "io_uring_enter", "sq_wakeup")          \
++	X(iouring_enter_sq_wait,            "io_uring_enter", "sq_wait")            \
++	X(iouring_enter_ext_arg,            "io_uring_enter", "ext_arg")            \
++	X(iouring_enter_registered_ring,    "io_uring_enter", "registered_ring")    \
++	X(iouring_enter_no_iowait,          "io_uring_enter", "no_iowait")
+ 
+ #define SC_INTENT_ENUM(id, sc, flag) SC_INT_##id,
+ enum sc_intent {
+@@ -233,4 +264,8 @@ enum sc_intent {
+ };
+ #undef SC_INTENT_ENUM
+ 
++struct sc_intent_counts {
++	unsigned long long cnt[SC_INTENT_MAX];
++};
++
+ #endif /* SYSCALL_TABLE_H */
+-- 
+2.53.0
+

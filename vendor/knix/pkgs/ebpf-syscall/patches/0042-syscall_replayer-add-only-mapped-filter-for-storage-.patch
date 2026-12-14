@@ -1,0 +1,119 @@
+From 6e01f0874ce0ecdbf2adea61549976e8dbddadf4 Mon Sep 17 00:00:00 2001
+From: Daniel Gomez <da.gomez@samsung.com>
+Date: Mon, 14 Dec 2026 10:28:18 +0100
+Subject: [PATCH] syscall_replayer: add --only-mapped filter for storage-only
+ replay
+
+Add --only-mapped so cross-machine and GPU-less replays skip unmapped
+absolute and cwd-resolved paths (such as foreign /nix/store imports or
+/dev/shm/cuda.shm.*) instead of failing with ENOENT.
+
+Signed-off-by: Daniel Gomez <da.gomez@samsung.com>
+---
+ syscall_replayer.c | 27 ++++++++++++++++-----------
+ 1 file changed, 16 insertions(+), 11 deletions(-)
+
+diff --git a/syscall_replayer.c b/syscall_replayer.c
+index 6314956..2f497bc 100755
+--- a/syscall_replayer.c
++++ b/syscall_replayer.c
+@@ -66,7 +66,7 @@
+ #endif
+ 
+ /* ---- options ---------------------------------------------------------- */
+-static bool opt_paced, opt_serial, opt_dry, opt_allow_writes, opt_verbose;
++static bool opt_paced, opt_serial, opt_dry, opt_allow_writes, opt_only_mapped, opt_verbose;
+ static const char *opt_summary;
+ static const char *opt_root;
+ static struct { const char *from; size_t from_len; const char *to; } pathmaps[MAX_PATHMAPS];
+@@ -381,20 +381,21 @@ static void queue_shutdown(struct queue *q)
+ }
+ 
+ /* ---- path rewriting ---------------------------------------------------- */
+-static void rewrite_path(const char *in, char *out, size_t n)
++static bool rewrite_path(const char *in, char *out, size_t n)
+ {
+ 	for (int i = 0; i < n_pathmaps; i++) {
+ 		if (!strncmp(in, pathmaps[i].from, pathmaps[i].from_len) &&
+ 		    (in[pathmaps[i].from_len] == '/' || in[pathmaps[i].from_len] == '\0')) {
+ 			snprintf(out, n, "%s%s", pathmaps[i].to, in + pathmaps[i].from_len);
+-			return;
++			return true;
+ 		}
+ 	}
+ 	if (opt_root && in[0] == '/') {
+ 		snprintf(out, n, "%s%s", opt_root, in);
+-		return;
++		return false;
+ 	}
+ 	snprintf(out, n, "%s", in);
++	return false;
+ }
+ 
+ /* The path a record names, absolute where the capture allows it. */
+@@ -403,16 +404,16 @@ static bool resolve_path(const struct rec *r, const char *path, char *out, size_
+ 	char abs[2 * PATH_MAX];
+ 	*dirfd = AT_FDCWD;
+ 	if (path[0] == '/') {
+-		rewrite_path(path, out, n);
+-		return true;
++		bool mapped = rewrite_path(path, out, n);
++		return !opt_only_mapped || mapped;
+ 	}
+ 	if (r->fd == AT_FDCWD || r->nr == SC_open || r->nr == SC_stat || r->nr == SC_lstat ||
+ 	    r->nr == SC_access || r->nr == SC_unlink || r->nr == SC_mkdir || r->nr == SC_rename ||
+ 	    r->nr == SC_execve) {
+ 		if (r->cwd[0]) {
+ 			snprintf(abs, sizeof(abs), "%s/%s", r->cwd, path);
+-			rewrite_path(abs, out, n);
+-			return true;
++			bool mapped = rewrite_path(abs, out, n);
++			return !opt_only_mapped || mapped;
+ 		}
+ 		rewrite_path(path, out, n);     /* relative to the replayer's cwd */
+ 		return true;
+@@ -999,7 +1000,8 @@ static void open_inherited(cJSON *o)
+ 	struct worker *w = worker_for(tgid);
+ 	if (opt_dry)
+ 		return;
+-	rewrite_path(path, out, sizeof(out));
++	if (!rewrite_path(path, out, sizeof(out)) && opt_only_mapped)
++		return;
+ 	int inh_flags = open_flags_for_replay(flags & ~O_CREAT & ~O_TRUNC);
+ #ifdef O_TMPFILE
+ 	inh_flags &= ~(O_TMPFILE & ~O_DIRECTORY);
+@@ -1019,6 +1021,7 @@ static void usage(const char *a0)
+ 	fprintf(stderr,
+ 		"Usage: %s CAPTURE.jsonl [options]\n"
+ 		"  --map FROM=TO     rewrite captured paths under FROM to TO (repeatable)\n"
++		"  --only-mapped     skip absolute/cwd paths that do not match any --map\n"
+ 		"  --root DIR        prefix every absolute captured path with DIR\n"
+ 		"  --allow-writes    replay writes, truncates, allocations, unlinks, renames\n"
+ 		"  --paced           follow the captured timestamps\n"
+@@ -1038,6 +1041,7 @@ int main(int argc, char **argv)
+ 		else if (!strcmp(argv[i], "--per-process")) opt_serial = false;
+ 		else if (!strcmp(argv[i], "--dry-run")) opt_dry = true;
+ 		else if (!strcmp(argv[i], "--allow-writes")) opt_allow_writes = true;
++		else if (!strcmp(argv[i], "--only-mapped")) opt_only_mapped = true;
+ 		else if (!strcmp(argv[i], "--verbose")) opt_verbose = true;
+ 		else if (!strcmp(argv[i], "--summary") && i + 1 < argc) opt_summary = argv[++i];
+ 		else if (!strcmp(argv[i], "--root") && i + 1 < argc) opt_root = argv[++i];
+@@ -1171,12 +1175,13 @@ int main(int argc, char **argv)
+ 	if (opt_summary) {
+ 		FILE *s = fopen(opt_summary, "w");
+ 		if (s) {
+-			fprintf(s, "{\"capture\":\"%s\",\"dry_run\":%s,\"paced\":%s,\"serial\":%s,\"allow_writes\":%s,"
++			fprintf(s, "{\"capture\":\"%s\",\"dry_run\":%s,\"paced\":%s,\"serial\":%s,\"allow_writes\":%s,\"only_mapped\":%s,"
+ 				   "\"records\":%llu,\"thread_groups\":%d,\"ok\":%llu,\"mismatch\":%llu,\"failed\":%llu,"
+ 				   "\"skipped_no_fd\":%llu,\"skipped_writes\":%llu,\"unsupported\":%llu,\"parse_errors\":%llu,"
+ 				   "\"bytes_read\":%llu,\"bytes_expected\":%llu,\"elapsed_ns\":%llu,\"per_syscall\":{",
+ 				file, opt_dry ? "true" : "false", opt_paced ? "true" : "false", opt_serial ? "true" : "false",
+-				opt_allow_writes ? "true" : "false", (unsigned long long)n_records, n_workers,
++				opt_allow_writes ? "true" : "false", opt_only_mapped ? "true" : "false",
++				(unsigned long long)n_records, n_workers,
+ 				(unsigned long long)tot.ok, (unsigned long long)tot.mismatch, (unsigned long long)tot.failed,
+ 				(unsigned long long)tot.skipped_fd, (unsigned long long)tot.skipped_write,
+ 				(unsigned long long)tot.unsupported, (unsigned long long)n_errors,
+-- 
+2.53.0
+

@@ -41,6 +41,8 @@ from pathlib import Path
 
 import aiohttp
 
+VERSION = "0.1.0"
+
 # name -> (session source, honour recorded gaps, description)
 PRESETS: dict[str, tuple[str | None, bool, str]] = {
     "mixed-realistic": (None, True, "every source, recorded gaps"),
@@ -368,6 +370,7 @@ async def run(args: argparse.Namespace) -> int:
 def main() -> int:
     env = os.environ.get
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--version", action="version", version=f"kvcache-bench {VERSION}")
     ap.add_argument("--list-presets", action="store_true", help="print presets as JSON")
     ap.add_argument("--preset", choices=sorted(PRESETS))
     ap.add_argument("--output", help="results directory, created")

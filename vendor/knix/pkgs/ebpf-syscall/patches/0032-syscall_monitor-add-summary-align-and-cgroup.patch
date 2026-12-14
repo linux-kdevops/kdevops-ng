@@ -1,0 +1,694 @@
+From 34af2ca3aad120b2cb5ede975c841b407b67e3b9 Mon Sep 17 00:00:00 2001
+From: Daniel Gomez <da.gomez@samsung.com>
+Date: Thu, 10 Dec 2026 11:48:29 +0100
+Subject: [PATCH 32/33] syscall_monitor: add --summary, --align and --cgroup
+
+syscall_monitor only streamed full call_rec events through a 64 MiB ring
+buffer, which perturbs high-rate workloads and produces large captures
+when a benchmark only needs per-syscall latency, byte totals and
+alignment statistics. Filtering also required a PID rather than a cgroup.
+
+Add --summary to aggregate counts, errors, requested and returned bytes
+and log2 latency histograms per CPU in the kernel, disabling the stream
+ring buffer and call_rec maps. Add --align using align.bpf.h to record
+offset and length alignment and exact size histograms, and --cgroup to
+scope capture to a cgroup v2 directory.
+
+Signed-off-by: Daniel Gomez <da.gomez@samsung.com>
+---
+ syscall_monitor.bpf.c | 238 ++++++++++++++++++++++++++++++++-
+ syscall_monitor.c     | 296 +++++++++++++++++++++++++++++++++++++++++-
+ syscall_table.h       |   4 +
+ 3 files changed, 535 insertions(+), 3 deletions(-)
+
+diff --git a/syscall_monitor.bpf.c b/syscall_monitor.bpf.c
+index 36c648f..7883cb6 100755
+--- a/syscall_monitor.bpf.c
++++ b/syscall_monitor.bpf.c
+@@ -25,6 +25,7 @@
+ #include <bpf/bpf_tracing.h>
+ #include <bpf/bpf_core_read.h>
+ #include "syscall_table.h"
++#include "align.bpf.h"
+ 
+ #ifndef memcpy
+ #define memcpy(dst, src, n) __builtin_memcpy((dst), (src), (n))
+@@ -48,6 +49,9 @@
+ volatile const unsigned int target_tgid = 0;   /* 0 = every thread group */
+ volatile const unsigned int self_tgid = 0;     /* the loader; never recorded */
+ volatile const bool follow_children = true;
++volatile const unsigned long long target_cgroup_id = 0;
++volatile const bool summary_mode = false;
++volatile const bool summary_align = false;
+ 
+ struct {
+ 	__uint(type, BPF_MAP_TYPE_HASH);
+@@ -93,6 +97,8 @@ static __always_inline bool is_tracked(u32 tgid)
+ {
+ 	if (tgid == self_tgid)
+ 		return false;
++	if (target_cgroup_id && bpf_get_current_cgroup_id() != target_cgroup_id)
++		return false;
+ 	if (target_tgid == 0)
+ 		return true;
+ 	if (tgid == target_tgid)
+@@ -100,8 +106,23 @@ static __always_inline bool is_tracked(u32 tgid)
+ 	return bpf_map_lookup_elem(&tracked, &tgid) != NULL;
+ }
+ 
++static __always_inline int index_of(long nr)
++{
++	if (nr < 0)
++		return -1;
++	switch (nr) {
++#define SC_IDX_CASE(name, x86, a64, kind) case SC_##name: return SC_IDX_##name;
++	SYSCALL_LIST(SC_IDX_CASE)
++#undef SC_IDX_CASE
++	default:
++		return -1;
++	}
++}
++
+ static __always_inline int kind_of(long nr)
+ {
++	if (nr < 0)
++		return 0;
+ 	switch (nr) {
+ #define SC_CASE(name, x86, a64, kind) case SC_##name: return kind;
+ 	SYSCALL_LIST(SC_CASE)
+@@ -482,6 +503,43 @@ int sc_fork(struct trace_event_raw_sched_process_fork *ctx)
+ 	return 0;
+ }
+ 
++/* ---- summary mode (in-kernel per-CPU aggregation) -------------------- */
++#define SC_LAT_SLOTS 64
++
++struct sc_sum_req {
++	u64 ts_enter;
++	u64 req_bytes;
++	u64 offset;
++	u32 idx;
++	int nr;
++	u8 has_offset;
++	u8 is_rw;
++};
++
++struct sc_sum_stats {
++	u64 calls;
++	u64 errors;
++	u64 req_bytes;
++	u64 ret_bytes;
++	u64 lat_sum_ns;
++	u64 lat_log2_ns[SC_LAT_SLOTS];
++	struct align_hist align;
++};
++
++struct {
++	__uint(type, BPF_MAP_TYPE_HASH);
++	__uint(max_entries, MAX_INFLIGHT);
++	__type(key, u64);
++	__type(value, struct sc_sum_req);
++} sum_inflight SEC(".maps");
++
++struct {
++	__uint(type, BPF_MAP_TYPE_PERCPU_ARRAY);
++	__uint(max_entries, SC_IDX_MAX);
++	__type(key, u32);
++	__type(value, struct sc_sum_stats);
++} sum_stats SEC(".maps");
++
+ SEC("tracepoint/sched/sched_process_exit")
+ int sc_exit_group(struct trace_event_raw_sched_process_template *ctx)
+ {
+@@ -490,10 +548,188 @@ int sc_exit_group(struct trace_event_raw_sched_process_template *ctx)
+ 	u32 tid = (u32)pid_tgid;
+ 
+ 	/* drop a stale stash of an exiting thread; forget an exited group */
+-	bpf_map_delete_elem(&inflight, &pid_tgid);
++	if (summary_mode)
++		bpf_map_delete_elem(&sum_inflight, &pid_tgid);
++	else
++		bpf_map_delete_elem(&inflight, &pid_tgid);
+ 	if (tid == tgid && target_tgid != 0)
+ 		bpf_map_delete_elem(&tracked, &tgid);
+ 	return 0;
+ }
+ 
++static __always_inline u32 sc_lat_slot(u64 ns)
++{
++	u32 r = 0;
++
++	if (ns >> 32) { ns >>= 32; r += 32; }
++	if (ns >> 16) { ns >>= 16; r += 16; }
++	if (ns >> 8)  { ns >>= 8;  r += 8; }
++	if (ns >> 4)  { ns >>= 4;  r += 4; }
++	if (ns >> 2)  { ns >>= 2;  r += 2; }
++	if (ns >> 1)  r += 1;
++	return r & (SC_LAT_SLOTS - 1);
++}
++
++static __always_inline bool fd_fpos(int fd, u64 *pos_out)
++{
++	struct task_struct *task = (struct task_struct *)bpf_get_current_task();
++	struct files_struct *files;
++	struct fdtable *fdt;
++	struct file **fd_array, *file = NULL;
++	struct inode *inode;
++	unsigned int max_fds = 0;
++	umode_t mode = 0;
++
++	if (fd < 0 || !task)
++		return false;
++	files = BPF_CORE_READ(task, files);
++	if (!files)
++		return false;
++	fdt = BPF_CORE_READ(files, fdt);
++	if (!fdt)
++		return false;
++	max_fds = BPF_CORE_READ(fdt, max_fds);
++	if ((unsigned int)fd >= max_fds)
++		return false;
++	fd_array = BPF_CORE_READ(fdt, fd);
++	if (!fd_array)
++		return false;
++	bpf_probe_read_kernel(&file, sizeof(file), fd_array + (unsigned int)fd);
++	if (!file)
++		return false;
++	inode = BPF_CORE_READ(file, f_inode);
++	if (!inode)
++		return false;
++	mode = BPF_CORE_READ(inode, i_mode) & S_IFMT;
++	if (mode != S_IFREG && mode != S_IFBLK)
++		return false;
++	*pos_out = (u64)BPF_CORE_READ(file, f_pos);
++	return true;
++}
++
++static __always_inline u64 iov_total_sum(const void *iov_user, u32 iovcnt)
++{
++	struct iovec iov;
++	u64 total = 0;
++	u32 n = iovcnt > MAX_IOV ? MAX_IOV : iovcnt;
++
++	for (u32 i = 0; i < MAX_IOV; i++) {
++		if (i >= n)
++			break;
++		if (bpf_probe_read_user(&iov, sizeof(iov),
++					(const char *)iov_user + i * sizeof(iov)) < 0)
++			break;
++		total += iov.iov_len;
++	}
++	return total;
++}
++
++SEC("tracepoint/raw_syscalls/sys_enter")
++int sc_sum_enter(struct trace_event_raw_sys_enter *ctx)
++{
++	u64 pid_tgid = bpf_get_current_pid_tgid();
++	u32 tgid = pid_tgid >> 32;
++	long nr = ctx->id;
++	int idx = index_of(nr);
++	int kind;
++	struct sc_sum_req req = {};
++	unsigned long a0 = ctx->args[0], a1 = ctx->args[1], a2 = ctx->args[2];
++	unsigned long a3 = ctx->args[3], a5 = ctx->args[5];
++
++	if (idx < 0)
++		return 0;
++	if (!is_tracked(tgid))
++		return 0;
++	kind = kind_of(nr);
++	req.ts_enter = bpf_ktime_get_ns();
++	req.idx = (u32)idx;
++	req.nr = (int)nr;
++
++	if (kind == SC_RW) {
++		req.req_bytes = a2;
++		req.is_rw = 1;
++		if (summary_align) {
++			if (nr == SC_pread64 || nr == SC_pwrite64) {
++				req.offset = a3;
++				req.has_offset = 1;
++			} else if (fd_fpos((int)a0, &req.offset)) {
++				req.has_offset = 1;
++			}
++		}
++	} else if (kind == SC_RWV) {
++		req.req_bytes = iov_total_sum((const void *)a1, (u32)a2);
++		req.is_rw = 1;
++		if (summary_align) {
++			if ((nr == SC_preadv2 || nr == SC_pwritev2) && (long long)a3 == -1) {
++				if (fd_fpos((int)a0, &req.offset))
++					req.has_offset = 1;
++			} else if (nr == SC_preadv || nr == SC_pwritev ||
++				   nr == SC_preadv2 || nr == SC_pwritev2) {
++				req.offset = a3;
++				req.has_offset = 1;
++			} else if (fd_fpos((int)a0, &req.offset)) {
++				req.has_offset = 1;
++			}
++		}
++	} else if (kind == SC_MAP) {
++		req.req_bytes = a1;
++		if (summary_align) {
++			req.offset = a5;
++			req.has_offset = 1;
++		}
++	} else if (kind == SC_MEM) {
++		req.req_bytes = a1;
++		if (summary_align) {
++			req.offset = a0;
++			req.has_offset = 1;
++		}
++	}
++
++	if (bpf_map_update_elem(&sum_inflight, &pid_tgid, &req, BPF_ANY) < 0)
++		count(SC_CNT_STASH_FAIL);
++	return 0;
++}
++
++SEC("tracepoint/raw_syscalls/sys_exit")
++int sc_sum_exit(struct trace_event_raw_sys_exit *ctx)
++{
++	u64 pid_tgid = bpf_get_current_pid_tgid();
++	u32 tgid = pid_tgid >> 32;
++	long nr = ctx->id;
++	struct sc_sum_req *req;
++	struct sc_sum_stats *st;
++	u64 now, lat;
++	u32 idx;
++
++	if (index_of(nr) < 0)
++		return 0;
++	if (!is_tracked(tgid))
++		return 0;
++	req = bpf_map_lookup_elem(&sum_inflight, &pid_tgid);
++	if (!req || req->nr != (int)nr) {
++		if (req)
++			bpf_map_delete_elem(&sum_inflight, &pid_tgid);
++		return 0;
++	}
++	now = bpf_ktime_get_ns();
++	lat = now > req->ts_enter ? now - req->ts_enter : 0;
++	idx = req->idx;
++	st = bpf_map_lookup_elem(&sum_stats, &idx);
++	if (st) {
++		st->calls++;
++		st->req_bytes += req->req_bytes;
++		st->lat_sum_ns += lat;
++		st->lat_log2_ns[sc_lat_slot(lat)]++;
++		if (ctx->ret < 0)
++			st->errors++;
++		else if (req->is_rw)
++			st->ret_bytes += (u64)ctx->ret;
++		if (summary_align && req->req_bytes > 0)
++			align_count(&st->align, idx, req->has_offset != 0,
++				    req->offset, req->req_bytes);
++	}
++	bpf_map_delete_elem(&sum_inflight, &pid_tgid);
++	return 0;
++}
++
+ char _license[] SEC("license") = "GPL";
+diff --git a/syscall_monitor.c b/syscall_monitor.c
+index e073ba4..ccdd8a6 100644
+--- a/syscall_monitor.c
++++ b/syscall_monitor.c
+@@ -21,7 +21,9 @@
+ #include <stdlib.h>
+ #include <string.h>
+ #include <sys/stat.h>
++#include <sys/statfs.h>
+ #include <sys/sysmacros.h>
++#include <linux/magic.h>
+ #include <sys/utsname.h>
+ #include <sys/wait.h>
+ #include <time.h>
+@@ -30,6 +32,7 @@
+ #include <bpf/bpf.h>
+ #include <bpf/libbpf.h>
+ #include "syscall_table.h"
++#include "align_read.h"
+ #include "sd_notify.h"
+ #include "syscall_monitor.skel.h"
+ 
+@@ -95,13 +98,148 @@ static const char *ftype_name(int t)
+ static const char *opt_jsonl = NULL;
+ static const char *opt_json = NULL;
+ static const char *opt_label = NULL;
++static const char *opt_cgroup = NULL;
+ static unsigned int opt_pid = 0;
+ static bool opt_follow = true;
+ static int opt_duration = -1;
+ static bool opt_quiet = false;
++static bool opt_summary = false;
++static bool opt_align = false;
+ static int opt_max_legacy = MAX_LEGACY_EVENTS;
+ static char **opt_exec = NULL;
+ 
++#define SC_LAT_SLOTS 64
++
++struct sc_align_hist {
++	unsigned long long start[ALIGN_SLOTS];
++	unsigned long long len[ALIGN_SLOTS];
++	unsigned long long both[ALIGN_SLOTS];
++	unsigned long long size[ALIGN_SLOTS];
++	unsigned long long size_overflow;
++};
++
++struct sc_sum_stats {
++	unsigned long long calls;
++	unsigned long long errors;
++	unsigned long long req_bytes;
++	unsigned long long ret_bytes;
++	unsigned long long lat_sum_ns;
++	unsigned long long lat_log2_ns[SC_LAT_SLOTS];
++	struct sc_align_hist align;
++};
++
++static void emit_u64_array(FILE *fp, const unsigned long long *arr, int n)
++{
++	fputc('[', fp);
++	for (int i = 0; i < n; i++)
++		fprintf(fp, "%s%llu", i ? "," : "", arr[i]);
++	fputc(']', fp);
++}
++
++static int write_summary(struct syscall_monitor_bpf *skel, FILE *out,
++			 uint64_t t_start, uint64_t t_end)
++{
++	int ncpu = libbpf_num_possible_cpus();
++	if (ncpu <= 0)
++		return 1;
++	struct sc_sum_stats *cpu = calloc((size_t)ncpu, sizeof(*cpu));
++	if (!cpu)
++		return 1;
++
++	struct align_size *size_rows = NULL;
++	int n_size_rows = 0;
++	if (opt_align) {
++		n_size_rows = align_read_sizes(skel->maps.align_sizes, ncpu, &size_rows);
++		if (n_size_rows < 0) {
++			free(cpu);
++			return 1;
++		}
++	}
++
++	int err = 0;
++	for (uint32_t idx = 0; idx < SC_IDX_MAX; idx++) {
++		if (bpf_map__lookup_elem(skel->maps.sum_stats, &idx, sizeof(idx),
++					 cpu, (size_t)ncpu * sizeof(*cpu), 0)) {
++			err = 1;
++			break;
++		}
++		struct sc_sum_stats tot = {0};
++		for (int c = 0; c < ncpu; c++) {
++			tot.calls += cpu[c].calls;
++			tot.errors += cpu[c].errors;
++			tot.req_bytes += cpu[c].req_bytes;
++			tot.ret_bytes += cpu[c].ret_bytes;
++			tot.lat_sum_ns += cpu[c].lat_sum_ns;
++			for (int b = 0; b < SC_LAT_SLOTS; b++)
++				tot.lat_log2_ns[b] += cpu[c].lat_log2_ns[b];
++			if (opt_align) {
++				tot.align.size_overflow += cpu[c].align.size_overflow;
++				for (int b = 0; b < ALIGN_SLOTS; b++) {
++					tot.align.start[b] += cpu[c].align.start[b];
++					tot.align.len[b] += cpu[c].align.len[b];
++					tot.align.both[b] += cpu[c].align.both[b];
++					tot.align.size[b] += cpu[c].align.size[b];
++				}
++			}
++		}
++		if (!tot.calls)
++			continue;
++		const char *name = sc_names[idx].name;
++		const char *kind = kind_name(sc_names[idx].kind);
++		fprintf(out,
++			"{\"event_type\":\"syscall_summary\",\"name\":\"%s\",\"kind\":\"%s\","
++			"\"calls\":%llu,\"errors\":%llu,\"req_bytes\":%llu,\"ret_bytes\":%llu,"
++			"\"lat_sum_ns\":%llu,\"lat_log2_ns\":",
++			name, kind, tot.calls, tot.errors, tot.req_bytes, tot.ret_bytes,
++			tot.lat_sum_ns);
++		emit_u64_array(out, tot.lat_log2_ns, SC_LAT_SLOTS);
++		fprintf(out, ",\"start_ns\":%llu,\"end_ns\":%llu}\n",
++			(unsigned long long)t_start, (unsigned long long)t_end);
++
++		if (opt_align) {
++			unsigned long long acount = 0;
++			for (int b = 0; b < ALIGN_SLOTS; b++)
++				acount += tot.align.len[b];
++			if (acount > 0) {
++				int nsizes = 0;
++				for (int j = 0; j < n_size_rows; j++)
++					if ((size_rows[j].key >> 32) == idx)
++						nsizes++;
++				fprintf(out,
++					"{\"event_type\":\"syscall_alignment\",\"name\":\"%s\","
++					"\"count\":%llu,\"size_overflow\":%llu,\"sizes\":%d,"
++					"\"both_log2\":",
++					name, acount, tot.align.size_overflow, nsizes);
++				emit_u64_array(out, tot.align.both, ALIGN_SLOTS);
++				fputs(",\"start_log2\":", out);
++				emit_u64_array(out, tot.align.start, ALIGN_SLOTS);
++				fputs(",\"len_log2\":", out);
++				emit_u64_array(out, tot.align.len, ALIGN_SLOTS);
++				fputs(",\"size_log2\":", out);
++				emit_u64_array(out, tot.align.size, ALIGN_SLOTS);
++				fputs("}\n", out);
++				for (int j = 0; j < n_size_rows; j++) {
++					if ((size_rows[j].key >> 32) != idx)
++						continue;
++					unsigned int bytes = (unsigned int)(size_rows[j].key & 0xffffffffULL);
++					fprintf(out,
++						"{\"event_type\":\"syscall_size_alignment\",\"name\":\"%s\","
++						"\"bytes\":%u,\"count\":%llu,\"both_log2\":",
++						name, bytes, size_rows[j].count);
++					emit_u64_array(out, size_rows[j].both, ALIGN_SLOTS);
++					fputs("}\n", out);
++				}
++			}
++		}
++	}
++
++	free(size_rows);
++	free(cpu);
++	if (fflush(out) || ferror(out))
++		err = 1;
++	return err;
++}
++
+ static volatile sig_atomic_t stop_flag;
+ static void on_sig(int s) { (void)s; stop_flag = 1; }
+ 
+@@ -415,8 +553,12 @@ static void usage(const char *argv0)
+ {
+ 	fprintf(stderr,
+ 		"Usage: %s [options] [--exec -- command args...]\n"
+-		"  --jsonl-out PATH   replayable capture, one JSON object per line\n"
++		"  --jsonl PATH       alias for --jsonl-out\n"
++		"  --jsonl-out PATH   replayable capture (or --summary JSONL output)\n"
+ 		"  --json-out PATH    legacy summary with raw_events (visualizer input)\n"
++		"  --summary          count per-syscall stats in the kernel, no event stream\n"
++		"  --align            with --summary, also count offset/length alignment and sizes\n"
++		"  --cgroup PATH      restrict to processes in this cgroup v2 directory\n"
+ 		"  --pid TGID         record only this thread group and its children\n"
+ 		"  --no-follow        do not follow forked children of --pid/--exec\n"
+ 		"  --exec -- CMD...   start CMD after attach and record it until it exits\n"
+@@ -431,8 +573,12 @@ static void usage(const char *argv0)
+ int main(int argc, char **argv)
+ {
+ 	for (int i = 1; i < argc; i++) {
+-		if (!strcmp(argv[i], "--jsonl-out") && i + 1 < argc) opt_jsonl = argv[++i];
++		if ((!strcmp(argv[i], "--jsonl-out") || !strcmp(argv[i], "--jsonl")) && i + 1 < argc)
++			opt_jsonl = argv[++i];
+ 		else if (!strcmp(argv[i], "--json-out") && i + 1 < argc) opt_json = argv[++i];
++		else if (!strcmp(argv[i], "--summary")) opt_summary = true;
++		else if (!strcmp(argv[i], "--align")) opt_align = true;
++		else if (!strcmp(argv[i], "--cgroup") && i + 1 < argc) opt_cgroup = argv[++i];
+ 		else if (!strcmp(argv[i], "--pid") && i + 1 < argc) opt_pid = (unsigned int)atoi(argv[++i]);
+ 		else if (!strcmp(argv[i], "--no-follow")) opt_follow = false;
+ 		else if (!strcmp(argv[i], "--duration") && i + 1 < argc) opt_duration = atoi(argv[++i]);
+@@ -463,6 +609,32 @@ int main(int argc, char **argv)
+ 		fprintf(stderr, "--exec and --pid are exclusive\n");
+ 		return 2;
+ 	}
++	if (opt_align && !opt_summary) {
++		fprintf(stderr, "--align requires --summary\n");
++		return 2;
++	}
++	if (opt_summary && opt_json) {
++		fprintf(stderr, "--summary and --json-out are exclusive\n");
++		return 2;
++	}
++	uint64_t cgroup_id = 0;
++	if (opt_cgroup) {
++		struct stat cgst;
++		struct statfs cgsfs;
++		if (stat(opt_cgroup, &cgst) < 0) {
++			fprintf(stderr, "invalid --cgroup %s: %s\n", opt_cgroup, strerror(errno));
++			return 2;
++		}
++		if (!S_ISDIR(cgst.st_mode)) {
++			fprintf(stderr, "invalid --cgroup %s: not a directory\n", opt_cgroup);
++			return 2;
++		}
++		if (statfs(opt_cgroup, &cgsfs) < 0 || cgsfs.f_type != CGROUP2_SUPER_MAGIC) {
++			fprintf(stderr, "invalid --cgroup %s: not a cgroup2 directory\n", opt_cgroup);
++			return 2;
++		}
++		cgroup_id = (uint64_t)cgst.st_ino;
++	}
+ 
+ 	/* the workload waits on a pipe until the probes are attached */
+ 	int gate[2] = {-1, -1};
+@@ -499,11 +671,131 @@ int main(int argc, char **argv)
+ 	skel->rodata->target_tgid = opt_pid;
+ 	skel->rodata->self_tgid = (unsigned int)getpid();
+ 	skel->rodata->follow_children = opt_follow;
++	skel->rodata->target_cgroup_id = cgroup_id;
++	skel->rodata->summary_mode = opt_summary;
++	skel->rodata->summary_align = opt_align;
++	if (opt_summary) {
++		bpf_program__set_autoload(skel->progs.sc_enter, false);
++		bpf_program__set_autoload(skel->progs.sc_exit, false);
++		bpf_map__set_autocreate(skel->maps.events, false);
++		bpf_map__set_autocreate(skel->maps.inflight, false);
++		bpf_map__set_autocreate(skel->maps.scratch, false);
++		if (!opt_align)
++			bpf_map__set_autocreate(skel->maps.align_sizes, false);
++	} else {
++		bpf_program__set_autoload(skel->progs.sc_sum_enter, false);
++		bpf_program__set_autoload(skel->progs.sc_sum_exit, false);
++		bpf_map__set_autocreate(skel->maps.sum_inflight, false);
++		bpf_map__set_autocreate(skel->maps.sum_stats, false);
++		bpf_map__set_autocreate(skel->maps.align_sizes, false);
++	}
+ 	if (syscall_monitor_bpf__load(skel)) {
+ 		fprintf(stderr, "failed to load BPF program (root? BTF? verifier log above)\n");
++		syscall_monitor_bpf__destroy(skel);
++		if (opt_exec) {
++			close(gate[1]);
++			waitpid(child, NULL, 0);
++		}
+ 		return 1;
+ 	}
+ 
++	if (opt_summary) {
++		FILE *out = stdout;
++		if (opt_jsonl) {
++			out = fopen(opt_jsonl, "w");
++			if (!out) {
++				fprintf(stderr, "cannot write %s: %s\n", opt_jsonl, strerror(errno));
++				syscall_monitor_bpf__destroy(skel);
++				if (opt_exec) {
++					close(gate[1]);
++					waitpid(child, NULL, 0);
++				}
++				return 1;
++			}
++		}
++		if (syscall_monitor_bpf__attach(skel)) {
++			fprintf(stderr, "failed to attach (raw_syscalls and sched tracepoints)\n");
++			if (opt_jsonl) fclose(out);
++			syscall_monitor_bpf__destroy(skel);
++			if (opt_exec) {
++				close(gate[1]);
++				waitpid(child, NULL, 0);
++			}
++			return 1;
++		}
++		uint64_t t_start = now_mono_ns();
++		struct sigaction sa = { .sa_handler = on_sig };
++		sigemptyset(&sa.sa_mask);
++		sigaction(SIGINT, &sa, NULL);
++		sigaction(SIGTERM, &sa, NULL);
++		sigaction(SIGALRM, &sa, NULL);
++		sigset_t mask, oldmask;
++		sigemptyset(&mask);
++		sigaddset(&mask, SIGINT);
++		sigaddset(&mask, SIGTERM);
++		sigaddset(&mask, SIGALRM);
++		fprintf(stderr, "attached%s%u; summary mode\n", opt_pid ? " to tgid " : "", opt_pid);
++		fflush(stderr);
++		if (sd_notify_ready("syscall_monitor", "attached: summary tgid=%u", opt_pid)) {
++			if (opt_jsonl) fclose(out);
++			syscall_monitor_bpf__destroy(skel);
++			if (opt_exec) {
++				close(gate[1]);
++				waitpid(child, NULL, 0);
++			}
++			return 1;
++		}
++		if (opt_exec) {
++			if (write(gate[1], "g", 1) != 1)
++				perror("gate");
++			close(gate[1]);
++		}
++		if (opt_duration > 0)
++			alarm((unsigned int)opt_duration);
++		int child_status = -1;
++		bool child_done = false;
++		if (opt_exec) {
++			while (!stop_flag && !child_done) {
++				int st;
++				pid_t w = waitpid(child, &st, 0);
++				if (w == child) {
++					child_done = true;
++					child_status = st;
++					break;
++				}
++				if (w < 0 && errno != EINTR)
++					break;
++			}
++		} else {
++			sigprocmask(SIG_BLOCK, &mask, &oldmask);
++			while (!stop_flag)
++				sigsuspend(&oldmask);
++			sigprocmask(SIG_SETMASK, &oldmask, NULL);
++		}
++		sd_notify_stopping("syscall_monitor");
++		syscall_monitor_bpf__detach(skel);
++		uint64_t t_end = now_mono_ns();
++		uint64_t stash_fail = 0;
++		uint32_t sf_idx = SC_CNT_STASH_FAIL;
++		bpf_map_lookup_elem(bpf_map__fd(skel->maps.counters), &sf_idx, &stash_fail);
++		if (stash_fail)
++			fprintf(stderr, "warning: syscall_monitor summary stash_fail=%llu\n",
++				(unsigned long long)stash_fail);
++		int werr = write_summary(skel, out, t_start, t_end);
++		if (opt_jsonl && fclose(out))
++			werr = 1;
++		syscall_monitor_bpf__destroy(skel);
++		if (opt_exec && !child_done) {
++			kill(child, SIGTERM);
++			waitpid(child, &child_status, 0);
++		}
++		if (werr)
++			return 1;
++		if (opt_exec && WIFEXITED(child_status))
++			return WEXITSTATUS(child_status);
++		return 0;
++	}
++
+ 	if (opt_jsonl) {
+ 		cap.out = fopen(opt_jsonl, "w");
+ 		if (!cap.out) {
+diff --git a/syscall_table.h b/syscall_table.h
+index d03ac20..a16de9e 100644
+--- a/syscall_table.h
++++ b/syscall_table.h
+@@ -117,6 +117,10 @@ enum sc_kind {
+ 
+ enum sc_number { SYSCALL_LIST(SC_NR) };
+ 
++#define SC_IDX(name, x86, a64, kind) SC_IDX_##name,
++enum sc_index { SYSCALL_LIST(SC_IDX) SC_IDX_MAX };
++#undef SC_IDX
++
+ /* Record layout shared by the BPF program and the loader.  One record is
+  * emitted per completed call: the arguments read at sys_enter and the
+  * result read at sys_exit, joined in the kernel by thread id. */
+-- 
+2.53.0
+

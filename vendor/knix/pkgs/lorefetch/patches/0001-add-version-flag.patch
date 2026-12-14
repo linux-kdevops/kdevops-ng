@@ -1,0 +1,34 @@
+diff --git a/lorefetch.go b/lorefetch.go
+--- a/lorefetch.go
++++ b/lorefetch.go
+@@ -982,8 +982,10 @@ func streamToMaildir(stream *streamResponse, destPath string, originalQuery stri
+ }
+ 
+ var config Config
++var version = "0.0.0"
+ 
+ func main() {
++	var showVersion bool
+ 
+ 	flag.StringVar(&config.Query, "query", "", "Xapian search query (required)")
+ 	flag.StringVar(&config.Query, "q", "", "-query shorthand")
+@@ -993,6 +995,7 @@ func main() {
+ 	flag.StringVar(&config.Mbox, "mbox", "", "Save as mbox file")
+ 	flag.Var(&config.Verbose, "verbose", "verbosity level (0=quiet, 1=info, 2=debug)")
+ 	flag.Var(&config.Verbose, "v", "-verbose shorthand")
++	flag.BoolVar(&showVersion, "version", false, "print version and exit")
+ 
+ 	flag.Usage = func() {
+ 		fmt.Fprintf(os.Stderr, "Usage: %s --query 'search terms' [options]\n\n", os.Args[0])
+@@ -1049,6 +1052,11 @@ func main() {
+ 
+ 	flag.Parse()
+ 
++	if showVersion {
++		fmt.Printf("lorefetch %s\n", version)
++		return
++	}
++
+ 	if config.Query == "" {
+ 		fmt.Fprintf(os.Stderr, "Error: --query is required\n\n")
+ 		flag.Usage()
