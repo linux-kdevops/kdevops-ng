@@ -6,7 +6,9 @@
 # machine's PATH has it.
 set -o errexit -o nounset -o pipefail
 file=$1 list=$2
-id=$(sed --quiet 's/^ID="\?\([^"]*\)"\?$/\1/p' /etc/os-release)
+id=
+[ ! -r /etc/os-release ] ||
+	id=$(sed --quiet 's/^ID="\?\([^"]*\)"\?$/\1/p' /etc/os-release)
 fail() {
 	echo "$0: $*" >&2
 	exit 1
@@ -20,6 +22,8 @@ package() {
 		rpm --query --file "$1" --queryformat '%{NAME} %{VERSION}-%{RELEASE}' 2>/dev/null
 	fi
 }
+stderr=$(mktemp)
+trap 'rm --force "$file.new" "$stderr"' EXIT
 : >"$file.new"
 sed '/^#/d; /^$/d' "$list" | while read -r name option; do
 	optional=
@@ -47,8 +51,16 @@ sed '/^#/d; /^$/d' "$list" | while read -r name option; do
 	fi
 	printed=
 	if [ "${option:-}" != none ]; then
-		printed=$("$found" "${option:---version}" 2>&1 </dev/null | sed --quiet 1p) ||
+		may_lack=
+		case ${option:-} in \?*) may_lack=yes option=${option#\?} ;; esac
+		# Keep stdout ahead of warnings on stderr; read stderr only
+		# where stdout is empty.
+		if out=$("$found" "${option:---version}" 2>"$stderr" </dev/null); then
+			[ -n "$out" ] || out=$(<"$stderr")
+			printed=$(sed --quiet 1p <<<"$out")
+		elif [ -z "$may_lack" ]; then
 			fail "$found ${option:---version} failed"
+		fi
 	fi
 	printf '%s\t%s\t%s\t%s\n' "$name" "$build" "$url" "$printed" >>"$file.new"
 done

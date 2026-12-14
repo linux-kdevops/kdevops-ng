@@ -56,7 +56,7 @@ that machine.
     `tasks/libguestfs/files/SUITE/units`;
   - `/etc/SUITE`, the list of tools a record names and, where the
     suite has one, its config;
-  - `/usr/lib/SUITE`, the three files of `tasks/krecords/files`;
+  - `/usr/lib/SUITE`, the four files of `tasks/krecords/files`;
   - the `tmpfiles.d` lines that make `/var/lib/SUITE`, where the units
     keep the results.
 - On bare metal: `tasks/SUITE/build` and `tasks/SUITE/install` build on
@@ -96,12 +96,11 @@ fio is one program and has no unit in the disk.
 
 - `tasks/fio/start` is a plain task (`designs/units.md`, 7, and
   `designs/guests.md`, 9b).
-- `tasks/fio/files/before`, a command of that task, keeps the
-  machine's facts and the tools'
-  builds for a job, as `facts` and `tools` do for a unit of the other
-  suites.
+- `tasks/fio/prepare` captures machine and device facts, tool builds
+  and job environment before `tasks/fio/start` runs `fio`.
 - A suite that measures a device keeps udev from reading it during a
-  run, as fio's `before` does with `nowatch`.
+  run via a declarative `nowatch` rule (`90-nvme-nowatch.rules` in
+  guest images, and root's udev rule on bare metal).
 
 ## 4. Results and records
 

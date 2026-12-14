@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# Usage: memory [OUTPUT]
+#
+# Write the machine's base page size and kernel memory management
+# configuration to OUTPUT (or stdout if omitted) as key=value lines,
+# from getconf PAGESIZE, /sys/kernel/mm, /sys/module/zswap/parameters,
+# /sys/devices/system/node and /proc/sys. Only configuration knobs are
+# read, never runtime counters.
+set -o errexit -o nounset -o pipefail
+[ $# -le 1 ] || exit 2
+output=${1-}
+root=${MEMORY_ROOT-}
+shopt -s nullglob
+
+emit() {
+	local key=$1 path=$2 val=
+	[ -r "$path" ] || return 0
+	IFS= read -r val <"$path" || :
+	[ -z "$val" ] || printf '%s=%s\n' "$key" "$val"
+}
+
+if [ -n "$output" ]; then
+	exec >"$output"
+fi
+
+if page_size=$(getconf PAGESIZE 2>/dev/null) && [ -n "$page_size" ]; then
+	printf 'page_size=%s\n' "$page_size"
+fi
+
+thp=$root/sys/kernel/mm/transparent_hugepage
+for knob in enabled defrag shmem_enabled use_zero_page shrink_underused hpage_pmd_size; do
+	emit "thp.$knob" "$thp/$knob"
+done
+for knob in defrag pages_to_scan scan_sleep_millisecs alloc_sleep_millisecs \
+	max_ptes_none max_ptes_swap max_ptes_shared; do
+	emit "thp.khugepaged.$knob" "$thp/khugepaged/$knob"
+done
+for dir in "$thp"/hugepages-*kB; do
+	size=${dir##*/hugepages-}
+	emit "thp.size.$size.enabled" "$dir/enabled"
+	emit "thp.size.$size.shmem_enabled" "$dir/shmem_enabled"
+done
+
+for dir in "$root"/sys/kernel/mm/hugepages/hugepages-*kB; do
+	size=${dir##*/hugepages-}
+	emit "hugetlb.$size.nr_hugepages" "$dir/nr_hugepages"
+	emit "hugetlb.$size.nr_overcommit_hugepages" "$dir/nr_overcommit_hugepages"
+done
+
+emit lru_gen.enabled "$root/sys/kernel/mm/lru_gen/enabled"
+emit lru_gen.min_ttl_ms "$root/sys/kernel/mm/lru_gen/min_ttl_ms"
+
+for knob in enabled compressor max_pool_percent shrinker_enabled; do
+	emit "zswap.$knob" "$root/sys/module/zswap/parameters/$knob"
+done
+
+emit ksm.run "$root/sys/kernel/mm/ksm/run"
+emit ksm.merge_across_nodes "$root/sys/kernel/mm/ksm/merge_across_nodes"
+
+emit numa.balancing "$root/proc/sys/kernel/numa_balancing"
+emit numa.demotion_enabled "$root/sys/kernel/mm/numa/demotion_enabled"
+for dir in "$root"/sys/devices/system/node/node[0-9]*; do
+	node=${dir##*/node}
+	emit "numa.distance.$node" "$dir/distance"
+done
+
+emit swap.vma_ra_enabled "$root/sys/kernel/mm/swap/vma_ra_enabled"
+emit swap.page_cluster "$root/proc/sys/vm/page-cluster"
+
+for knob in swappiness vfs_cache_pressure min_free_kbytes watermark_scale_factor \
+	dirty_ratio dirty_background_ratio dirty_bytes dirty_background_bytes \
+	dirty_expire_centisecs dirty_writeback_centisecs overcommit_memory \
+	overcommit_ratio max_map_count zone_reclaim_mode; do
+	emit "vm.$knob" "$root/proc/sys/vm/$knob"
+done

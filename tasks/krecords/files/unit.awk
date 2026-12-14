@@ -3,7 +3,7 @@
 # dir/unit and dir/stderr, and print kernel, tool exit status, start
 # timestamp and elapsed seconds separated by tabs.
 BEGIN {
-	split("cpu.stat cpu.pressure memory.peak memory.swap.peak memory.pressure memory.events memory.stat io.pressure io.stat pids.peak", files, " ")
+	split("cpu.stat cpu.pressure memory.peak memory.swap.peak memory.pressure memory.events memory.stat io.pressure io.stat pids.peak unit cgroup", files, " ")
 	for (i in files) {
 		cgroup[files[i]] = dir "/cgroup/" files[i]
 		printf "" > cgroup[files[i]]
@@ -17,7 +17,7 @@ BEGIN {
 	exit_status = substr($0, 19)
 	next
 }
-/^\$ / { next }
+/^\$+ / { next }
 /^unit: / {
 	line = substr($0, 7)
 	if (index(line, "machine.kernel:") == 1) {

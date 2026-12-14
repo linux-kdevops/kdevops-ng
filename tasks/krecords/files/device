@@ -4,8 +4,9 @@
 #
 # On the machine under test, as a run starts: write to DIR what the block
 # device the kernel names NAME is, for a record (tasks/krecords/files/device.jq).
-# Its block layer's view in sysfs and, for NVMe, what Identify reports to
-# a user who may ask. No serial number is among them.
+# Its block layer's view in sysfs and, for NVMe, what Identify reports
+# to a user who may ask. No serial number is among
+# them. filesystem is for a caller whose run is on a file system.
 set -o errexit -o nounset -o pipefail
 dir=$1 name=$2
 cd "/sys/class/block/$name"
@@ -16,3 +17,4 @@ cat device/firmware_rev device/rev >"$dir/firmware" 2>/dev/null || :
 cat device/transport device/nvme*/transport 2>/dev/null | sort --unique >"$dir/transport" || :
 nvme id-ctrl --output-format=json "/dev/$name" >"$dir/id-ctrl.json" || :
 nvme id-ns --output-format=json "/dev/$name" >"$dir/id-ns.json" || :
+: >"$dir/filesystem"

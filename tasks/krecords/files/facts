@@ -14,14 +14,9 @@ mkdir --parents "$dir"
 # The unit's standard output is the suite's.
 exec >"$dir/facts.log" 2>&1
 rm --recursive --force --verbose "$dir/machine"
-mkdir --verbose "$dir/machine"
-cp --verbose /proc/cpuinfo /proc/meminfo /proc/sys/kernel/arch \
-	"$suite/version" "$suite/url" "$dir/machine"
-# krecord takes from lscpu the model an arm64 cpuinfo lacks, the caches
-# and SMT. A guest has no cpufreq, and then no governor.
-lscpu >"$dir/machine/lscpu"
-cat /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor \
-	>"$dir/machine/governor" 2>/dev/null || :
+PATH=$HOME/.local/bin:/usr/local/bin:/usr/bin:/run/current-system/sw/bin \
+	kmon machine dump --output "$dir/machine"
+cp --verbose "$suite/version" "$suite/url" "$dir/machine"
 "$(dirname "$0")/tools" "$dir/machine/tools" "$list"
 # A machine without a disk that names itself has no /dev/disk/by-id.
 shopt -s nullglob
