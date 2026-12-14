@@ -641,16 +641,16 @@ fio has no unit in the disk. `tasks/fio/start --aux-path DIR --job FILE
 A workflow runs either in a unit of `tasks/systemd/run`: on the guest's
 node for a machine, and on the controller for a run on the host.
 
-- `tasks/fio/files/before` and `tasks/fio/files/after` are commands of
-  the task, before and after fio. They keep what a sample depends on in
-  the directory of fio's `--aux-path` (`designs/guests.md`, 9b).
+- `tasks/fio/prepare` runs before `tasks/fio/start` and keeps what a
+  sample depends on in the directory of fio's `--aux-path`
+  (`designs/guests.md`, 9b).
 - fio takes the kernel's name for the device as `--filename`, which
-  `before` writes as `DEVICE` in the file `environment`. The task
-  hands fio the variables of that file, where a unit would read an
+  `tasks/fio/prepare` writes as `DEVICE` in the file `environment`. The
+  task hands fio the variables of that file, where a unit would read an
   `EnvironmentFile=`.
 - `--aux-path` and the directory of `tasks/systemd/run` are one
   directory in every workflow, so `tasks/fio/record --unit DIR` finds
-  the unit's two files and what `before` and `after` kept together.
+  the unit's two files and what `prepare` and `start` kept together.
 
 A machine of the fio family ran `atomic-verify` through `fio`,
 `fio-series`, `fio-jobs`, `fio-perf`, `fio-sample-alone` and

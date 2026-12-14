@@ -2,7 +2,12 @@
 # The developer's home at its host path, as root's, and the guests' key
 # (designs/guests.md, 1a). The host input holds the two files that
 # tasks/knix/host writes, home and authorized_keys.
-{ lib, pkgs, host, ... }:
+{
+  lib,
+  pkgs,
+  host,
+  ...
+}:
 let
   home = lib.fileContents "${host}/home";
   # A suite's install, with the commit and where to read it, the two

@@ -6,6 +6,7 @@ tasks/fstests/files/sections/*
 tasks/fstests/files/tools
 tasks/krecords/files/done
 tasks/krecords/files/facts
+tasks/krecords/files/memory
 tasks/krecords/files/tools
 tasks/libguestfs/files/fstests/exports
 tasks/libguestfs/files/fstests/nfs.conf

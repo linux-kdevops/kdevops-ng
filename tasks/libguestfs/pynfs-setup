@@ -41,7 +41,7 @@ done
 for version in 4.0 4.1; do
 	uploads+=(--upload "$files/units/pynfs-VERSION@.service:$system/pynfs-$version@.service")
 done
-for file in facts tools "done"; do
+for file in facts memory tools "done"; do
 	uploads+=(--upload "$tasks/krecords/files/$file:/usr/lib/pynfs/$file")
 done
 

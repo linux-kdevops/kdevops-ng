@@ -17,21 +17,14 @@ if [ "${1-}" != --aux-path ] || [ "${3-}" != --job ] || [ "${5-}" != --filename 
 	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
 	exit 2
 fi
-aux_path=$(realpath --canonicalize-missing "$2") filename=$6
+aux_path=$(realpath --canonicalize-missing "$2")
 job=$(realpath "$4")
 section=$(basename "$job" .fio)
-files=$(realpath "$(dirname "$0")")/files
 printed=$(mktemp)
 exec {document}<>"$printed"
 rm "$printed"
 
 PS4='$ ' && set -o xtrace
-mkdir --parents "$aux_path"
-if [ -f "$aux_path/prepared" ]; then
-	rm --force "$aux_path/prepared"
-else
-	"$files/before" "$aux_path" "$filename" "$job"
-fi
 mapfile -t environment <"$aux_path/environment"
 status=0
 env "${environment[@]}" fio --output-format=json --section="$section" \
@@ -39,7 +32,10 @@ env "${environment[@]}" fio --output-format=json --section="$section" \
 	tee "/dev/fd/$document" || status=$?
 # A record holds fio's status, and this task's says whether fio ran.
 echo "tool: EXIT_STATUS=$status" >&2
-"$files/after" "$aux_path"
+[ ! -e "$aux_path/device/counters" ] ||
+	cp --verbose "/sys/class/block/$(<"$aux_path/device/counters")/stat" "$aux_path/stat.after"
+mkdir --parents --verbose "$aux_path/system.after"
+cp --verbose /proc/stat /proc/interrupts "$aux_path/system.after"
 # fio exits 1 for a job that found an error and for a job file it could
 # not read alike: it ran where its document names jobs.
 [ "$status" -eq 0 ] || grep --quiet '"jobs"' "/dev/fd/$document" || exit "$status"

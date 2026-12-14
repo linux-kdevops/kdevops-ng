@@ -37,7 +37,7 @@ done
 uploads+=(--upload "$tasks/fstests/files/tools:/etc/fstests/tools"
 	--upload "$files/exports:/etc/exports.d/fstests.exports"
 	--upload "$files/nfs.conf:/etc/nfs.conf.d/fstests.conf")
-for file in facts tools "done"; do
+for file in facts memory tools "done"; do
 	uploads+=(--upload "$tasks/krecords/files/$file:/usr/lib/fstests/$file")
 done
 # The checkout keeps no owner or mode for these.

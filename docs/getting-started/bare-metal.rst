@@ -39,7 +39,7 @@ Differences
        through VFIO.
      - The host's kernel drives the device, and you own its device node.
    * - udev
-     - The task turns udev's watch off for the device under test.
+     - Guest images ship ``90-nvme-nowatch.rules`` to turn udev's watch off.
      - Root's udev rule turns the watch off, once.
 
 On bare metal, a task and its unit run as you. Root sets up what the
@@ -130,11 +130,9 @@ links for a device that appears or changes. ``udevadm lock`` only puts
 the probe off until the lock ends. ``nowatch`` ends the probe for the one
 device and keeps udev running.
 
-``tasks/fio/start`` stops the watch only for the device under test. In
-a guest, the task writes a rule with ``nowatch`` for the device to
-``/run/udev/rules.d``, and triggers the device. The trigger causes one
-last probe, before the job's first counters are read. The guest's other
-devices keep their watch. On bare metal, root's rule for the NVMe device
+Whether a device is watched is checked before fio starts. Guest images
+ship :src:`tasks/fio/files/90-nvme-nowatch.rules` so udev never watches
+NVMe test namespaces. On bare metal, root's rule for the NVMe device
 (:ref:`requirements-fio-device`) sets ``nowatch``. Where udev still
 watches the device, the task stops and gives the reason.
 

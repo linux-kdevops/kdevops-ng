@@ -7,6 +7,7 @@ tasks/blktests/files/fallback
 tasks/blktests/files/tools
 tasks/krecords/files/done
 tasks/krecords/files/facts
+tasks/krecords/files/memory
 tasks/krecords/files/tools
 tasks/libguestfs/blktests
 tasks/libguestfs/blktests-setup

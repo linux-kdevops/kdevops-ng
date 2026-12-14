@@ -4,6 +4,7 @@
 # machine again where one changed.
 tasks/krecords/files/done
 tasks/krecords/files/facts
+tasks/krecords/files/memory
 tasks/krecords/files/tools
 tasks/libguestfs/files/images/*/*
 tasks/libguestfs/files/profiles/*/pynfs

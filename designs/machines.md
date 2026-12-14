@@ -180,7 +180,7 @@ nothing else, and a step on a node carries a command line. The machine
 resolves every path of either on its own file system:
 
 - the task, a file of the checkout, and beside `tasks/fio/start` its
-  two commands, `tasks/fio/files/before` and `after`;
+  `tasks/fio/prepare` and `tasks/fio/start`;
 - the tree, which `tasks/kernel/install` installs from, and
   `build/logs/` of the tree, where the unit of a job of fio keeps its
   output;
