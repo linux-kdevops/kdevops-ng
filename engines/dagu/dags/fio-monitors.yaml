@@ -79,4 +79,3 @@ steps:
               shape: ${shape}
               device: ${device}
               sample: ${foreach.sample}
-

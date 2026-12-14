@@ -31,7 +31,7 @@ params:
         type: string
         default: ""
         description: >-
-          The monitors under tasks/fio/files/units that watch the run,
+          The monitors under units/monitors that watch the run,
           joined by +, or empty for none.
       sample:
         type: integer
@@ -48,6 +48,31 @@ steps:
       --template "${monitor}"
     outputs:
       - name: units
+
+  - id: fio_prepare
+    run: >-
+      tasks/fio/prepare --aux-path ${directory}/build/logs/fio-start/${job}
+      --job tasks/fio/files/jobs/${job}.fio --filename "${device}"
+      --monitor "${monitor}"
+    nodes:
+      labels: machine=${machine}
+    preconditions:
+      - condition: "${machine}"
+        expected: .host
+        negate: true
+    continue_on:
+      skipped: true
+
+  - id: fio_prepare_host
+    run: >-
+      tasks/fio/prepare --aux-path ${directory}/build/logs/fio-start/${job}
+      --job tasks/fio/files/jobs/${job}.fio --filename "${device}"
+      --monitor "${monitor}"
+    preconditions:
+      - condition: "${machine}"
+        expected: .host
+    continue_on:
+      skipped: true
 
   - id: fio_warm_up
     run: >-
@@ -81,6 +106,7 @@ steps:
       tasks/systemd/run
       --directory ${directory}/build/logs/fio-start/${job}
       --unit=fio-start-${job}.service
+      --property=Slice=fio.slice
       --property=RuntimeDirectory=fio-start-${job}
       --property="Requires=${steps.systemd_instances.outputs.units}"
       --property="After=${steps.systemd_instances.outputs.units}"
@@ -101,6 +127,7 @@ steps:
       tasks/systemd/run
       --directory ${directory}/build/logs/fio-start/${job}
       --unit=fio-start-${job}.service
+      --property=Slice=fio.slice
       --property=RuntimeDirectory=fio-start-${job}
       --property="Requires=${steps.systemd_instances.outputs.units}"
       --property="After=${steps.systemd_instances.outputs.units}"

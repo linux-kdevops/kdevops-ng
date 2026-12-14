@@ -35,6 +35,13 @@ steps:
       limit: 60
       interval_sec: 2
 
+  - id: fio_prepare
+    run: >-
+      tasks/fio/prepare --aux-path ${directory}/build/logs/fio-perf/${job}
+      --job tasks/fio/files/jobs/${job}.fio --filename "${device}"
+    nodes:
+      labels: machine=${machine}
+
   - id: fio_perf
     run: >-
       tasks/systemd/run

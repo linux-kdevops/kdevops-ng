@@ -50,6 +50,31 @@ steps:
       limit: 60
       interval_sec: 2
 
+  - id: fio_prepare
+    run: >-
+      tasks/fio/prepare
+      --aux-path ${directory}/build/logs/fio-start/precondition
+      --job tasks/fio/files/jobs/precondition.fio --filename "${device}"
+    nodes:
+      labels: machine=${machine}
+    preconditions:
+      - condition: "${machine}"
+        expected: .host
+        negate: true
+    continue_on:
+      skipped: true
+
+  - id: fio_prepare_host
+    run: >-
+      tasks/fio/prepare
+      --aux-path ${directory}/build/logs/fio-start/precondition
+      --job tasks/fio/files/jobs/precondition.fio --filename "${device}"
+    preconditions:
+      - condition: "${machine}"
+        expected: .host
+    continue_on:
+      skipped: true
+
   - id: fio_start
     run: >-
       tasks/systemd/run

@@ -26,13 +26,15 @@ state=${XDG_STATE_HOME:-$HOME/.local/state}/qemu-system/%H/blktests
 tmpfiles=/usr/lib/tmpfiles.d/blktests.conf
 # The checkout keeps no owner or mode for these.
 uploads=()
-for unit in "$tasks"/libguestfs/files/blktests/units/* "$tasks"/fio/files/units/*; do
+for unit in "$tasks"/libguestfs/files/blktests/units/* "$tasks"/../units/monitors/*@.service; do
 	uploads+=(--upload "$unit:$system/$(basename "$unit")")
 done
+uploads+=(--upload "$tasks/../monitors/kmon:/usr/local/bin/kmon")
+uploads+=(--upload "$tasks/fio/files/90-nvme-nowatch.rules:/usr/lib/udev/rules.d/90-nvme-nowatch.rules")
 for file in config fallback tools; do
 	uploads+=(--upload "$tasks/blktests/files/$file:/etc/blktests/$file")
 done
-for file in facts tools "done"; do
+for file in facts memory tools "done"; do
 	uploads+=(--upload "$tasks/krecords/files/$file:/usr/lib/blktests/$file")
 done
 
@@ -43,6 +45,6 @@ virt-customize --format qcow2 --add "$add" \
 	--append-line "$tmpfiles:d $state" \
 	--append-line "$tmpfiles:L+ /var/lib/blktests - - - - $state" \
 	--append-line "$tmpfiles:d /var/lib/blktests/%v/results" \
-	--run-command "chown --recursive 0:0 /etc/blktests /usr/lib/blktests $system/blktests* $system/blktrace* $system/*_monitor*" \
-	--run-command "chmod 0644 /etc/blktests/* $system/blktests* $system/blktrace* $system/*_monitor*" \
-	--run-command "chmod 0755 /usr/lib/blktests/*" "$@"
+	--run-command "chown --recursive 0:0 /etc/blktests /usr/lib/blktests /usr/local/bin/kmon /usr/lib/udev/rules.d/90-nvme-nowatch.rules $system/blktests* $system/blktrace* $system/blockstat* $system/procstat* $system/*_monitor* $system/mmap_readamp* $system/nvme_smart_log* $system/vmstat* $system/mthp_stats* $system/buddyinfo* $system/pagetypeinfo*" \
+	--run-command "chmod 0644 /etc/blktests/* /usr/lib/udev/rules.d/90-nvme-nowatch.rules $system/blktests*.service $system/blktrace@.service $system/blockstat@.service $system/procstat@.service $system/*_monitor@.service $system/mmap_readamp@.service $system/nvme_smart_log@.service $system/vmstat@.service $system/mthp_stats@.service $system/buddyinfo@.service $system/pagetypeinfo@.service" \
+	--run-command "chmod 0755 /usr/lib/blktests/* /usr/local/bin/kmon" "$@"

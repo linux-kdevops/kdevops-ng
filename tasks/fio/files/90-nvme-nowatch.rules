@@ -1,0 +1,3 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# Stop udev from re-probing NVMe test namespaces after a writer closes them.
+ACTION!="remove", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", KERNEL=="nvme[0-9]*n[0-9]*", OPTIONS+="nowatch"
