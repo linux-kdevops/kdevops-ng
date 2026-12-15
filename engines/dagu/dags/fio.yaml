@@ -49,6 +49,14 @@ params:
         type: string
         default: ""
         description: Optional QEMU backing drive cache mode (none, unsafe, writeback).
+      iothreads:
+        type: string
+        default: ""
+        description: Optional number of dedicated QEMU NVMe IOThreads.
+      poll_max_ns:
+        type: string
+        default: ""
+        description: Optional poll-max-ns for dedicated NVMe IOThreads.
       null_co:
         type: string
         default: ""
@@ -85,12 +93,13 @@ steps:
     run: >-
       tasks/qemu-system/nvme-geometry --machine "${machine}"
       --mdts "${mdts}" --file "${file}" --aio "${aio}" --cache "${cache}"
+      --iothreads "${iothreads}" --poll-max-ns "${poll_max_ns}"
       --null-co "${null_co}"
     preconditions:
       - condition: "${machine}"
         expected: .host
         negate: true
-      - condition: "${mdts}${file}${aio}${cache}${null_co}"
+      - condition: "${mdts}${file}${aio}${cache}${iothreads}${null_co}"
         expected: "re:.+"
     continue_on:
       skipped: true

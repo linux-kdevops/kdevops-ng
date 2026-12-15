@@ -200,8 +200,8 @@ namespace, and the same guest with a card on a segment that guests share
 :src:`nvme-geometry <tasks/qemu-system/nvme-geometry>` writes a drop-in
 for a machine's first NVMe controller and namespaces. Every option and
 Dagu parameter keeps the upstream QEMU property name 1:1 so anyone who
-knows QEMU's ``nvme``, ``nvme-ns``, and ``drive`` options can read the
-target directly:
+knows QEMU's ``nvme``, ``nvme-ns``, ``drive``, and ``iothread`` options
+can read the target directly:
 
 .. list-table::
    :header-rows: 1
@@ -220,6 +220,10 @@ target directly:
      - ``drive.nvme0-ns0.aio`` (``threads`` or ``io_uring``)
    * - ``--cache`` / ``cache``
      - ``drive.nvme0-ns0.cache.direct`` and ``cache.no-flush``
+   * - ``--iothreads`` / ``iothreads``
+     - ``device.nvme0.iothread`` (1) or ``iothreads`` (> 1)
+   * - ``--poll-max-ns`` / ``poll_max_ns``
+     - ``object=iothread,...,poll-max-ns=``
    * - ``--null-co`` / ``null_co``
      - ``blockdev=driver=null-co`` + ``nvme-ns`` at ``nsid=3``
        (``/dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme0_3``)
@@ -258,18 +262,20 @@ Read the split together with guest CPU usage (``/proc/stat`` or
 ``mpstat -P ALL 1`` inside the guest):
 
 - ``main`` near 100% while ``vCPU_max`` is below 80%: QEMU's main loop
-  thread (which handles upstream NVMe I/O) is saturated.
+  thread (which handles NVMe I/O when no ``--iothreads`` are attached) is
+  saturated.
 - ``IO_max`` near 100% while ``vCPU_max`` is below 80%: a QEMU IOThread
-  (``IO <id>``) is saturated.
+  (``IO <id>``, or ``IO nvme-ioN`` when using NVMe ``--iothreads``) is
+  saturated; add per-queue ``--iothreads``.
 - ``vCPU_max`` near 100% while ``main`` and ``IO_max`` stay below 100%:
   the guest vCPU is the limiter and QEMU's I/O threads still have headroom.
 - All below 80%: host backing storage, queue depth, or host-kernel
   contention is the limiter.
 
 The ``fio`` family pins machines to four host CPUs (``CPUAffinity=2-5``).
-When raising ``smp`` above two, widen ``CPUAffinity`` in a drop-in so
-vCPUs, the main loop, and any QEMU IOThreads each get dedicated physical
-cores without SMT contention.
+When raising ``smp`` and ``--iothreads`` above two each, widen
+``CPUAffinity`` in a drop-in so vCPUs, the main loop, and IOThreads each
+get dedicated physical cores without SMT contention.
 
 qemu-system-generator's `usage pages`_ cover the rest: freezing a
 machine, starting machines at login, and removing a machine.
