@@ -210,6 +210,8 @@ can read the target directly:
      - QEMU drop-in property
    * - ``--mdts`` / ``mdts``
      - ``device.nvme0.mdts``
+   * - ``--acct`` / ``acct``
+     - ``device.nvme0.acct`` (``on`` or ``off``)
    * - ``--logical-block-size`` / ``logical_block_size``
      - ``device.ns0.logical_block_size``
    * - ``--physical-block-size`` / ``physical_block_size``
@@ -266,7 +268,7 @@ Read the split together with guest CPU usage (``/proc/stat`` or
   saturated.
 - ``IO_max`` near 100% while ``vCPU_max`` is below 80%: a QEMU IOThread
   (``IO <id>``, or ``IO nvme-ioN`` when using NVMe ``--iothreads``) is
-  saturated; add per-queue ``--iothreads``.
+  saturated; add per-queue ``--iothreads`` or ``--acct off``.
 - ``vCPU_max`` near 100% while ``main`` and ``IO_max`` stay below 100%:
   the guest vCPU is the limiter and QEMU's I/O threads still have headroom.
 - All below 80%: host backing storage, queue depth, or host-kernel
