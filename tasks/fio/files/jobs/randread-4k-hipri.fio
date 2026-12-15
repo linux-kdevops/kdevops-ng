@@ -1,0 +1,30 @@
+; SPDX-License-Identifier: copyleft-next-0.3.1
+;
+; Polled 4 KiB random reads at depth 128 with io_uring registered
+; buffers and files, one job per hardware queue of the device.
+
+[global]
+readwrite=randread
+blocksize=4k
+ioengine=io_uring
+hipri=1
+fixedbufs=1
+registerfiles=1
+iodepth=128
+iodepth_batch_submit=32
+iodepth_batch_complete_min=32
+direct=1
+; Direct I/O passes the page cache, whose flush needs CAP_SYS_ADMIN.
+invalidate=0
+norandommap
+randrepeat=0
+numjobs=${QUEUES}
+group_reporting
+time_based
+
+[warm-up]
+runtime=5
+
+[randread-4k-hipri]
+stonewall
+runtime=30

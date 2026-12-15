@@ -104,7 +104,7 @@ done
 PATH=$HOME/.local/bin:/usr/local/bin:$PATH "$krecords/device" "$aux_path/device" "$name"
 iu=$(<queue/optimal_io_size)
 [ "$iu" -ne 0 ] || iu=$(<queue/physical_block_size)
-printf 'DEVICE=/dev/%s\nIU=%s\n' "$name" "$iu" >"$aux_path/environment"
+printf 'DEVICE=/dev/%s\nIU=%s\nMDTS=%s\n' "$name" "$iu" "$((hw * 1024))" >"$aux_path/environment"
 dev=$(<dev)
 watched() {
 	if [ -d /run/udev/watch ]; then
@@ -119,6 +119,7 @@ if watched; then
 fi
 bs=$(sed --quiet --regexp-extended 's/^(blocksize|bs)=//p' "$job")
 bs=${bs/\$\{IU\}/$iu}
+bs=${bs/\$\{MDTS\}/$((hw * 1024))}
 [ -z "$bs" ] || bs=$(numfmt --from=iec "${bs^^}")
 batch=0
 [ -z "$bs" ] || batch=$((hw * 1024 / bs))

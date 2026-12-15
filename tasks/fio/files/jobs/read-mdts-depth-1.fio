@@ -1,0 +1,26 @@
+; SPDX-License-Identifier: copyleft-next-0.3.1
+;
+; Sequential direct reads at the device's hardware maximum transfer size
+; (MDTS, queue/max_hw_sectors_kb) and depth 1 per hardware queue, to
+; measure peak large-IO bandwidth through NVMe and host memory.
+
+[global]
+readwrite=read
+blocksize=${MDTS}
+ioengine=io_uring
+iodepth=1
+direct=1
+; Direct I/O passes the page cache, whose flush needs CAP_SYS_ADMIN.
+invalidate=0
+numjobs=${QUEUES}
+size=${REGION}
+offset_increment=${REGION}
+group_reporting
+time_based
+
+[warm-up]
+runtime=5
+
+[read-mdts-depth-1]
+stonewall
+runtime=30
