@@ -57,6 +57,10 @@ params:
         type: string
         default: ""
         description: Optional poll-max-ns for dedicated NVMe IOThreads.
+      acct:
+        type: string
+        default: ""
+        description: Optional QEMU nvme controller acct property (on or off).
       null_co:
         type: string
         default: ""
@@ -94,12 +98,12 @@ steps:
       tasks/qemu-system/nvme-geometry --machine "${machine}"
       --mdts "${mdts}" --file "${file}" --aio "${aio}" --cache "${cache}"
       --iothreads "${iothreads}" --poll-max-ns "${poll_max_ns}"
-      --null-co "${null_co}"
+      --acct "${acct}" --null-co "${null_co}"
     preconditions:
       - condition: "${machine}"
         expected: .host
         negate: true
-      - condition: "${mdts}${file}${aio}${cache}${iothreads}${null_co}"
+      - condition: "${mdts}${file}${aio}${cache}${iothreads}${acct}${null_co}"
         expected: "re:.+"
     continue_on:
       skipped: true
