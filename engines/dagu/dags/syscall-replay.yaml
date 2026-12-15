@@ -127,6 +127,17 @@ params:
         description: >-
           Optional QEMU backing drive cache mode (none, unsafe, or writeback;
           https://www.qemu.org/docs/master/system/qemu-block-drivers.html).
+      iothreads:
+        type: string
+        default: ""
+        description: >-
+          Optional number of dedicated QEMU NVMe IOThreads (1 uses iothread=,
+          >1 uses colon-separated iothreads= on nvme-bench).
+      poll_max_ns:
+        type: string
+        default: ""
+        description: >-
+          Optional poll-max-ns for dedicated NVMe IOThreads (e.g. 32768).
       null_co:
         type: string
         default: ""
@@ -158,12 +169,13 @@ steps:
       --mdts "${mdts}" --logical-block-size "${logical_block_size}"
       --physical-block-size "${physical_block_size}"
       --file "${file}" --aio "${aio}" --cache "${cache}"
+      --iothreads "${iothreads}" --poll-max-ns "${poll_max_ns}"
       --null-co "${null_co}"
     preconditions:
       - condition: "${machine}"
         expected: .host
         negate: true
-      - condition: "${mdts}${logical_block_size}${physical_block_size}${file}${aio}${cache}${null_co}"
+      - condition: "${mdts}${logical_block_size}${physical_block_size}${file}${aio}${cache}${iothreads}${null_co}"
         expected: "re:.+"
     continue_on:
       skipped: true
