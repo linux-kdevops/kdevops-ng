@@ -42,6 +42,11 @@ fi
 PS4='$ ' && set -o xtrace
 rm --recursive --force --verbose "$log"
 mkdir --parents --verbose "$log/cgroup"
+if [ "$machine" != .host ]; then
+	PATH=$HOME/.local/bin:/usr/local/bin:$PATH \
+		"$tasks/../monitors/kmon" machine dump --output "$log/host"
+	virtual+=(--host "$log/host")
+fi
 IFS=$'\t' read -r ran exit_status timestamp seconds \
 	< <(awk --file "$krecords/unit.awk" -v dir="$log" "$unit/stderr")
 if [ "$ran" != "$release" ]; then
