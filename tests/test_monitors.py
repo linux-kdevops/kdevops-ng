@@ -162,6 +162,7 @@ class Units(unittest.TestCase):
                     "pagetypeinfo@.service",
                     "procstat@.service",
                     "blockstat@.service",
+                    "qemu-threads@.service",
                 }:
                     expected = tool_overrides.get(
                         unit.name,

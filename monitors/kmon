@@ -18,6 +18,8 @@ Usage:
     kmon blockstat diff [--seconds SEC] BEFORE AFTER
     kmon memory [--output FILE]
     kmon machine dump --output DIR
+    kmon qemu-threads dump (--machine NAME | --pid PID) [--output FILE]
+    kmon qemu-threads diff BEFORE AFTER
 """
 
 import argparse
@@ -27,6 +29,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -844,6 +847,9 @@ def _dump_dmidecode_memory(output_dir: Path) -> None:
         (output_dir / "dmidecode-memory").write_text(result.stdout, encoding="utf-8")
 
 
+SCHEDSTAT_FIELDS = 3
+
+
 def _parse_lspci_devctl(line: str, caps: dict[str, int]) -> None:
     """Extract MPS and MRRS from a DevCtl lspci line."""
     mps_m = re.search(r"MaxPayload (\d+) bytes", line)
@@ -917,6 +923,148 @@ def _collect_nvme_facts(sys_dir: Path) -> list[dict[str, Any]]:
                 entry["pcie"] = pcie
         devices.append(entry)
     return devices
+
+
+def _resolve_qemu_pid(machine: str) -> int | None:
+    """Resolve the MainPID of qemu-system@<machine>.service."""
+    unit = f"qemu-system@{machine}.service"
+    result = subprocess.run(
+        ["systemctl", "--user", "show", "--property=MainPID", "--value", unit],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        print(
+            f"kmon: systemctl show failed for {unit}: {result.stderr.strip()}",
+            file=sys.stderr,
+        )
+        return None
+    pid_str = result.stdout.strip()
+    if not pid_str.isdigit() or int(pid_str) <= 0:
+        print(
+            f"kmon: {unit} is not running (MainPID={pid_str!r})",
+            file=sys.stderr,
+        )
+        return None
+    return int(pid_str)
+
+
+def qemu_threads_dump(machine: str | None, pid: int | None, output: str | None) -> int:
+    """Snapshot per-thread schedstat counters for a QEMU process."""
+    proc_dir = Path(os.environ.get("QEMU_THREADS_PROC_DIR") or "/proc")
+    if pid is None:
+        if not machine:
+            print("kmon qemu-threads dump requires --machine or --pid", file=sys.stderr)
+            return 2
+        pid = _resolve_qemu_pid(machine)
+        if pid is None:
+            return 1
+
+    task_dir = proc_dir / str(pid) / "task"
+    if not task_dir.is_dir():
+        print(f"kmon: {task_dir} does not exist", file=sys.stderr)
+        return 1
+
+    mono_ns = time.monotonic_ns()
+    real_ns = time.time_ns()
+    threads: list[dict[str, Any]] = []
+    for tid_path in sorted(
+        task_dir.iterdir(), key=lambda p: int(p.name) if p.name.isdigit() else 0
+    ):
+        if not tid_path.name.isdigit():
+            continue
+        comm = read_first_line(tid_path / "comm")
+        sched = read_first_line(tid_path / "schedstat")
+        if comm is None or sched is None:
+            continue
+        parts = sched.split()
+        if len(parts) < SCHEDSTAT_FIELDS:
+            continue
+        threads.append(
+            {
+                "tid": int(tid_path.name),
+                "comm": comm,
+                "exec_ns": int(parts[0]),
+                "runq_wait_ns": int(parts[1]),
+                "timeslices": int(parts[2]),
+            }
+        )
+
+    payload: dict[str, Any] = {
+        "schema_version": 1,
+        "machine": machine or "",
+        "pid": pid,
+        "monotonic_ns": mono_ns,
+        "realtime_ns": real_ns,
+        "threads": threads,
+    }
+    text = json.dumps(payload, indent=2) + "\n"
+    if output:
+        out_path = Path(output)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp_path = out_path.with_suffix(out_path.suffix + ".tmp")
+        tmp_path.write_text(text, encoding="utf-8")
+        tmp_path.replace(out_path)
+    else:
+        sys.stdout.write(text)
+    return 0
+
+
+def _classify_qemu_thread(comm: str, tid: int, pid: int) -> str:
+    """Classify a QEMU thread into vcpu, iothread, main, or other."""
+    if comm.startswith("CPU ") and comm.endswith("/KVM"):
+        return "vcpu"
+    if comm.startswith("IO ") and comm != "IO mon_iothread":
+        return "iothread"
+    if tid == pid or comm.startswith("qemu-system-"):
+        return "main"
+    return "other"
+
+
+def qemu_threads_diff(before_path: Path, after_path: Path) -> int:
+    """Compute per-group CPU and runqueue-wait percentages from two snapshots."""
+    before: dict[str, Any] = json.loads(before_path.read_text(encoding="utf-8"))
+    after: dict[str, Any] = json.loads(after_path.read_text(encoding="utf-8"))
+    wall_ns = int(after["monotonic_ns"]) - int(before["monotonic_ns"])
+    if wall_ns <= 0:
+        print("kmon: non-positive wall_ns between snapshots", file=sys.stderr)
+        return 1
+
+    before_by_tid: dict[int, dict[str, Any]] = {
+        int(t["tid"]): t for t in before.get("threads", [])
+    }
+    pid = int(after.get("pid", 0))
+    groups: dict[str, list[tuple[float, float]]] = {
+        "vcpu": [],
+        "iothread": [],
+        "main": [],
+    }
+    for t in after.get("threads", []):
+        tid = int(t["tid"])
+        prev = before_by_tid.get(tid)
+        if prev is None:
+            continue
+        d_exec = max(0, int(t["exec_ns"]) - int(prev["exec_ns"]))
+        d_wait = max(0, int(t["runq_wait_ns"]) - int(prev["runq_wait_ns"]))
+        role = _classify_qemu_thread(str(t["comm"]), tid, pid)
+        if role in groups:
+            groups[role].append((d_exec * 100.0 / wall_ns, d_wait * 100.0 / wall_ns))
+
+    lines: list[str] = []
+    for role in ("vcpu", "iothread"):
+        vals = groups[role]
+        lines.append(f"qemu_{role}_count\t{len(vals)}\tcount\tlower\n")
+        cpu_max = max((v[0] for v in vals), default=0.0)
+        cpu_sum = sum(v[0] for v in vals)
+        wait_max = max((v[1] for v in vals), default=0.0)
+        lines.append(f"qemu_{role}_cpu_max\t{cpu_max:.2f}\t%\tlower\n")
+        lines.append(f"qemu_{role}_cpu_sum\t{cpu_sum:.2f}\t%\tlower\n")
+        lines.append(f"qemu_{role}_runq_wait_max\t{wait_max:.2f}\t%\tlower\n")
+    main_cpu = sum(v[0] for v in groups["main"])
+    lines.append(f"qemu_main_cpu\t{main_cpu:.2f}\t%\tlower\n")
+    sys.stdout.write("".join(lines))
+    return 0
 
 
 PERF_STAT_EVENTS: tuple[str, ...] = (
@@ -1239,6 +1387,26 @@ def build_parser() -> argparse.ArgumentParser:
         help="Directory to write machine fact files into.",
     )
 
+    qt_dump_p, _qt_diff_p = _configure_dump_diff(
+        sub.add_parser(
+            "qemu-threads",
+            help="Snapshot or diff per-thread schedstat counters of a QEMU machine.",
+        ),
+        "Snapshot /proc/<pid>/task/<tid>/schedstat for a QEMU process.",
+        "Diff two qemu-threads JSON snapshots.",
+    )
+    qt_dump_p.add_argument(
+        "--machine",
+        metavar="NAME",
+        help="QEMU machine name (resolves MainPID of qemu-system@NAME.service).",
+    )
+    qt_dump_p.add_argument(
+        "--pid",
+        type=int,
+        metavar="PID",
+        help="Explicit QEMU process PID instead of resolving --machine.",
+    )
+
     ps_parser = sub.add_parser(
         "perf-stat",
         help="Run or parse cgroup-scoped perf stat hardware PMU counters.",
@@ -1314,6 +1482,11 @@ def main() -> int:
         ),
         "memory": lambda a: memory_dump(a.output),
         "machine": lambda a: machine_dump(Path(a.output)),
+        "qemu-threads": lambda a: (
+            qemu_threads_dump(a.machine, a.pid, a.output)
+            if a.action == "dump"
+            else qemu_threads_diff(Path(a.before), Path(a.after))
+        ),
         "perf-stat": lambda a: (
             perf_stat_run(a.cgroup, Path(a.output), a.event)
             if a.action == "run"

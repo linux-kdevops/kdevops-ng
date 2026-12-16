@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+#
+# The instance names the unit of a run on the host, which requires this one:
+# per-thread /proc/<pid>/task/<tid>/schedstat counters of qemu-system@${MACHINE}
+# are dumped before the run starts and again once it is gone, into monitors/
+# of its files. The run's unit keeps %t/%i/environment with LOG and MACHINE.
+
+[Unit]
+Description=Per-thread QEMU vCPU and IOThread CPU accounting before and after %i.service
+Documentation=https://docs.kernel.org/scheduler/sched-stats.html man:proc(5) man:systemd.unit(5)
+PartOf=%i.service
+Before=%i.service
+StopWhenUnneeded=yes
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# The unit keeps a copy of the environment file, which is gone with
+# the unit it names by the time this one stops.
+EnvironmentFile=-%t/%i/environment
+EnvironmentFile=-%t/qemu-threads@%i/environment
+RuntimeDirectory=qemu-threads@%i
+ExecStartPre=cp %t/%i/environment %t/qemu-threads@%i/environment
+ExecSearchPath=%h/.local/bin:%h/.nix-profile/bin:/usr/local/bin:/usr/bin:/run/current-system/sw/bin
+ExecStart=kmon qemu-threads dump --machine ${MACHINE} --output ${LOG}/monitors/qemu-threads.before.json
+ExecStop=kmon qemu-threads dump --machine ${MACHINE} --output ${LOG}/monitors/qemu-threads.after.json
+LockPersonality=yes
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectClock=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictSUIDSGID=yes
