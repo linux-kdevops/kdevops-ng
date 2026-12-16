@@ -229,12 +229,23 @@ can read the target directly:
    * - ``--null-co`` / ``null_co``
      - ``blockdev=driver=null-co`` + ``nvme-ns`` at ``nsid=3``
        (``/dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme0_3``)
+   * - ``--ram`` / ``ram``
+     - ``blockdev=driver=ram`` + ``device.ns0.drive=nvme0-ram``
+       (``/dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme0_1``)
+   * - ``--prealloc`` / ``prealloc``
+     - ``blockdev=driver=ram,...,prealloc=`` (``on`` or ``off``)
+   * - ``--hugetlb`` / ``hugetlb``
+     - ``blockdev=driver=ram,...,hugetlb=`` (``on`` or ``off``, 2 MiB HugeTLB)
 
-On stock QEMU, set ``file=/dev/shm/NAME-ns0.raw`` with ``cache=unsafe``
-(or a host ``brd`` block device ``file=/dev/ram0`` with ``cache=none``)
-alongside ``aio=io_uring`` to bypass host SSD and ``dm-crypt``
-bottlenecks on real-filesystem replays where ``null-co`` cannot hold
-filesystem state.
+To eliminate host SSD, ``dm-crypt``, and ``tmpfs`` write-lock bottlenecks on
+real-filesystem (``ext4`` + guest ``O_DIRECT``) replays where ``null-co``
+cannot hold filesystem state, pass ``ram=2G`` (with ``prealloc=on`` and
+optional ``hugetlb=on`` when host 2 MiB HugeTLB pages are reserved) on a QEMU
+build with ``driver=ram``. On stock QEMU, set ``file=/dev/shm/NAME-ns0.raw``
+with ``cache=unsafe`` (or a host ``brd`` block device ``file=/dev/ram0`` with
+``cache=none``) alongside ``aio=io_uring``; on a QEMU build with NVMe
+IOThread support, add ``iothreads`` and ``poll_max_ns=32768``, and keep
+``acct=on`` when ``nvme_smart_log`` deltas are needed.
 
 Measuring vCPU, main-loop, and IOThread saturation
 --------------------------------------------------
@@ -243,7 +254,7 @@ A machine's systemd unit (``qemu-system@NAME.service``) reports combined
 CPU time across all threads in the QEMU cgroup, which hides whether the
 guest vCPUs (``CPU N/KVM``), QEMU's main loop thread (``qemu-system-*``,
 where upstream QEMU's NVMe controller runs), or QEMU IOThreads
-(``IO <id>``, used by devices such as ``virtio-blk`` and ``virtio-scsi``)
+(``IO <id>``, or ``IO nvme-ioN`` when using NVMe ``--iothreads``)
 saturated first. Because the caller owns the QEMU process, separate them
 without root by sampling per-thread CPU usage from ``top -H`` or
 ``/proc/<pid>/task/<tid>/stat`` on the host while the workload runs:

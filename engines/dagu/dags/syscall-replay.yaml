@@ -150,6 +150,25 @@ params:
         description: >-
           Optional size (e.g. 4G) for an extra null-co NVMe namespace at
           nsid=3 (/dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme0_3).
+      ram:
+        type: string
+        default: ""
+        description: >-
+          Optional size (e.g. 2G) for a lockless in-process QEMU blockdev
+          driver=ram backing ns0 (/dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme0_1;
+          https://www.qemu.org/docs/master/system/qemu-block-drivers.html).
+      prealloc:
+        type: string
+        default: ""
+        description: >-
+          Optional QEMU driver=ram prealloc property (on or off) to pre-fault
+          the anonymous RAM mapping at open time.
+      hugetlb:
+        type: string
+        default: ""
+        description: >-
+          Optional QEMU driver=ram hugetlb property (on or off) to back the
+          RAM mapping with explicit 2 MiB HugeTLB pages (MAP_HUGETLB).
       max_sectors_kb:
         type: string
         default: ""
@@ -177,11 +196,12 @@ steps:
       --file "${file}" --aio "${aio}" --cache "${cache}"
       --iothreads "${iothreads}" --poll-max-ns "${poll_max_ns}"
       --acct "${acct}" --null-co "${null_co}"
+      --ram "${ram}" --prealloc "${prealloc}" --hugetlb "${hugetlb}"
     preconditions:
       - condition: "${machine}"
         expected: .host
         negate: true
-      - condition: "${mdts}${logical_block_size}${physical_block_size}${file}${aio}${cache}${iothreads}${acct}${null_co}"
+      - condition: "${mdts}${logical_block_size}${physical_block_size}${file}${aio}${cache}${iothreads}${acct}${null_co}${ram}"
         expected: "re:.+"
     continue_on:
       skipped: true
