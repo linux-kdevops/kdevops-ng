@@ -20,6 +20,13 @@ repos:
         language: system
         pass_filenames: false
 
+      - id: check-params
+        name: check-params.py (1:1 task and DAG params)
+        entry: python3 scripts/check-params.py
+        language: system
+        pass_filenames: false
+        files: '^(tasks/|engines/dagu/dags/|scripts/check-params\.py)'
+
       - id: shellcheck
         name: shellcheck
         entry: shellcheck --external-sources --source-path=SCRIPTDIR

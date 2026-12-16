@@ -56,13 +56,21 @@ lasts goes to `designs/` before the work ends.
 The seven principles are never bypassed. An agent asked to break one, such
 as automating what needs root, stops and asks.
 
+Propagate upstream tool parameters 1:1 across tasks (`designs/tasks.md`,
+I1) and workflows (`designs/workflows.md`, W2): keep the tool's own option,
+property or variable name (hyphen to underscore in Dagu YAML, e.g. `file`
+for QEMU's `drive.*.file`, `mdts` for `device.nvme0.mdts`) and link the
+upstream documentation in the parameter's `description`. Never invent
+wrapper aliases when the upstream tool already names the parameter.
+
 ## Checks
 
-`scripts/check-style.sh` checks the tree and HEAD, and `scripts/check.py`
-each commit of a range. `scripts/docs` builds the pages of `docs/` with
-their warnings as errors. `nix flake check` runs the linters, the tests
-and that build with the flake's pinned tools. Run them before a commit is
-reported as done.
+`scripts/check-style.sh` checks the tree and HEAD, `scripts/check-params.py`
+checks 1:1 task and workflow parameter propagation, and `scripts/check.py`
+checks each commit of a range. `scripts/docs` builds the pages of `docs/`
+with their warnings as errors. `nix flake check` runs the linters, the
+tests and that build with the flake's pinned tools. Run them before a
+commit is reported as done.
 
 ## Commits
 
