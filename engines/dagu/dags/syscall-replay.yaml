@@ -74,6 +74,13 @@ params:
           Pass --only-mapped to syscall_replayer so unmapped absolute and
           cwd-resolved paths are skipped cleanly
           (https://github.com/SamsungDS/ebpf-syscall/blob/main/man/syscall_replayer.1).
+      buffer_pages:
+        type: string
+        default: ""
+        description: >-
+          Optional --buffer-pages backing mode for syscall_replayer I/O buffers
+          (4k, thp, or hugetlb;
+          https://github.com/SamsungDS/ebpf-syscall/blob/main/man/syscall_replayer.1).
       paced:
         type: boolean
         default: true
@@ -173,7 +180,7 @@ steps:
       --summary "${output}/summary.json"
       --cwd "${cwd}" --map "${map}" --root "${root}"
       --allow-writes="${allow_writes}" --only-mapped="${only_mapped}"
-      --paced="${paced}"
+      --buffer-pages "${buffer_pages}" --paced="${paced}"
     nodes:
       labels: machine=${machine}
     preconditions:
@@ -196,7 +203,7 @@ steps:
       --summary "${output}/summary.json"
       --cwd "${cwd}" --map "${map}" --root "${root}"
       --allow-writes="${allow_writes}" --only-mapped="${only_mapped}"
-      --paced="${paced}"
+      --buffer-pages "${buffer_pages}" --paced="${paced}"
     preconditions:
       - condition: "${machine}"
         expected: .host
