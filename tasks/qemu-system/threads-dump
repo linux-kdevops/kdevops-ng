@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/qemu-system/threads-dump --machine NAME --output FILE
+##
+## Snapshot per-thread /proc/<pid>/task/<tid>/schedstat counters of
+## qemu-system@NAME.service into FILE for vCPU and IOThread saturation
+## accounting:
+##
+##   tasks/qemu-system/threads-dump --machine fio-large-io \
+##       --output ~/linux/build/logs/fio-start/job/monitors/qemu-threads.before.json
+set -o errexit -o nounset -o pipefail
+if [ "${1-}" != --machine ] || [ "${3-}" != --output ] || [ $# -ne 4 ] ||
+	[ -z "$2" ] || [ -z "$4" ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+machine=$2 output=$4
+kmon=$(realpath "$(dirname "$0")/../../monitors/kmon")
+
+PS4='$ ' && set -o xtrace
+"$kmon" qemu-threads dump --machine "$machine" --output "$output"
