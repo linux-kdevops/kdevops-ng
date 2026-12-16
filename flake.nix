@@ -212,6 +212,7 @@
               # What tasks/fio/record reads fio's JSON with.
               pkgs.jq
               pkgs.nvme-cli
+              pkgs.dmidecode
               knix.packages.${pkgs.stdenv.hostPlatform.system}.lorefetch
               # fio with io_uring, which nixpkgs builds without.
               (pkgs.extend knix.overlays.fio).fio

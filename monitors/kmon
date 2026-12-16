@@ -21,13 +21,14 @@ Usage:
 """
 
 import argparse
+import json
 import os
 import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -811,8 +812,111 @@ def machine_dump(output_dir: Path) -> int:
             gov_lines.append(f"{value}\n")
     (output_dir / "governor").write_text("".join(gov_lines), encoding="utf-8")
 
+    max_freq = read_first_line(
+        sys_dir / "devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq"
+    )
+    if max_freq is not None:
+        (output_dir / "cpuinfo_max_freq").write_text(f"{max_freq}\n", encoding="utf-8")
+
+    nvme_devices = _collect_nvme_facts(sys_dir)
+    if nvme_devices:
+        (output_dir / "nvme.json").write_text(
+            json.dumps(nvme_devices, indent=2) + "\n", encoding="utf-8"
+        )
+
+    _dump_dmidecode_memory(output_dir)
     memory_dump(str(output_dir / "memory"))
     return 0
+
+
+def _dump_dmidecode_memory(output_dir: Path) -> None:
+    """Snapshot SMBIOS memory tables via capability-bearing dmidecode when present."""
+    dmidecode = shutil.which("dmidecode")
+    if dmidecode is None:
+        return
+    result = subprocess.run(
+        [dmidecode, "--type", "memory"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode == 0 and "Memory Device" in result.stdout:
+        (output_dir / "dmidecode-memory").write_text(result.stdout, encoding="utf-8")
+
+
+def _parse_lspci_devctl(line: str, caps: dict[str, int]) -> None:
+    """Extract MPS and MRRS from a DevCtl lspci line."""
+    mps_m = re.search(r"MaxPayload (\d+) bytes", line)
+    if mps_m:
+        caps["mps"] = int(mps_m.group(1))
+    mrrs_m = re.search(r"MaxReadReq (\d+) bytes", line)
+    if mrrs_m:
+        caps["mrrs"] = int(mrrs_m.group(1))
+
+
+def _parse_lspci_caps(bdf: str) -> dict[str, int]:
+    """Read PCIe MPS/MRRS capabilities for a BDF via lspci when available."""
+    lspci = shutil.which("lspci")
+    if lspci is None:
+        return {}
+    result = subprocess.run(
+        [lspci, "-vv", "-s", bdf],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        return {}
+    caps: dict[str, int] = {}
+    in_devctl = False
+    for line in result.stdout.splitlines():
+        if "DevCap:" in line:
+            match = re.search(r"MaxPayload (\d+) bytes", line)
+            if match:
+                caps["mps_max"] = int(match.group(1))
+        if "DevCtl:" in line:
+            in_devctl = True
+        if in_devctl:
+            _parse_lspci_devctl(line, caps)
+            if any(tok in line for tok in ("DevSta:", "LnkCap:", "Capabilities:")):
+                in_devctl = False
+    return caps
+
+
+def _collect_nvme_facts(sys_dir: Path) -> list[dict[str, Any]]:
+    """Collect rootless NVMe controller models and PCIe link attributes."""
+    nvme_root = sys_dir / "class/nvme"
+    if not nvme_root.is_dir():
+        return []
+    devices: list[dict[str, Any]] = []
+    for ctrl in sorted(nvme_root.glob("nvme*")):
+        entry: dict[str, Any] = {"name": ctrl.name}
+        for key in ("model", "firmware_rev", "transport"):
+            val = read_first_line(ctrl / key)
+            if val is not None:
+                entry[key] = val.strip()
+        dev_link = ctrl / "device"
+        if dev_link.exists():
+            pci_dir = dev_link.resolve()
+            if (pci_dir / "subsystem").exists() and (
+                pci_dir / "subsystem"
+            ).resolve().name == "pci":
+                bdf = pci_dir.name
+                pcie: dict[str, Any] = {"bdf": bdf}
+                for pkey in (
+                    "current_link_speed",
+                    "max_link_speed",
+                    "current_link_width",
+                    "max_link_width",
+                    "numa_node",
+                ):
+                    pval = read_first_line(pci_dir / pkey)
+                    if pval is not None:
+                        pcie[pkey] = pval.strip()
+                pcie.update(_parse_lspci_caps(bdf))
+                entry["pcie"] = pcie
+        devices.append(entry)
+    return devices
 
 
 def _configure_dump_diff(

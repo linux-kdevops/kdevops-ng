@@ -7,6 +7,7 @@
 #   make --directory=monitors install
 #   make --directory=monitors install-ebpf
 #   make --directory=monitors install-nvme
+#   make --directory=monitors install-dmidecode
 #   sudo make --directory=monitors install-caps
 
 SUDO_HOME := $(if $(filter-out root,$(SUDO_USER)),$(shell getent passwd -- "$(SUDO_USER)" 2>/dev/null | cut --delimiter=: --fields=6))
@@ -18,8 +19,10 @@ libdir ?= $(prefix)/lib
 userunitdir ?= $(prefix)/share/systemd/user
 ebpfdir ?= $(libdir)/ebpf-syscall/bin
 nvmedir ?= $(libdir)/nvme-cli/bin
+dmidecodedir ?= $(libdir)/dmidecode/bin
 EBPF_OUT ?= $(USER_HOME)/.local/state/knix/build/ebpf-syscall
 NVME_SRC ?= $(shell printf '%s\n' "$$PATH:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/run/current-system/sw/bin" | tr ':' '\n' | grep -Fxv "$(bindir)" | grep -Fxv "$(nvmedir)" | while IFS= read -r d; do [ -x "$$d/nvme" ] && printf '%s\n' "$$d/nvme" && break; done)
+DMIDECODE_SRC ?= $(shell printf '%s\n' "$$PATH:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/run/current-system/sw/bin" | tr ':' '\n' | grep -Fxv "$(bindir)" | grep -Fxv "$(dmidecodedir)" | while IFS= read -r d; do [ -x "$$d/dmidecode" ] && printf '%s\n' "$$d/dmidecode" && break; done)
 
 CC ?= cc
 CFLAGS ?= -O2 -Wall -Wextra
@@ -75,6 +78,23 @@ install-nvme:
 	*) printf '%s\n' "$$src" >"$(DESTDIR)$(libdir)/nvme-cli/version" ;; \
 	esac
 
+install-dmidecode:
+	@test -x "$(DMIDECODE_SRC)" || { \
+		echo "DMIDECODE_SRC=$(DMIDECODE_SRC) is not executable: install dmidecode first" >&2; \
+		exit 1; \
+	}
+	$(INSTALL) --directory --verbose "$(DESTDIR)$(bindir)" \
+		"$(DESTDIR)$(dmidecodedir)" "$(DESTDIR)$(libdir)/dmidecode"
+	$(INSTALL) --verbose --mode=0755 --target-directory="$(DESTDIR)$(dmidecodedir)" \
+		"$(DMIDECODE_SRC)"
+	ln --symbolic --force --verbose "$(dmidecodedir)/dmidecode" \
+		"$(DESTDIR)$(bindir)/dmidecode"
+	src=$$(realpath "$(DMIDECODE_SRC)"); \
+	case "$$src" in \
+	/nix/store/*) printf '%s\n' "$$src" | cut --delimiter=/ --fields=1-4 >"$(DESTDIR)$(libdir)/dmidecode/version" ;; \
+	*) printf '%s\n' "$$src" >"$(DESTDIR)$(libdir)/dmidecode/version" ;; \
+	esac
+
 install-caps:
 	$(SETCAP) cap_dac_read_search=ep "$(DESTDIR)$(bindir)/kmon-pagetypeinfo"
 	if [ -d "$(DESTDIR)$(ebpfdir)" ]; then \
@@ -89,6 +109,9 @@ install-caps:
 	fi
 	if [ -x "$(DESTDIR)$(nvmedir)/nvme" ]; then \
 		$(SETCAP) cap_dac_read_search,cap_sys_admin=ep "$(DESTDIR)$(nvmedir)/nvme"; \
+	fi
+	if [ -x "$(DESTDIR)$(dmidecodedir)/dmidecode" ]; then \
+		$(SETCAP) cap_dac_read_search=ep "$(DESTDIR)$(dmidecodedir)/dmidecode"; \
 	fi
 
 uninstall-ebpf:
@@ -105,7 +128,13 @@ uninstall-nvme:
 	rmdir --ignore-fail-on-non-empty "$(DESTDIR)$(nvmedir)" \
 		"$(DESTDIR)$(libdir)/nvme-cli" 2>/dev/null || true
 
-uninstall: uninstall-ebpf uninstall-nvme
+uninstall-dmidecode:
+	rm --force --verbose "$(DESTDIR)$(bindir)/dmidecode" "$(DESTDIR)$(dmidecodedir)/dmidecode" \
+		"$(DESTDIR)$(libdir)/dmidecode/version"
+	rmdir --ignore-fail-on-non-empty "$(DESTDIR)$(dmidecodedir)" \
+		"$(DESTDIR)$(libdir)/dmidecode" 2>/dev/null || true
+
+uninstall: uninstall-ebpf uninstall-nvme uninstall-dmidecode
 	rm --force --verbose "$(DESTDIR)$(bindir)/kmon" \
 		"$(DESTDIR)$(bindir)/kmon-pagetypeinfo"
 	set -e; for unit in $(notdir $(UNITS)); do \
@@ -115,4 +144,4 @@ uninstall: uninstall-ebpf uninstall-nvme
 clean:
 	rm --force kmon-pagetypeinfo
 
-.PHONY: all install install-ebpf install-nvme install-caps uninstall uninstall-ebpf uninstall-nvme clean
+.PHONY: all install install-ebpf install-nvme install-dmidecode install-caps uninstall uninstall-ebpf uninstall-nvme uninstall-dmidecode clean
