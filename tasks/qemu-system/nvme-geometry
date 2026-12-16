@@ -1,18 +1,20 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/qemu-system/nvme-geometry --machine NAME [--mdts N] [--logical-block-size N] [--physical-block-size N] [--file PATH] [--aio MODE] [--cache MODE] [--iothreads N] [--poll-max-ns NS] [--acct on|off] [--null-co SIZE]
+## Usage: tasks/qemu-system/nvme-geometry --machine NAME [--mdts N] [--logical-block-size N] [--physical-block-size N] [--file PATH] [--aio MODE] [--cache MODE] [--iothreads N] [--poll-max-ns NS] [--acct on|off] [--null-co SIZE] [--ram SIZE] [--prealloc on|off] [--hugetlb on|off]
 ##
 ## Write a QEMU drop-in for NAME configuring the first NVMe controller's
-## mdts, block sizes, backing drive (file/aio/cache), IOThreads, acct, and
-## optional null-co namespace at nsid=3 (https://www.qemu.org/docs/master/system/devices/nvme.html):
+## mdts, block sizes, backing drive (file/aio/cache or driver=ram with
+## prealloc/hugetlb), IOThreads, acct, and optional null-co namespace at
+## nsid=3 (https://www.qemu.org/docs/master/system/devices/nvme.html):
 ##
 ##   tasks/qemu-system/nvme-geometry --machine fio-replay \
 ##       --mdts 16 --logical-block-size 4096 --physical-block-size 4096 \
-##       --aio io_uring --cache none --iothreads 4 --poll-max-ns 32768 --acct on --null-co 4G
+##       --ram 2G --prealloc on --hugetlb off \
+##       --iothreads 4 --poll-max-ns 32768 --acct on --null-co 4G
 set -o errexit -o nounset -o pipefail
 usage() { sed --quiet 's/^## \{0,1\}//p' "$0" >&2 && exit 2; }
 machine='' mdts='' lbs='' pbs='' file='' aio='' cache='' iothreads=''
-poll_max_ns='' acct='' null_co=''
+poll_max_ns='' acct='' null_co='' ram='' prealloc='' hugetlb=''
 while [ $# -gt 0 ]; do
 	case $1 in
 	--machine)
@@ -70,11 +72,26 @@ while [ $# -gt 0 ]; do
 		null_co=$2
 		shift 2
 		;;
+	--ram)
+		[ $# -ge 2 ] || usage
+		ram=$2
+		shift 2
+		;;
+	--prealloc)
+		[ $# -ge 2 ] || usage
+		prealloc=$2
+		shift 2
+		;;
+	--hugetlb)
+		[ $# -ge 2 ] || usage
+		hugetlb=$2
+		shift 2
+		;;
 	*) usage ;;
 	esac
 done
 [ -n "$machine" ] || usage
-[ -n "$mdts" ] || [ -n "$lbs" ] || [ -n "$pbs" ] || [ -n "$file" ] || [ -n "$aio" ] || [ -n "$cache" ] || [ -n "$iothreads" ] || [ -n "$acct" ] || [ -n "$null_co" ] || usage
+[ -n "$mdts" ] || [ -n "$lbs" ] || [ -n "$pbs" ] || [ -n "$file" ] || [ -n "$aio" ] || [ -n "$cache" ] || [ -n "$iothreads" ] || [ -n "$acct" ] || [ -n "$null_co" ] || [ -n "$ram" ] || usage
 config=${XDG_CONFIG_HOME:-$HOME/.config}/qemu/systemd/$machine.qemu.d
 drop_in=$config/20-nvme-geometry.conf
 
@@ -138,6 +155,22 @@ fi
 		else
 			printf 'set=device.nvme0.iothreads=%s\n' "$ids"
 		fi
+	fi
+	if [ -n "$ram" ]; then
+		ram_bytes=$(numfmt --from=iec "$ram")
+		ram_opts="driver=ram,node-name=nvme0-ram,size=$ram_bytes"
+		case $prealloc in
+		'') ;;
+		on | off) ram_opts="$ram_opts,prealloc=$prealloc" ;;
+		*) usage ;;
+		esac
+		case $hugetlb in
+		'') ;;
+		on | off) ram_opts="$ram_opts,hugetlb=$hugetlb" ;;
+		*) usage ;;
+		esac
+		printf 'blockdev=%s\n' "$ram_opts"
+		printf 'set=device.ns0.drive=nvme0-ram\n'
 	fi
 	if [ -n "$null_co" ]; then
 		null_bytes=$(numfmt --from=iec "$null_co")
