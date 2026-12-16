@@ -1,0 +1,25 @@
+; SPDX-License-Identifier: copyleft-next-0.3.1
+;
+; Single-job sequential 40 MiB direct writes at depth 1, matching the
+; Spark lmcache-fs chunk size and synchronous QD=1 submission pattern
+; to measure the single-thread large-IO write ceiling.
+
+[global]
+readwrite=write
+blocksize=40m
+size=240m
+ioengine=io_uring
+iodepth=1
+direct=1
+; Direct I/O passes the page cache, whose flush needs CAP_SYS_ADMIN.
+invalidate=0
+numjobs=1
+group_reporting
+time_based
+
+[warm-up]
+runtime=3
+
+[write-40m-depth-1]
+stonewall
+runtime=10
