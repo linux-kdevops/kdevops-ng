@@ -176,8 +176,9 @@ Install the build prerequisites:
          $ tasks/knix/build/ebpf-syscall
 
 Build and install ``kmon``, ``kmon-pagetypeinfo``, the shared units, the eBPF
-monitors and ``nvme`` (when ``nvme_smart_log`` is used) under ``~/.local/``,
-and preview the capability commands:
+monitors, ``nvme`` (when ``nvme_smart_log`` is used), and ``dmidecode``
+(for rootless DIMM memory facts) under ``~/.local/``, and preview the
+capability commands:
 
 .. code-block:: console
    :class: cmd-host
@@ -185,6 +186,7 @@ and preview the capability commands:
    $ make --directory=monitors install
    $ make --directory=monitors install-ebpf
    $ make --directory=monitors install-nvme
+   $ make --directory=monitors install-dmidecode
    $ make --directory=monitors --dry-run install-caps
 
 Grant file capabilities once as root:
@@ -210,10 +212,10 @@ Reload the user service manager:
    capabilities to ``python3``. The kernel clears file capabilities if a binary
    is overwritten.
 
-``install-ebpf`` and ``install-nvme`` place capability-bearing copies under
-``~/.local/lib/TOOL/bin/`` with symlinks in ``~/.local/bin/`` and write a
-``version`` file beside ``bin/`` so :src:`tasks/krecords/files/tools` records
-each tool's build provenance.
+``install-ebpf``, ``install-nvme``, and ``install-dmidecode`` place
+capability-bearing copies under ``~/.local/lib/TOOL/bin/`` with symlinks in
+``~/.local/bin/`` and write a ``version`` file beside ``bin/`` so
+:src:`tasks/krecords/files/tools` records each tool's build provenance.
 
 Verify the installation without :cmd:`sudo`:
 
@@ -226,6 +228,7 @@ Verify the installation without :cmd:`sudo`:
    $ iouring_monitor --version
    $ nvme_tp_monitor --version
    $ nvme --version
+   $ dmidecode --type memory | head --lines=5
 
 To remove the installed binaries, units and symlinks:
 
