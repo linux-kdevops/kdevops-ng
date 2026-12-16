@@ -32,10 +32,12 @@ env "${environment[@]}" fio --output-format=json --section="$section" \
 	tee "/dev/fd/$document" || status=$?
 # A record holds fio's status, and this task's says whether fio ran.
 echo "tool: EXIT_STATUS=$status" >&2
-[ ! -e "$aux_path/device/counters" ] ||
-	cp --verbose "/sys/class/block/$(<"$aux_path/device/counters")/stat" "$aux_path/stat.after"
-mkdir --parents --verbose "$aux_path/system.after"
-cp --verbose /proc/stat /proc/interrupts "$aux_path/system.after"
+{
+	[ ! -e "$aux_path/device/counters" ] ||
+		cp --verbose "/sys/class/block/$(<"$aux_path/device/counters")/stat" "$aux_path/stat.after"
+	mkdir --parents --verbose "$aux_path/system.after"
+	cp --verbose /proc/stat /proc/interrupts "$aux_path/system.after"
+} >&2
 # fio exits 1 for a job that found an error and for a job file it could
 # not read alike: it ran where its document names jobs.
 [ "$status" -eq 0 ] || grep --quiet '"jobs"' "/dev/fd/$document" || exit "$status"
