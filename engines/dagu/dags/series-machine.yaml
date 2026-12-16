@@ -195,6 +195,7 @@ steps:
         base: ${base}
         family: ${family}
         find: ${find}
+        NVMET_TRTYPES: ${NVMET_TRTYPES}
         shape: ${shape}
         retries: ${retries}
         records_commit: ${records_commit}

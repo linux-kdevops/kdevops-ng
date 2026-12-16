@@ -567,10 +567,10 @@ keep that from replacing the environment:
 - A task that takes them as arguments alone must drop them from its
   environment, or both ways stay open.
 
-No step names `ARCH`, `CC` or `CXX` on a unit's line. Dagu hands the
-three from the developer's shell to a step (`env_passthrough` of
-`engines/dagu/config.yaml`), and the unit of `tasks/systemd/run` gets
-none of them.
+No step names `ARCH`, `CC` or `CXX` on a unit's line, and
+`engines/dagu/config.yaml` passes none of them from the developer's
+shell. A workflow that needs one declares it as an input and hands it to
+`tasks/systemd/run` with `--setenv`, as `kernel` does for `LLVM`.
 
 ## 9. Review
 

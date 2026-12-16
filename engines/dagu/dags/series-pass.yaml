@@ -24,6 +24,12 @@ params:
         enum: [blktests, fstests, pynfs]
         default: blktests
         description: The family the machines are of, whose tasks run.
+      NVMET_TRTYPES:
+        type: string
+        default: ""
+        description: >-
+          The transports of blktests' nvme tests, as blktests reads
+          them. Empty runs all four.
       series:
         type: string
         description: The Linux tree of the series, built.
