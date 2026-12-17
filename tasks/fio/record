@@ -117,6 +117,9 @@ fi
 [ ! -f "$unit/monitors/blockstat.after" ] ||
 	"$tasks/../monitors/kmon" blockstat diff --seconds "$seconds" \
 		"$unit/monitors/blockstat.before" "$unit/monitors/blockstat.after" >>"$log/metrics"
+[ ! -f "$unit/monitors/perf-stat.csv" ] ||
+	"$tasks/../monitors/kmon" perf-stat parse \
+		"$unit/monitors/perf-stat.csv" >>"$log/metrics"
 : >"$log/histograms"
 if [ -d "$unit/monitors" ]; then
 	find "$unit/monitors" -name '*_monitor' -exec cat {} + >"$log/monitors"

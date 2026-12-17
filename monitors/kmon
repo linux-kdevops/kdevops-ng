@@ -919,6 +919,164 @@ def _collect_nvme_facts(sys_dir: Path) -> list[dict[str, Any]]:
     return devices
 
 
+PERF_STAT_EVENTS: tuple[str, ...] = (
+    "cycles",
+    "instructions",
+    "cache-references",
+    "cache-misses",
+    "L1-dcache-loads",
+    "L1-dcache-load-misses",
+    "L1-icache-load-misses",
+    "dTLB-loads",
+    "dTLB-load-misses",
+    "dTLB-stores",
+    "dTLB-store-misses",
+    "iTLB-load-misses",
+    "branches",
+    "branch-misses",
+)
+
+# Maps normalized event name -> (krecords metric name, unit, better).
+PERF_STAT_METRICS: dict[str, tuple[str, str, str]] = {
+    "cycles": ("perf_cycles", "count", "lower"),
+    "instructions": ("perf_instructions", "count", "lower"),
+    "cache_references": ("perf_cache_references", "count", "lower"),
+    "cache_misses": ("perf_cache_misses", "count", "lower"),
+    "l1_dcache_loads": ("perf_l1_dcache_loads", "count", "lower"),
+    "l1_dcache_load_misses": ("perf_l1_dcache_load_misses", "count", "lower"),
+    "l1_icache_load_misses": ("perf_l1_icache_load_misses", "count", "lower"),
+    "dtlb_loads": ("perf_dtlb_loads", "count", "lower"),
+    "dtlb_load_misses": ("perf_dtlb_load_misses", "count", "lower"),
+    "dtlb_stores": ("perf_dtlb_stores", "count", "lower"),
+    "dtlb_store_misses": ("perf_dtlb_store_misses", "count", "lower"),
+    "itlb_load_misses": ("perf_itlb_load_misses", "count", "lower"),
+    "branches": ("perf_branches", "count", "lower"),
+    "branch_misses": ("perf_branch_misses", "count", "lower"),
+}
+
+# Derived ratios: (metric, numerator, denominator, scale, unit, better).
+PERF_STAT_RATIOS: tuple[tuple[str, str, str, float, str, str], ...] = (
+    ("perf_ipc", "instructions", "cycles", 1.0, "", "higher"),
+    ("perf_cache_miss_pct", "cache_misses", "cache_references", 100.0, "%", "lower"),
+    (
+        "perf_l1_dcache_load_miss_pct",
+        "l1_dcache_load_misses",
+        "l1_dcache_loads",
+        100.0,
+        "%",
+        "lower",
+    ),
+    (
+        "perf_dtlb_load_miss_pct",
+        "dtlb_load_misses",
+        "dtlb_loads",
+        100.0,
+        "%",
+        "lower",
+    ),
+    (
+        "perf_dtlb_store_miss_pct",
+        "dtlb_store_misses",
+        "dtlb_stores",
+        100.0,
+        "%",
+        "lower",
+    ),
+    ("perf_branch_miss_pct", "branch_misses", "branches", 100.0, "%", "lower"),
+)
+
+PERF_STAT_MIN_COLS = 3
+CGROUP_MOUNT_PREFIX = "/sys/fs/cgroup"
+
+
+def _normalize_perf_event(raw: str) -> str:
+    """Normalize a perf stat event name (strip PMU prefix and :u/:k modifiers)."""
+    event = raw.strip()
+    if "/" in event:
+        # e.g. cpu_core/cycles/ or armv8_pmuv3_0/L1-dcache-load-misses/u
+        inner = event.split("/", 1)[1]
+        event = inner.rsplit("/", 1)[0] if "/" in inner else inner
+    event = event.split(":", 1)[0]
+    return event.lower().replace("-", "_")
+
+
+def _relative_cgroup(cgroup: str) -> str:
+    """Return a cgroup path relative to /sys/fs/cgroup for perf stat."""
+    return cgroup.strip().removeprefix(CGROUP_MOUNT_PREFIX).lstrip("/")
+
+
+def perf_stat_run(cgroup: str, output: Path, events: str | None) -> int:
+    """Exec perf stat attached to a cgroup, writing CSV output on SIGINT."""
+    rel = _relative_cgroup(cgroup)
+    if not rel:
+        print("kmon perf-stat run: empty --cgroup path", file=sys.stderr)
+        return 2
+    perf_bin = shutil.which("perf")
+    if perf_bin is None:
+        print("kmon perf-stat run: perf is not on PATH", file=sys.stderr)
+        return 127
+    event_list = events.strip() if events else ",".join(PERF_STAT_EVENTS)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    cmd = [
+        perf_bin,
+        "stat",
+        "--all-cpus",
+        "--field-separator=,",
+        f"--output={output}",
+        f"--event={event_list}",
+        f"--cgroup={rel}",
+    ]
+    env = {**os.environ, "LC_ALL": "C"}
+    try:
+        os.execve(perf_bin, cmd, env)  # noqa: S606
+    except FileNotFoundError:
+        print(f"kmon perf-stat run: {perf_bin}: not found", file=sys.stderr)
+        return 127
+    return 0
+
+
+def _parse_perf_csv(path: Path) -> dict[str, int]:
+    """Sum numeric event counts from a perf stat CSV file."""
+    totals: dict[str, int] = {}
+    for raw_line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        cols = line.split(",")
+        if len(cols) < PERF_STAT_MIN_COLS:
+            continue
+        val_str = cols[0].strip()
+        if not val_str or val_str.startswith("<"):
+            continue
+        try:
+            count = int(float(val_str))
+        except (ValueError, OverflowError):
+            continue
+        norm = _normalize_perf_event(cols[2])
+        if norm in PERF_STAT_METRICS:
+            totals[norm] = totals.get(norm, 0) + count
+    return totals
+
+
+def perf_stat_parse(path: Path) -> int:
+    """Parse perf stat CSV output into krecords metric lines."""
+    if not path.is_file():
+        return 0
+    totals = _parse_perf_csv(path)
+    lines: list[str] = []
+    for norm, (metric, unit, better) in PERF_STAT_METRICS.items():
+        if norm in totals:
+            lines.append(f"{metric}\t{totals[norm]}\t{unit}\t{better}")
+    for metric, num_key, den_key, scale, unit, better in PERF_STAT_RATIOS:
+        den = totals.get(den_key, 0)
+        if num_key in totals and den > 0:
+            ratio = round(scale * totals[num_key] / den, 4)
+            lines.append(f"{metric}\t{ratio}\t{unit}\t{better}")
+    if lines:
+        sys.stdout.write("\n".join(lines) + "\n")
+    return 0
+
+
 def _configure_dump_diff(
     cmd_parser: argparse.ArgumentParser,
     dump_help: str,
@@ -1020,6 +1178,38 @@ def build_parser() -> argparse.ArgumentParser:
         help="Directory to write machine fact files into.",
     )
 
+    ps_parser = sub.add_parser(
+        "perf-stat",
+        help="Run or parse cgroup-scoped perf stat hardware PMU counters.",
+    )
+    ps_sub = ps_parser.add_subparsers(dest="action", required=True)
+    ps_run_p = ps_sub.add_parser(
+        "run",
+        help="Exec perf stat attached to a systemd cgroup and write CSV output.",
+    )
+    ps_run_p.add_argument(
+        "--cgroup",
+        metavar="PATH",
+        required=True,
+        help="Cgroup path (full /sys/fs/cgroup/... or relative to /sys/fs/cgroup).",
+    )
+    ps_run_p.add_argument(
+        "--output",
+        metavar="FILE",
+        required=True,
+        help="CSV output file passed to perf stat --output.",
+    )
+    ps_run_p.add_argument(
+        "--event",
+        metavar="LIST",
+        help="Optional comma-separated perf event list overriding defaults.",
+    )
+    ps_parse_p = ps_sub.add_parser(
+        "parse",
+        help="Parse perf stat CSV output into krecords metric lines.",
+    )
+    ps_parse_p.add_argument("file", metavar="FILE", help="perf stat CSV file.")
+
     return parser
 
 
@@ -1063,6 +1253,11 @@ def main() -> int:
         ),
         "memory": lambda a: memory_dump(a.output),
         "machine": lambda a: machine_dump(Path(a.output)),
+        "perf-stat": lambda a: (
+            perf_stat_run(a.cgroup, Path(a.output), a.event)
+            if a.action == "run"
+            else perf_stat_parse(Path(a.file))
+        ),
     }
     return handlers[args.command](args)
 

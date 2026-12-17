@@ -1,13 +1,14 @@
 # SPDX-License-Identifier: copyleft-next-0.3.1
 #
 # Installs kmon, kmon-pagetypeinfo, monitor units and capability-bearing
-# copies of ebpf-syscall and nvme under ~/.local (UAPI.9) unless prefix
-# says otherwise:
+# copies of ebpf-syscall, nvme, dmidecode and perf under ~/.local
+# (UAPI.9) unless prefix says otherwise:
 #
 #   make --directory=monitors install
 #   make --directory=monitors install-ebpf
 #   make --directory=monitors install-nvme
 #   make --directory=monitors install-dmidecode
+#   make --directory=monitors install-perf
 #   sudo make --directory=monitors install-caps
 
 SUDO_HOME := $(if $(filter-out root,$(SUDO_USER)),$(shell getent passwd -- "$(SUDO_USER)" 2>/dev/null | cut --delimiter=: --fields=6))
@@ -20,9 +21,11 @@ userunitdir ?= $(prefix)/share/systemd/user
 ebpfdir ?= $(libdir)/ebpf-syscall/bin
 nvmedir ?= $(libdir)/nvme-cli/bin
 dmidecodedir ?= $(libdir)/dmidecode/bin
+perfdir ?= $(libdir)/perf/bin
 EBPF_OUT ?= $(USER_HOME)/.local/state/knix/build/ebpf-syscall
 NVME_SRC ?= $(shell printf '%s\n' "$$PATH:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/run/current-system/sw/bin" | tr ':' '\n' | grep -Fxv "$(bindir)" | grep -Fxv "$(nvmedir)" | while IFS= read -r d; do [ -x "$$d/nvme" ] && printf '%s\n' "$$d/nvme" && break; done)
 DMIDECODE_SRC ?= $(shell printf '%s\n' "$$PATH:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/run/current-system/sw/bin" | tr ':' '\n' | grep -Fxv "$(bindir)" | grep -Fxv "$(dmidecodedir)" | while IFS= read -r d; do [ -x "$$d/dmidecode" ] && printf '%s\n' "$$d/dmidecode" && break; done)
+PERF_SRC ?= $(shell printf '%s\n' "$$PATH:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/run/current-system/sw/bin" | tr ':' '\n' | grep -Fxv "$(bindir)" | grep -Fxv "$(perfdir)" | while IFS= read -r d; do [ -x "$$d/perf" ] && printf '%s\n' "$$d/perf" && break; done)
 
 CC ?= cc
 CFLAGS ?= -O2 -Wall -Wextra
@@ -95,6 +98,19 @@ install-dmidecode:
 	*) printf '%s\n' "$$src" >"$(DESTDIR)$(libdir)/dmidecode/version" ;; \
 	esac
 
+install-perf:
+	@test -x "$(PERF_SRC)" || { echo "PERF_SRC=$(PERF_SRC) is not executable: install perf first" >&2; exit 1; }
+	@test "$$(head --bytes=4 "$(PERF_SRC)" | od --address-radix=n --format=x1 | tr --delete ' \n')" = 7f454c46 || { \
+		echo "PERF_SRC=$(PERF_SRC) is not an ELF binary: set PERF_SRC to the ELF binary" >&2; exit 1; }
+	$(INSTALL) --directory --verbose "$(DESTDIR)$(bindir)" "$(DESTDIR)$(perfdir)" "$(DESTDIR)$(libdir)/perf"
+	$(INSTALL) --verbose --mode=0755 --target-directory="$(DESTDIR)$(perfdir)" "$(PERF_SRC)"
+	ln --symbolic --force --verbose "$(perfdir)/perf" "$(DESTDIR)$(bindir)/perf"
+	src=$$(realpath "$(PERF_SRC)"); \
+	case "$$src" in \
+	/nix/store/*) printf '%s\n' "$$src" | cut --delimiter=/ --fields=1-4 >"$(DESTDIR)$(libdir)/perf/version" ;; \
+	*) printf '%s\n' "$$src" >"$(DESTDIR)$(libdir)/perf/version" ;; \
+	esac
+
 install-caps:
 	$(SETCAP) cap_dac_read_search=ep "$(DESTDIR)$(bindir)/kmon-pagetypeinfo"
 	if [ -d "$(DESTDIR)$(ebpfdir)" ]; then \
@@ -102,17 +118,12 @@ install-caps:
 		$(SETCAP) cap_bpf,cap_perfmon,cap_dac_read_search=ep "$(DESTDIR)$(ebpfdir)/syscall_monitor"; \
 		$(SETCAP) cap_bpf,cap_perfmon,cap_dac_read_search=ep "$(DESTDIR)$(ebpfdir)/mmap_readamp"; \
 		$(SETCAP) cap_bpf,cap_perfmon=ep "$(DESTDIR)$(ebpfdir)/iouring_monitor"; \
-		$(SETCAP) cap_bpf,cap_perfmon,cap_sys_admin=ep \
-			"$(DESTDIR)$(ebpfdir)/nvme_tp_monitor"; \
-		$(SETCAP) cap_bpf,cap_perfmon,cap_sys_admin=ep \
-			"$(DESTDIR)$(ebpfdir)/nvme_uring_cmd_monitor"; \
+		$(SETCAP) cap_bpf,cap_perfmon,cap_sys_admin=ep "$(DESTDIR)$(ebpfdir)/nvme_tp_monitor"; \
+		$(SETCAP) cap_bpf,cap_perfmon,cap_sys_admin=ep "$(DESTDIR)$(ebpfdir)/nvme_uring_cmd_monitor"; \
 	fi
-	if [ -x "$(DESTDIR)$(nvmedir)/nvme" ]; then \
-		$(SETCAP) cap_dac_read_search,cap_sys_admin=ep "$(DESTDIR)$(nvmedir)/nvme"; \
-	fi
-	if [ -x "$(DESTDIR)$(dmidecodedir)/dmidecode" ]; then \
-		$(SETCAP) cap_dac_read_search=ep "$(DESTDIR)$(dmidecodedir)/dmidecode"; \
-	fi
+	if [ -x "$(DESTDIR)$(nvmedir)/nvme" ]; then $(SETCAP) cap_dac_read_search,cap_sys_admin=ep "$(DESTDIR)$(nvmedir)/nvme"; fi
+	if [ -x "$(DESTDIR)$(dmidecodedir)/dmidecode" ]; then $(SETCAP) cap_dac_read_search=ep "$(DESTDIR)$(dmidecodedir)/dmidecode"; fi
+	if [ -x "$(DESTDIR)$(perfdir)/perf" ]; then $(SETCAP) cap_perfmon,cap_dac_read_search=ep "$(DESTDIR)$(perfdir)/perf"; fi
 
 uninstall-ebpf:
 	set -e; for bin in $(EBPF_BINS) $(EBPF_USER_BINS); do \
@@ -134,7 +145,13 @@ uninstall-dmidecode:
 	rmdir --ignore-fail-on-non-empty "$(DESTDIR)$(dmidecodedir)" \
 		"$(DESTDIR)$(libdir)/dmidecode" 2>/dev/null || true
 
-uninstall: uninstall-ebpf uninstall-nvme uninstall-dmidecode
+uninstall-perf:
+	rm --force --verbose "$(DESTDIR)$(bindir)/perf" "$(DESTDIR)$(perfdir)/perf" \
+		"$(DESTDIR)$(libdir)/perf/version"
+	rmdir --ignore-fail-on-non-empty "$(DESTDIR)$(perfdir)" \
+		"$(DESTDIR)$(libdir)/perf" 2>/dev/null || true
+
+uninstall: uninstall-ebpf uninstall-nvme uninstall-dmidecode uninstall-perf
 	rm --force --verbose "$(DESTDIR)$(bindir)/kmon" \
 		"$(DESTDIR)$(bindir)/kmon-pagetypeinfo"
 	set -e; for unit in $(notdir $(UNITS)); do \
@@ -144,4 +161,4 @@ uninstall: uninstall-ebpf uninstall-nvme uninstall-dmidecode
 clean:
 	rm --force kmon-pagetypeinfo
 
-.PHONY: all install install-ebpf install-nvme install-dmidecode install-caps uninstall uninstall-ebpf uninstall-nvme uninstall-dmidecode clean
+.PHONY: all install install-ebpf install-nvme install-dmidecode install-perf install-caps uninstall uninstall-ebpf uninstall-nvme uninstall-dmidecode uninstall-perf clean

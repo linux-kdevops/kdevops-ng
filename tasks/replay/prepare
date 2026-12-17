@@ -70,6 +70,9 @@ if [ -n "$monitor" ]; then
 		blktrace)
 			echo "blktrace" >>"$output/monitors/tools.list"
 			;;
+		perf_stat)
+			echo "perf ?--version" >>"$output/monitors/tools.list"
+			;;
 		esac
 	done
 fi

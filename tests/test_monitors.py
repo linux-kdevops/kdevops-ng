@@ -153,6 +153,7 @@ class Units(unittest.TestCase):
             with self.subTest(unit=unit.name):
                 # nvme is a tool of every run, monitored or not; vmstat and
                 # mthp_stats read kernel virtual files with no monitor binary.
+                tool_overrides = {"perf_stat@.service": "perf"}
                 if unit.name not in {
                     "nvme_smart_log@.service",
                     "vmstat@.service",
@@ -162,8 +163,11 @@ class Units(unittest.TestCase):
                     "procstat@.service",
                     "blockstat@.service",
                 }:
-                    expected = unit.name.removesuffix("@.service").replace(
-                        "_capture", "_monitor"
+                    expected = tool_overrides.get(
+                        unit.name,
+                        unit.name.removesuffix("@.service").replace(
+                            "_capture", "_monitor"
+                        ),
                     )
                     self.assertIn(f"# tool: {expected}", text)
                 for line in (
@@ -1405,6 +1409,149 @@ class RecordHelpers(unittest.TestCase):
         self.assertEqual(doc["pcie"]["upstream_mps_max"], 256)
         self.assertEqual(doc["pcie"]["aspm_l1"], 1)
         self.assertEqual(doc["pcie"]["link_downgraded"], "speed")
+
+    def test_perf_stat_parse_and_run(self) -> None:
+        """Parse x86_64 and hybrid perf stat CSV and verify run exec flags."""
+        prog = str(TASKS.parent / "monitors/kmon")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            csv_file = root / "perf-stat.csv"
+            csv_file.write_text(
+                "# started on Thu Dec 17 02:00:00 2026\n"
+                "1000000,,armv8_pmuv3_0/cycles/,replay.slice,1000,100.00,,\n"
+                "500000,,armv8_pmuv3_1/cycles/,replay.slice,1000,100.00,,\n"
+                "3e6,,instructions:u,replay.slice,1000,100.00,2.00,insn per cycle\n"
+                "10000,,cache-references,replay.slice,1000,100.00,,\n"
+                "500,,cache-misses,replay.slice,1000,100.00,5.00,of all cache refs\n"
+                "20000,,L1-dcache-loads,replay.slice,1000,100.00,,\n"
+                "400,,L1-dcache-load-misses,replay.slice,1000,100.00,,\n"
+                "5000,,dTLB-loads,replay.slice,1000,100.00,,\n"
+                "25,,dTLB-load-misses,replay.slice,1000,100.00,,\n"
+                "<not supported>,,iTLB-load-misses,replay.slice,0,100.00,,\n"
+                "<not counted>,,L1-icache-load-misses,replay.slice,0,0.00,,\n"
+                "inf,,branches,replay.slice,0,0.00,,\n"
+                "only,two\n",
+                encoding="utf-8",
+            )
+            out = subprocess.run(
+                [sys.executable, prog, "perf-stat", "parse", str(csv_file)],
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout.splitlines()
+            self.assertIn("perf_cycles\t1500000\tcount\tlower", out)
+            self.assertIn("perf_instructions\t3000000\tcount\tlower", out)
+            self.assertIn("perf_ipc\t2.0\t\thigher", out)
+            self.assertIn("perf_cache_miss_pct\t5.0\t%\tlower", out)
+            self.assertIn("perf_l1_dcache_load_miss_pct\t2.0\t%\tlower", out)
+            self.assertIn("perf_dtlb_load_miss_pct\t0.5\t%\tlower", out)
+            self.assertFalse(any("itlb" in line for line in out))
+            self.assertFalse(any("icache" in line for line in out))
+            self.assertFalse(any("branches" in line for line in out))
+
+            # Verify Intel hybrid cpu_core/cpu_atom aggregation.
+            intel_csv = root / "intel.csv"
+            intel_csv.write_text(
+                "200,,cpu_core/cycles/,fio.slice,100,100.00,,\n"
+                "100,,cpu_atom/cycles/,fio.slice,100,100.00,,\n",
+                encoding="utf-8",
+            )
+            intel_out = subprocess.run(
+                [sys.executable, prog, "perf-stat", "parse", str(intel_csv)],
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout.splitlines()
+            self.assertEqual(intel_out, ["perf_cycles\t300\tcount\tlower"])
+
+            # Empty and missing CSV files exit 0 with no output.
+            empty_csv = root / "empty.csv"
+            empty_csv.write_text("", encoding="utf-8")
+            for target in (empty_csv, root / "missing.csv"):
+                res = subprocess.run(
+                    [sys.executable, prog, "perf-stat", "parse", str(target)],
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                )
+                self.assertEqual(res.stdout, "")
+
+            # Empty --cgroup fails with exit code 2.
+            bad_cg = subprocess.run(
+                [
+                    sys.executable,
+                    prog,
+                    "perf-stat",
+                    "run",
+                    "--cgroup=",
+                    "--output",
+                    str(root / "unused.csv"),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(bad_cg.returncode, 2)
+
+            # Missing perf on PATH fails with exit code 127.
+            no_perf = subprocess.run(
+                [
+                    sys.executable,
+                    prog,
+                    "perf-stat",
+                    "run",
+                    "--cgroup=/sys/fs/cgroup/fio.slice",
+                    "--output",
+                    str(root / "unused.csv"),
+                ],
+                env={"PATH": ""},
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(no_perf.returncode, 127)
+
+            # Verify perf-stat run strips /sys/fs/cgroup, sets LC_ALL=C,
+            # and uses long-form flags.
+            bin_dir = root / "bin"
+            bin_dir.mkdir()
+            fake_perf = bin_dir / "perf"
+            args_out = root / "perf.args"
+            locale_out = root / "perf.locale"
+            fake_perf.write_text(
+                f"#!/bin/sh\n"
+                f"printf '%s\\n' \"$@\" > {args_out}\n"
+                f"printf '%s\\n' \"$LC_ALL\" > {locale_out}\n",
+                encoding="utf-8",
+            )
+            fake_perf.chmod(0o700)
+            env = dict(
+                os.environ,
+                PATH=f"{bin_dir}:{os.environ.get('PATH', '')}",
+                LC_ALL="de_DE.UTF-8",
+            )
+            out_csv = root / "out/perf-stat.csv"
+            subprocess.run(
+                [
+                    sys.executable,
+                    prog,
+                    "perf-stat",
+                    "run",
+                    "--cgroup=/sys/fs/cgroup/replay.slice/syscall-replay.service",
+                    "--output",
+                    str(out_csv),
+                ],
+                env=env,
+                check=True,
+            )
+            argv = args_out.read_text(encoding="utf-8").splitlines()
+            self.assertEqual(argv[0], "stat")
+            self.assertIn("--all-cpus", argv)
+            self.assertIn("--field-separator=,", argv)
+            self.assertIn(f"--output={out_csv}", argv)
+            self.assertIn("--cgroup=replay.slice/syscall-replay.service", argv)
+            self.assertTrue(any(a.startswith("--event=cycles,") for a in argv))
+            self.assertEqual(locale_out.read_text(encoding="utf-8").strip(), "C")
 
 
 if __name__ == "__main__":

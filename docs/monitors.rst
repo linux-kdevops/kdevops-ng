@@ -96,6 +96,16 @@ These monitors use kernel tracing interfaces rather than eBPF.
    ``blktrace_align.py`` in `ebpf-syscall`_ reads the same binary stream when
    byte alignment and size histograms are needed.
 
+Hardware PMU monitors
+---------------------
+
+These monitors read hardware performance monitoring unit counters.
+
+``perf_stat``
+   Attaches `perf`_ ``stat`` to the run's cgroup and records CPU cycles,
+   retired instructions, IPC, LLC references and misses, L1 data and
+   instruction cache misses, dTLB and iTLB misses, and branch misses.
+
 Device monitors
 ---------------
 
@@ -111,9 +121,10 @@ Cgroup scoping
 ``syscall_monitor``, ``mmap_readamp`` and ``iouring_monitor`` take
 ``--cgroup PATH`` and filter events with
 ``bpf_get_current_ancestor_cgroup_id()`` at the directory's depth below the
-`cgroups v2`_ root. Passing a leaf service cgroup or a parent systemd slice
-matches every process inside that cgroup or slice and excludes other
-:term:`host <Host>` activity.
+`cgroups v2`_ root. ``perf_stat`` passes ``--cgroup`` to ``perf stat`` with
+the path relative to ``/sys/fs/cgroup``. Passing a leaf service cgroup or a
+parent systemd slice matches every process inside that cgroup or slice and
+excludes other :term:`host <Host>` activity.
 
 - For :doc:`/tasks/fio`, :src:`tasks/fio/warm-up` starts a transient
   ``fio.slice`` and exports its ``ControlGroup`` as ``CGROUP``. The
@@ -176,9 +187,9 @@ Install the build prerequisites:
          $ tasks/knix/build/ebpf-syscall
 
 Build and install ``kmon``, ``kmon-pagetypeinfo``, the shared units, the eBPF
-monitors, ``nvme`` (when ``nvme_smart_log`` is used), and ``dmidecode``
-(for rootless DIMM memory facts) under ``~/.local/``, and preview the
-capability commands:
+monitors, ``nvme`` (when ``nvme_smart_log`` is used), ``dmidecode`` (for
+rootless DIMM memory facts), and ``perf`` (when ``perf_stat`` is used) under
+``~/.local/``, and preview the capability commands:
 
 .. code-block:: console
    :class: cmd-host
@@ -187,6 +198,7 @@ capability commands:
    $ make --directory=monitors install-ebpf
    $ make --directory=monitors install-nvme
    $ make --directory=monitors install-dmidecode
+   $ make --directory=monitors install-perf
    $ make --directory=monitors --dry-run install-caps
 
 Grant file capabilities once as root:
@@ -212,9 +224,9 @@ Reload the user service manager:
    capabilities to ``python3``. The kernel clears file capabilities if a binary
    is overwritten.
 
-``install-ebpf``, ``install-nvme``, and ``install-dmidecode`` place
-capability-bearing copies under ``~/.local/lib/TOOL/bin/`` with symlinks in
-``~/.local/bin/`` and write a ``version`` file beside ``bin/`` so
+``install-ebpf``, ``install-nvme``, ``install-dmidecode``, and ``install-perf``
+place capability-bearing copies under ``~/.local/lib/TOOL/bin/`` with symlinks
+in ``~/.local/bin/`` and write a ``version`` file beside ``bin/`` so
 :src:`tasks/krecords/files/tools` records each tool's build provenance.
 
 Verify the installation without :cmd:`sudo`:
@@ -229,6 +241,7 @@ Verify the installation without :cmd:`sudo`:
    $ nvme_tp_monitor --version
    $ nvme --version
    $ dmidecode --type memory | head --lines=5
+   $ perf --version
 
 To remove the installed binaries, units and symlinks:
 
@@ -280,6 +293,7 @@ without a GPU:
 .. _Linux File System Hierarchy: https://uapi-group.org/specifications/specs/linux_file_system_hierarchy/
 .. _NVMe: https://docs.kernel.org/nvme/index.html
 .. _page cache: https://docs.kernel.org/mm/page_cache.html
+.. _perf: https://perfwiki.wiki.kernel.org/
 .. _Python: https://www.python.org
 .. _systemd: https://systemd.io
 .. _template unit: https://www.freedesktop.org/software/systemd/man/latest/systemd.unit.html#Description
