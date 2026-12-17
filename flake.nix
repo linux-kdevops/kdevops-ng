@@ -179,7 +179,7 @@
               ruff check --no-cache monitors monitors/kmon scripts tests
               HOME=$TMPDIR pyright
               HOME=$TMPDIR pyright monitors/kmon
-              nixfmt --check flake.nix $(find nix -name '*.nix')
+              nixfmt --check flake.nix $(find nix tasks -name '*.nix')
               for cf in monitors/*.c; do
                 cc -fsyntax-only -Wall -Wextra "$cf"
                 clang-format --dry-run --Werror "$cf"
