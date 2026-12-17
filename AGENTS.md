@@ -33,8 +33,8 @@ lasts goes to `designs/` before the work ends.
 - `designs/workflows.md`: the rules for a workflow and an engine.
 - `designs/guests.md`: how a guest boots a tree's kernel, and why dracut
   makes its initrd.
-- `designs/nix.md`: which input of the flake pins what, and when each
-  moves.
+- `designs/nix.md`: which input of each flake pins what, and when each
+  input moves.
 - `designs/machines.md`: the roles a machine has in a run, controller,
   host, guest, bare-metal machine and runner, and who is root on each.
 - `designs/reductions.md`: the size of each layer, and what can still

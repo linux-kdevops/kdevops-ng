@@ -2,11 +2,11 @@
 
 # Nix pins
 
-`flake.lock` holds the commit of every input, so nothing a host with
-Nix runs changes until someone runs `nix flake update` and commits the
-lock. The branch an input names in `flake.nix` decides only how far
-that update moves it. This page holds which input pins what, and when
-each one moves.
+Each `flake.lock` holds the commit of every input of the flake beside
+it, so nothing a host with Nix runs changes until someone runs
+`nix flake update` and commits the lock. The branch an input names in
+`flake.nix` decides only how far that update moves it. This page holds
+which input pins what, and when each one moves.
 
 ## 1. Release branches of nixpkgs
 
@@ -21,24 +21,43 @@ time (3), not taken with the whole of nixpkgs.
 
 ## 2. Inputs and their pins
 
-- `nixpkgs` pins the tools of the shell that `tasks/nix/develop`
-  opens: dagu's dependencies, QEMU, the clients of systemd, the
-  checkers.
-- `nixpkgs-knix` pins what knix builds: the guest's system, and the
-  toolchains and checkers of the kernel and of QEMU that the shell
-  takes from knix's own shells. knix follows it, and knix's `flake.nix`
-  names the same release, because its modules and overlays are written
-  against one release.
-- knix's `nixpkgs-unstable` pins `pkgsUnstable`, for a package whose
-  version in the release is too old to use. No package of the guest
-  comes from it.
+The flake at the top of the checkout holds the shell that
+`tasks/nix/develop` opens, dagu and the checks. Its inputs:
+
+- `nixpkgs` pins the tools of the shell: dagu's dependencies, QEMU,
+  the clients of systemd, the checkers.
+- `nixpkgs-knix` pins the toolchains and checkers of the kernel and of
+  QEMU that the shell takes from knix's own shells.
 - `kresults` pins krecord, and follows `nixpkgs`.
+
+The flake in `tasks/knix/files` holds the systems that
+`tasks/knix/closure` builds. Its inputs:
+
+- `nixpkgs` pins the guest's system.
 - A `NAME-src` input and `host` pin nothing: each build names a tree or
   a directory of the developer for them.
 
-`nixpkgs` and `nixpkgs-knix` name the same release and are two inputs,
-so one command moves the shell and another the guest. With one input a
-change in a record after an update could come from either.
+The flake in `tasks/nix/files` holds the systems that
+`tasks/nix/closure` builds. Its one input is `nixpkgs`.
+
+knix follows `nixpkgs-knix` in the top flake and `nixpkgs` in the flake
+in `tasks/knix/files`. knix's `flake.nix` names the same release as
+those two inputs, because its modules and overlays are written against
+one release. The locks of those two flakes hold knix's
+`nixpkgs-unstable` input. That input pins `pkgsUnstable`, for a package
+whose version in the release is too old to use. No package of the guest
+comes from it.
+
+A system's flake is in the `files/` of the tasks that build it and has
+a lock of its own. `tasks/knix/files/shape` lists the flake and the
+lock in `tasks/knix/files`, so a tool added to the shell leaves a
+machine's shape as it was.
+
+Each nixpkgs input names the same release. The shell's tools, the
+shell's toolchains and each guest's system have a nixpkgs input of
+their own, so one command moves one of them and leaves the others.
+With one input, a change in a record after an update could come from
+any of them.
 
 ## 3. Guest tools newer than the release
 
@@ -171,22 +190,25 @@ a sysroot that links the compiler's `lib/` and holds the sources at
 ## 6. Updates
 
 No update is scheduled, and no workflow runs one. Each is a commit of
-its own that holds the lock, or the lock and the one line of
-`flake.nix`, and nothing else.
+its own that holds one lock, or that lock and the one line of the
+`flake.nix` beside it, and nothing else.
 
-- The shell: `nix flake update nixpkgs`, for a fix a tool needs.
-  Then `nix flake check`, and a build and a check of a kernel in the
-  shell.
-- The guest: `nix flake update nixpkgs-knix`, and the same command for
-  `nixpkgs` in `vendor/knix`, as a commit there. Then
+- The shell: `nix flake update nixpkgs`, for a fix a tool needs, or
+  `nix flake update nixpkgs-knix`, for a fix a toolchain needs. Then
+  `nix flake check`, and a build and a check of a kernel in the shell.
+- The guest: `nix flake update nixpkgs --flake ./tasks/knix/files`, and
+  `nix flake update nixpkgs` in `vendor/knix`, as a commit there. Then
   `tasks/knix/closure` and a guest that boots and runs a job. A record
   names each tool by its path in the store, so a run before the update
   and one after show as runs whose tools differ (`designs/suites.md`).
+- The guest of nixpkgs alone:
+  `nix flake update nixpkgs --flake ./tasks/nix/files`. Then
+  `tasks/nix/closure` and a guest that boots.
 - A tool of the guest: the commit its overlay names, as a commit in
   `vendor/knix`.
 - krecord: `nix flake update kresults`, once kresults has the commit.
-- A new release, each May and November: the branch in `flake.nix`, one
-  input at a time, knix first. A release removes options and takes
+- A new release, each May and November: the branch in each `flake.nix`,
+  one input at a time, knix first. A release removes options and takes
   patches that an overlay carried, so the commit in `vendor/knix`
   drops what the release now has. nixpkgs ends the fixes of the old
   release about a month after the new one.
