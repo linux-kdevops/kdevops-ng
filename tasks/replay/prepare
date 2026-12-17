@@ -54,7 +54,8 @@ command -v syscall_replayer >/dev/null || fail "syscall_replayer is not on PATH"
 rm --recursive --force --verbose "${runtime:?}/${run:?}" \
 	"$output/machine" "$output/device" "$output/monitors"
 mkdir --parents --verbose "$output/monitors" "$runtime/$run"
-"$top/monitors/kmon" machine dump --output "$output/machine"
+PATH=$HOME/.local/bin:/usr/local/bin:$PATH \
+	"$top/monitors/kmon" machine dump --output "$output/machine"
 printf 'syscall_replayer none\n' >"$output/monitors/tools.list"
 if [ -n "$monitor" ]; then
 	IFS=+ read -r -a mon_list <<<"$monitor"

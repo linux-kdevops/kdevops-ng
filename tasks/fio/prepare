@@ -42,7 +42,8 @@ rm --recursive --force --verbose "$aux_path/machine" "$aux_path/device" \
 	"$aux_path/stat.before" "$aux_path/stat.after" "$aux_path/system.before" \
 	"$aux_path/system.after" "$aux_path/environment" "$aux_path/monitors"
 mkdir --verbose "$aux_path/monitors"
-"$top/monitors/kmon" machine dump --output "$aux_path/machine"
+PATH=$HOME/.local/bin:/usr/local/bin:$PATH \
+	"$top/monitors/kmon" machine dump --output "$aux_path/machine"
 PATH=$HOME/.local/bin:/usr/local/bin:$PATH \
 	"$krecords/tools" "$aux_path/machine/tools" "$files/tools" ||
 	fail "no build of a tool the job runs with"
