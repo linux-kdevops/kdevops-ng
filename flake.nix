@@ -134,9 +134,6 @@
           # suite uses, and a module in guest.nix would change the shape
           # of every machine.
           kvcache = system (guest ++ [ ./nix/guest/kvcache.nix ]);
-          minimal = nixpkgs.lib.nixosSystem {
-            modules = [ ./nix/guest/minimal.nix ];
-          };
         };
 
       packages = forAllSystems (pkgs: {
