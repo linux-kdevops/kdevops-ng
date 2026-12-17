@@ -103,8 +103,9 @@ These monitors read hardware performance monitoring unit counters.
 
 ``perf_stat``
    Attaches `perf`_ ``stat`` to the run's cgroup and records CPU cycles,
-   retired instructions, IPC, LLC references and misses, L1 data and
-   instruction cache misses, dTLB and iTLB misses, and branch misses.
+   retired instructions, IPC, L1 data and instruction caches, LLC, dTLB and
+   iTLB, branch misses, and any L2/L3 cache, L2 TLB and page-table walk events
+   exported by the host PMU under ``/sys/bus/event_source/devices/*/events/``.
 
 Device monitors
 ---------------

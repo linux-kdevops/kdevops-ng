@@ -1410,8 +1410,8 @@ class RecordHelpers(unittest.TestCase):
         self.assertEqual(doc["pcie"]["aspm_l1"], 1)
         self.assertEqual(doc["pcie"]["link_downgraded"], "speed")
 
-    def test_perf_stat_parse_and_run(self) -> None:
-        """Parse x86_64 and hybrid perf stat CSV and verify run exec flags."""
+    def test_perf_stat_parse(self) -> None:
+        """Parse x86_64 and hybrid perf stat CSV into counters and ratios."""
         prog = str(TASKS.parent / "monitors/kmon")
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -1425,6 +1425,15 @@ class RecordHelpers(unittest.TestCase):
                 "500,,cache-misses,replay.slice,1000,100.00,5.00,of all cache refs\n"
                 "20000,,L1-dcache-loads,replay.slice,1000,100.00,,\n"
                 "400,,L1-dcache-load-misses,replay.slice,1000,100.00,,\n"
+                "10000,,LLC-loads,replay.slice,1000,100.00,,\n"
+                "250,,LLC-load-misses,replay.slice,1000,100.00,,\n"
+                "8000,,armv8_pmuv3_0/l2d_cache/,replay.slice,1000,100.00,,\n"
+                "800,,armv8_pmuv3_0/l2d_cache_refill/,replay.slice,1000,100.00,,\n"
+                "4000,,armv8_pmuv3_0/l3d_cache/,replay.slice,1000,100.00,,\n"
+                "200,,armv8_pmuv3_0/l3d_cache_refill/,replay.slice,1000,100.00,,\n"
+                "2000,,armv8_pmuv3_0/l2d_tlb/,replay.slice,1000,100.00,,\n"
+                "100,,armv8_pmuv3_0/l2d_tlb_refill/,replay.slice,1000,100.00,,\n"
+                "90,,armv8_pmuv3_0/dtlb_walk/,replay.slice,1000,100.00,,\n"
                 "5000,,dTLB-loads,replay.slice,1000,100.00,,\n"
                 "25,,dTLB-load-misses,replay.slice,1000,100.00,,\n"
                 "<not supported>,,iTLB-load-misses,replay.slice,0,100.00,,\n"
@@ -1444,6 +1453,11 @@ class RecordHelpers(unittest.TestCase):
             self.assertIn("perf_ipc\t2.0\t\thigher", out)
             self.assertIn("perf_cache_miss_pct\t5.0\t%\tlower", out)
             self.assertIn("perf_l1_dcache_load_miss_pct\t2.0\t%\tlower", out)
+            self.assertIn("perf_llc_load_miss_pct\t2.5\t%\tlower", out)
+            self.assertIn("perf_l2d_cache_miss_pct\t10.0\t%\tlower", out)
+            self.assertIn("perf_l3d_cache_miss_pct\t5.0\t%\tlower", out)
+            self.assertIn("perf_l2d_tlb_miss_pct\t5.0\t%\tlower", out)
+            self.assertIn("perf_dtlb_walk\t90\tcount\tlower", out)
             self.assertIn("perf_dtlb_load_miss_pct\t0.5\t%\tlower", out)
             self.assertFalse(any("itlb" in line for line in out))
             self.assertFalse(any("icache" in line for line in out))
@@ -1476,6 +1490,11 @@ class RecordHelpers(unittest.TestCase):
                 )
                 self.assertEqual(res.stdout, "")
 
+    def test_perf_stat_run(self) -> None:
+        """Verify perf-stat run error handling, sysfs events, and exec flags."""
+        prog = str(TASKS.parent / "monitors/kmon")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
             # Empty --cgroup fails with exit code 2.
             bad_cg = subprocess.run(
                 [
@@ -1525,10 +1544,15 @@ class RecordHelpers(unittest.TestCase):
                 encoding="utf-8",
             )
             fake_perf.chmod(0o700)
+            sysfs_pmu = root / "pmu_sysfs" / "armv8_pmuv3_0" / "events"
+            sysfs_pmu.mkdir(parents=True)
+            for ev in ("l2d_cache", "l2d_cache_refill", "l2d_tlb", "dtlb_walk"):
+                (sysfs_pmu / ev).write_text("event=0x0\n", encoding="utf-8")
             env = dict(
                 os.environ,
                 PATH=f"{bin_dir}:{os.environ.get('PATH', '')}",
                 LC_ALL="de_DE.UTF-8",
+                PERF_EVENT_SYSFS_DIR=str(root / "pmu_sysfs"),
             )
             out_csv = root / "out/perf-stat.csv"
             subprocess.run(
@@ -1550,7 +1574,12 @@ class RecordHelpers(unittest.TestCase):
             self.assertIn("--field-separator=,", argv)
             self.assertIn(f"--output={out_csv}", argv)
             self.assertIn("--cgroup=replay.slice/syscall-replay.service", argv)
-            self.assertTrue(any(a.startswith("--event=cycles,") for a in argv))
+            ev_arg = next(a for a in argv if a.startswith("--event=cycles,"))
+            self.assertIn("LLC-loads", ev_arg)
+            self.assertIn("l2d_cache", ev_arg)
+            self.assertIn("l2d_tlb", ev_arg)
+            self.assertIn("dtlb_walk", ev_arg)
+            self.assertNotIn("l3d_cache", ev_arg)
             self.assertEqual(locale_out.read_text(encoding="utf-8").strip(), "C")
 
 

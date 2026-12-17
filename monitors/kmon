@@ -926,14 +926,31 @@ PERF_STAT_EVENTS: tuple[str, ...] = (
     "cache-misses",
     "L1-dcache-loads",
     "L1-dcache-load-misses",
+    "L1-icache-loads",
     "L1-icache-load-misses",
+    "LLC-loads",
+    "LLC-load-misses",
     "dTLB-loads",
     "dTLB-load-misses",
     "dTLB-stores",
     "dTLB-store-misses",
+    "iTLB-loads",
     "iTLB-load-misses",
     "branches",
     "branch-misses",
+)
+
+# Optional architectural PMU events added when exported under
+# /sys/bus/event_source/devices/*/events/ (e.g. ARMv8 PMUv3 L2/L3/L2-TLB).
+PERF_STAT_SYSFS_EVENTS: tuple[str, ...] = (
+    "l2d_cache",
+    "l2d_cache_refill",
+    "l3d_cache",
+    "l3d_cache_refill",
+    "l2d_tlb",
+    "l2d_tlb_refill",
+    "dtlb_walk",
+    "itlb_walk",
 )
 
 # Maps normalized event name -> (krecords metric name, unit, better).
@@ -944,12 +961,24 @@ PERF_STAT_METRICS: dict[str, tuple[str, str, str]] = {
     "cache_misses": ("perf_cache_misses", "count", "lower"),
     "l1_dcache_loads": ("perf_l1_dcache_loads", "count", "lower"),
     "l1_dcache_load_misses": ("perf_l1_dcache_load_misses", "count", "lower"),
+    "l1_icache_loads": ("perf_l1_icache_loads", "count", "lower"),
     "l1_icache_load_misses": ("perf_l1_icache_load_misses", "count", "lower"),
+    "l2d_cache": ("perf_l2d_cache", "count", "lower"),
+    "l2d_cache_refill": ("perf_l2d_cache_refill", "count", "lower"),
+    "l3d_cache": ("perf_l3d_cache", "count", "lower"),
+    "l3d_cache_refill": ("perf_l3d_cache_refill", "count", "lower"),
+    "llc_loads": ("perf_llc_loads", "count", "lower"),
+    "llc_load_misses": ("perf_llc_load_misses", "count", "lower"),
     "dtlb_loads": ("perf_dtlb_loads", "count", "lower"),
     "dtlb_load_misses": ("perf_dtlb_load_misses", "count", "lower"),
     "dtlb_stores": ("perf_dtlb_stores", "count", "lower"),
     "dtlb_store_misses": ("perf_dtlb_store_misses", "count", "lower"),
+    "itlb_loads": ("perf_itlb_loads", "count", "lower"),
     "itlb_load_misses": ("perf_itlb_load_misses", "count", "lower"),
+    "l2d_tlb": ("perf_l2d_tlb", "count", "lower"),
+    "l2d_tlb_refill": ("perf_l2d_tlb_refill", "count", "lower"),
+    "dtlb_walk": ("perf_dtlb_walk", "count", "lower"),
+    "itlb_walk": ("perf_itlb_walk", "count", "lower"),
     "branches": ("perf_branches", "count", "lower"),
     "branch_misses": ("perf_branch_misses", "count", "lower"),
 }
@@ -967,6 +996,17 @@ PERF_STAT_RATIOS: tuple[tuple[str, str, str, float, str, str], ...] = (
         "lower",
     ),
     (
+        "perf_l1_icache_load_miss_pct",
+        "l1_icache_load_misses",
+        "l1_icache_loads",
+        100.0,
+        "%",
+        "lower",
+    ),
+    ("perf_l2d_cache_miss_pct", "l2d_cache_refill", "l2d_cache", 100.0, "%", "lower"),
+    ("perf_l3d_cache_miss_pct", "l3d_cache_refill", "l3d_cache", 100.0, "%", "lower"),
+    ("perf_llc_load_miss_pct", "llc_load_misses", "llc_loads", 100.0, "%", "lower"),
+    (
         "perf_dtlb_load_miss_pct",
         "dtlb_load_misses",
         "dtlb_loads",
@@ -982,11 +1022,32 @@ PERF_STAT_RATIOS: tuple[tuple[str, str, str, float, str, str], ...] = (
         "%",
         "lower",
     ),
+    (
+        "perf_itlb_load_miss_pct",
+        "itlb_load_misses",
+        "itlb_loads",
+        100.0,
+        "%",
+        "lower",
+    ),
+    ("perf_l2d_tlb_miss_pct", "l2d_tlb_refill", "l2d_tlb", 100.0, "%", "lower"),
     ("perf_branch_miss_pct", "branch_misses", "branches", 100.0, "%", "lower"),
 )
 
 PERF_STAT_MIN_COLS = 3
 CGROUP_MOUNT_PREFIX = "/sys/fs/cgroup"
+
+
+def _default_perf_events() -> str:
+    """Return default perf stat events plus any sysfs-exported arch PMU events."""
+    events = list(PERF_STAT_EVENTS)
+    sysfs = Path(
+        os.environ.get("PERF_EVENT_SYSFS_DIR") or "/sys/bus/event_source/devices"
+    )
+    if sysfs.is_dir():
+        available = {p.name for p in sysfs.glob("*/events/*") if p.is_file()}
+        events.extend(e for e in PERF_STAT_SYSFS_EVENTS if e in available)
+    return ",".join(events)
 
 
 def _normalize_perf_event(raw: str) -> str:
@@ -1015,7 +1076,7 @@ def perf_stat_run(cgroup: str, output: Path, events: str | None) -> int:
     if perf_bin is None:
         print("kmon perf-stat run: perf is not on PATH", file=sys.stderr)
         return 127
-    event_list = events.strip() if events else ",".join(PERF_STAT_EVENTS)
+    event_list = events.strip() if events else _default_perf_events()
     output.parent.mkdir(parents=True, exist_ok=True)
     cmd = [
         perf_bin,
