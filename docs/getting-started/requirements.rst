@@ -106,11 +106,12 @@ On an arm64 host the flake has no ``guestfs-tools``, because nixpkgs has
 the appliance of libguestfs for x86 alone. No task of :doc:`/tasks/libguestfs`
 runs on such a host.
 
-The flake follows the ``nixos-26.11`` release of `nixpkgs`_, for the
-tools and for a guest's system. :src:`flake.lock` pins each commit
-that Nix builds a tool from, and no tool changes until that file does.
-:src:`tasks/nix/develop` opens a shell that has these tools and none of
-the host's:
+The flake follows the ``nixos-26.11`` release of `nixpkgs`_.
+:src:`flake.lock` pins each commit that Nix builds a tool from, and no
+tool changes until that file does. A guest's system has a flake and a
+lock of its own (:doc:`/tasks/knix`, :doc:`/tasks/nix`).
+:src:`tasks/nix/develop` opens a shell that has the flake's tools and
+none of the host's:
 
 .. code-block:: console
    :caption: host

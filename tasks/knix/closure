@@ -2,10 +2,10 @@
 # SPDX-License-Identifier: copyleft-next-0.3.1
 ## Usage: tasks/knix/closure --closure NAME [-- ARGUMENT...]
 ##
-## Build the system NAME of this checkout's flake into the Nix store,
-## with every package as knix ships it, for you as tasks/knix/host wrote.
-## ~/.local/state/knix/NAME/closure keeps it from the store's garbage
-## collection. Only a host with Nix runs it:
+## Build the system NAME of the flake in tasks/knix/files into the Nix
+## store, with every package as knix ships it, for you as tasks/knix/host
+## wrote. ~/.local/state/knix/NAME/closure keeps it from the store's
+## garbage collection. Only a host with Nix runs it:
 ##
 ##   tasks/knix/closure --closure guest
 set -o errexit -o nounset -o pipefail
@@ -16,10 +16,10 @@ fi
 closure=$2
 shift 2
 [ $# -eq 0 ] || shift
-checkout=$(realpath "$(dirname "$0")/../..")
+files=$(realpath "$(dirname "$0")")/files
 state=${XDG_STATE_HOME:-$HOME/.local/state}/knix
 
 PS4='$ ' && set -o xtrace
-nix build "$checkout#nixosConfigurations.$closure.config.system.build.toplevel" \
+nix build "$files#nixosConfigurations.$closure.config.system.build.toplevel" \
 	--override-input host "path:$state/host" --out-link "$state/$closure/closure" \
 	"$@"

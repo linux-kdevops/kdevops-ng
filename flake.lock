@@ -1,41 +1,5 @@
 {
   "nodes": {
-    "blktests-src": {
-      "flake": false,
-      "locked": {
-        "path": "./nix/guest/none",
-        "type": "path"
-      },
-      "original": {
-        "path": "./nix/guest/none",
-        "type": "path"
-      },
-      "parent": []
-    },
-    "fio-src": {
-      "flake": false,
-      "locked": {
-        "path": "./nix/guest/none",
-        "type": "path"
-      },
-      "original": {
-        "path": "./nix/guest/none",
-        "type": "path"
-      },
-      "parent": []
-    },
-    "host": {
-      "flake": false,
-      "locked": {
-        "path": "./nix/guest/none",
-        "type": "path"
-      },
-      "original": {
-        "path": "./nix/guest/none",
-        "type": "path"
-      },
-      "parent": []
-    },
     "knix": {
       "inputs": {
         "nixpkgs": [
@@ -121,42 +85,13 @@
         "type": "github"
       }
     },
-    "pynfs-src": {
-      "flake": false,
-      "locked": {
-        "path": "./nix/guest/none",
-        "type": "path"
-      },
-      "original": {
-        "path": "./nix/guest/none",
-        "type": "path"
-      },
-      "parent": []
-    },
     "root": {
       "inputs": {
-        "blktests-src": "blktests-src",
-        "fio-src": "fio-src",
-        "host": "host",
         "knix": "knix",
         "kresults": "kresults",
         "nixpkgs": "nixpkgs",
-        "nixpkgs-knix": "nixpkgs-knix",
-        "pynfs-src": "pynfs-src",
-        "xfstests-src": "xfstests-src"
+        "nixpkgs-knix": "nixpkgs-knix"
       }
-    },
-    "xfstests-src": {
-      "flake": false,
-      "locked": {
-        "path": "./nix/guest/none",
-        "type": "path"
-      },
-      "original": {
-        "path": "./nix/guest/none",
-        "type": "path"
-      },
-      "parent": []
     }
   },
   "root": "root",

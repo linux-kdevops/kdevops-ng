@@ -121,7 +121,7 @@ there for one argument of krecord:
   directory and NixOS's in `ExecSearchPath=`, and `prepare` and `start`
   add the same two to `PATH` for their one call each.
 - `tasks/kvcache/install` links the unit for a developer, and
-  `nix/guest/kvcache.nix` gives a guest the same file.
+  `tasks/knix/files/kvcache.nix` gives a guest the same file.
 
 ## 4b. Monitors of the kernel
 

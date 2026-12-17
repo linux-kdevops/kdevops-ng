@@ -9,10 +9,10 @@
   ...
 }:
 let
-  monitors = pkgs.callPackage ../monitors/package.nix { };
+  monitors = pkgs.callPackage ../../../nix/monitors/package.nix { };
   monitorUnits = pkgs.runCommand "kdevops-ng-monitor-units" { } ''
     install -D --mode=0644 --target-directory="$out/lib/systemd/system" \
-      ${../../units/monitors}/*@.service
+      ${../../../units/monitors}/*@.service
   '';
 in
 {
@@ -28,5 +28,5 @@ in
   # machine lacks.
   systemd.services."serial-getty@hvc0".enable = lib.mkForce false;
   systemd.packages = [ monitorUnits ];
-  services.udev.extraRules = builtins.readFile ../../tasks/fio/files/90-nvme-nowatch.rules;
+  services.udev.extraRules = builtins.readFile ../../fio/files/90-nvme-nowatch.rules;
 }
