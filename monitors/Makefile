@@ -100,12 +100,14 @@ install-dmidecode:
 
 install-perf:
 	@test -x "$(PERF_SRC)" || { echo "PERF_SRC=$(PERF_SRC) is not executable: install perf first" >&2; exit 1; }
-	@test "$$(head --bytes=4 "$(PERF_SRC)" | od --address-radix=n --format=x1 | tr --delete ' \n')" = 7f454c46 || { \
-		echo "PERF_SRC=$(PERF_SRC) is not an ELF binary: set PERF_SRC to the ELF binary" >&2; exit 1; }
-	$(INSTALL) --directory --verbose "$(DESTDIR)$(bindir)" "$(DESTDIR)$(perfdir)" "$(DESTDIR)$(libdir)/perf"
-	$(INSTALL) --verbose --mode=0755 --target-directory="$(DESTDIR)$(perfdir)" "$(PERF_SRC)"
-	ln --symbolic --force --verbose "$(perfdir)/perf" "$(DESTDIR)$(bindir)/perf"
 	src=$$(realpath "$(PERF_SRC)"); \
+	dir=$$(dirname "$$src"); \
+	[ ! -x "$$dir/.perf-wrapped" ] || src="$$dir/.perf-wrapped"; \
+	test "$$(head --bytes=4 "$$src" | od --address-radix=n --format=x1 | tr --delete ' \n')" = 7f454c46 || { \
+		echo "PERF_SRC=$(PERF_SRC) is not an ELF binary: set PERF_SRC to the ELF binary" >&2; exit 1; }; \
+	$(INSTALL) --directory --verbose "$(DESTDIR)$(bindir)" "$(DESTDIR)$(perfdir)" "$(DESTDIR)$(libdir)/perf"; \
+	$(INSTALL) --verbose --mode=0755 "$$src" "$(DESTDIR)$(perfdir)/perf"; \
+	ln --symbolic --force --verbose "$(perfdir)/perf" "$(DESTDIR)$(bindir)/perf"; \
 	case "$$src" in \
 	/nix/store/*) printf '%s\n' "$$src" | cut --delimiter=/ --fields=1-4 >"$(DESTDIR)$(libdir)/perf/version" ;; \
 	*) printf '%s\n' "$$src" >"$(DESTDIR)$(libdir)/perf/version" ;; \

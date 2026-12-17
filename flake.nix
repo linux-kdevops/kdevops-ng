@@ -213,6 +213,7 @@
               pkgs.jq
               pkgs.nvme-cli
               pkgs.dmidecode
+              pkgs.perf
               knix.packages.${pkgs.stdenv.hostPlatform.system}.lorefetch
               # fio with io_uring, which nixpkgs builds without.
               (pkgs.extend knix.overlays.fio).fio
