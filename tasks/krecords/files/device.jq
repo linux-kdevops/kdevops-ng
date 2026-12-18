@@ -24,6 +24,12 @@ def link_downgraded($p):
 	  elif $sd == true then {link_downgraded: "speed"}
 	  elif $wd == true then {link_downgraded: "width"}
 	  else {link_downgraded: "no"} end;
+def nvme_product($c; $m):
+	(($c.subnqn // "")
+		| (capture("^nqn\\.1994-11\\.com\\.samsung:nvme:(?<p>[A-Za-z0-9_-]+):") // null)
+		| .p // "") as $p
+	| if $p != "" and $p != (($c.sn // "") | text) and (($m | contains($p)) | not)
+	  then {product: $p} else {} end;
 ($ns[0] // {}) as $n | ($ctrl[0] // {}) as $c
 | (($ARGS.named.pcie // "") | split("\n")
 	| map(select(. != "") | (capture("^(?<key>[a-z0-9_]+):(?<value>.*)$") // empty)
@@ -31,7 +37,9 @@ def link_downgraded($p):
 		| select(.value != "")
 		| if pcie_int(.key) and (.value | test("^-?[0-9]+$")) then .value |= tonumber else . end)
 	| sort_by(.key) | from_entries) as $pcie
-| {model: ($model | text), size: (($size | text | tonumber) * 512)}
+| ($model | text) as $m
+| {model: $m, size: (($size | text | tonumber) * 512)}
++ nvme_product($c; $m)
 + ($firmware | split("\n")[0] // "" | named("firmware"))
 + ($transport | split("\n")[0] // "" | named("transport"))
 + {queue: ($queue | split("\n")
