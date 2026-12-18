@@ -243,3 +243,11 @@ short. kvcache-bench tells the two apart in `failures.json`.
 - Not done: other kernels than the vendor's, which need NVIDIA's
   modules built for them, and a guest with the GPU passed through,
   whose family and system exist and have never run with a GPU.
+- Server phase percentiles: `kvcache-bench` currently scrapes only
+  `_sum` and `_count` from vLLM's Prometheus `/metrics` endpoint, so
+  `tasks/kvcache/files/metrics.jq` emits only `server_queue_mean`,
+  `server_prefill_mean`, and `server_decode_mean`. Preserve the
+  `vllm:request_{queue,prefill,decode}_time_seconds_bucket` deltas in
+  `kvcache-bench` so `tasks/kvcache/record` can emit P50/P95/P99
+  metrics and `krecord` histograms for the server phases to match
+  client-side `ttft_*` and `latency_*`.
