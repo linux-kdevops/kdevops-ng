@@ -134,3 +134,31 @@ parent systemd slice.
   `compaction:mm_compaction_{begin,end,migratepages,try_to_compact_pages}`
   (`include/trace/events/compaction.h`), paired with the kernel
   `unusable_index` and `extfrag_index` snapshots above.
+
+### TLB geometry and cost analysis
+
+`kmon perf_stat` already records `dTLB-{loads,load-misses,stores,store-misses}`,
+`iTLB-{loads,load-misses}`, their miss percentages, and ARMv8 PMUv3
+`l2d_tlb`, `l2d_tlb_refill`, `dtlb_walk`, and `itlb_walk` counts where
+exposed. Following Mel Gorman's TLB analysis
+([LWN 379748](https://lwn.net/Articles/379748/)), three pieces remain open:
+
+- Static TLB geometry and reach (`machine.tlb`): `krecords` captures CPU
+  cache sizes (`machine.caches`) but no TLB topology. Capture L1 iTLB,
+  L1 dTLB, and L2 STLB entry counts, associativity, and supported page
+  sizes (4 KiB, 2 MiB, 1 GiB) on x86 via `cpuid` (leaves `0x02`/`0x18` on
+  Intel, `0x80000005`/`0x80000006`/`0x80000019` on AMD, or `x86info -c`),
+  so `kresults` can compute TLB reach per page size and compare it against
+  the run's peak memory and resident THP/mTHP footprint.
+- Page-table walk cycle cost and per-page-size walks: extend `kmon
+  perf_stat` with architecture-specific PMU events where exposed under
+  `/sys/bus/event_source/devices/*/events/`, specifically x86 walk cycles
+  (`dtlb_load_misses.walk_active`, `dtlb_store_misses.walk_active`,
+  `itlb_misses.walk_active`), STLB hit versus walk splits, and
+  per-page-size walk counts (`walk_completed_{4k,2m_4m,1g}`), so reports
+  can express TLB cost as a share of total CPU cycles rather than raw miss
+  counts alone.
+- TLB shootdowns: track `/proc/vmstat` `nr_tlb_remote_flush` and
+  `nr_tlb_remote_flush_received` (or `/proc/interrupts` `TLB` deltas on
+  x86) in `kmon vmstat` so THP collapse, compaction, and `munmap`
+  shootdown overhead is visible beside hardware TLB misses.
