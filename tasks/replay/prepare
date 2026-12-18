@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/replay/prepare --output DIR --unit NAME [--device PATH] [--monitor LIST]
+## Usage: tasks/replay/prepare --output DIR --unit NAME [--device PATH] [--monitor LIST] [--max-sectors-kb N]
 ##
 ## Prepare DIR and the runtime environment for a monitored run of
 ## tasks/replay/syscall under unit NAME: capture machine and optional
@@ -13,7 +13,7 @@
 ##       --monitor vmstat+buddyinfo+syscall_monitor+nvme_tp_monitor
 set -o errexit -o nounset -o pipefail
 usage() { sed --quiet 's/^## \{0,1\}//p' "$0" >&2 && exit 2; }
-output='' run='' device='' monitor=''
+output='' run='' device='' monitor='' max_sectors_kb=''
 while [ $# -gt 0 ]; do
 	case $1 in
 	--output)
@@ -34,6 +34,11 @@ while [ $# -gt 0 ]; do
 	--monitor)
 		[ $# -ge 2 ] || usage
 		monitor=$2
+		shift 2
+		;;
+	--max-sectors-kb)
+		[ $# -ge 2 ] || usage
+		max_sectors_kb=$2
 		shift 2
 		;;
 	*) usage ;;
@@ -93,6 +98,10 @@ if [ -n "$device" ]; then
 		name=$(basename "$path")
 		if [ -f "/sys/class/block/$name/partition" ]; then
 			name=$(basename "$(dirname "$(readlink --canonicalize "/sys/class/block/$name")")")
+		fi
+		if [ -n "$max_sectors_kb" ]; then
+			[ "$EUID" -eq 0 ] || fail "--max-sectors-kb requires root"
+			printf '%s\n' "$max_sectors_kb" >"/sys/class/block/$name/queue/max_sectors_kb"
 		fi
 		mkdir --verbose "$output/device"
 		echo "$name" >"$output/device/name"

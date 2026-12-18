@@ -29,6 +29,32 @@ params:
         description: >-
           The device the job writes to, and overwrites: by default the
           first namespace of QEMU's NVMe controller.
+      mdts:
+        type: string
+        default: ""
+        description: >-
+          Optional QEMU device.nvme0.mdts property
+          (https://www.qemu.org/docs/master/system/devices/nvme.html).
+      file:
+        type: string
+        default: ""
+        description: >-
+          Optional QEMU drive.nvme0-ns0.file backing image path
+          (https://www.qemu.org/docs/master/system/qemu-block-drivers.html).
+      aio:
+        type: string
+        default: ""
+        description: Optional QEMU backing drive aio mode (threads or io_uring).
+      cache:
+        type: string
+        default: ""
+        description: Optional QEMU backing drive cache mode (none, unsafe, writeback).
+      null_co:
+        type: string
+        default: ""
+        description: >-
+          Optional size (e.g. 4G) for an extra null-co NVMe namespace at
+          nsid=3 (/dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme0_3).
       samples:
         type: array
         items: {type: integer}
@@ -55,6 +81,20 @@ handler_on:
         expected: "true"
 
 steps:
+  - id: nvme_geometry
+    run: >-
+      tasks/qemu-system/nvme-geometry --machine "${machine}"
+      --mdts "${mdts}" --file "${file}" --aio "${aio}" --cache "${cache}"
+      --null-co "${null_co}"
+    preconditions:
+      - condition: "${machine}"
+        expected: .host
+        negate: true
+      - condition: "${mdts}${file}${aio}${cache}${null_co}"
+        expected: "re:.+"
+    continue_on:
+      skipped: true
+
   - id: qemu_system_start
     run: tasks/qemu-system/start --machine "${machine}"
     preconditions:

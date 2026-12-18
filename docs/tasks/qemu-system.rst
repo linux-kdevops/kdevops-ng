@@ -197,6 +197,80 @@ change: a guest that boots a tree's kernel, the same guest with an NVMe
 namespace, and the same guest with a card on a segment that guests share
 (:doc:`/getting-started/guest`).
 
+:src:`nvme-geometry <tasks/qemu-system/nvme-geometry>` writes a drop-in
+for a machine's first NVMe controller and namespaces. Every option and
+Dagu parameter keeps the upstream QEMU property name 1:1 so anyone who
+knows QEMU's ``nvme``, ``nvme-ns``, and ``drive`` options can read the
+target directly:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Option / Dagu param
+     - QEMU drop-in property
+   * - ``--mdts`` / ``mdts``
+     - ``device.nvme0.mdts``
+   * - ``--logical-block-size`` / ``logical_block_size``
+     - ``device.ns0.logical_block_size``
+   * - ``--physical-block-size`` / ``physical_block_size``
+     - ``device.ns0.physical_block_size``
+   * - ``--file`` / ``file``
+     - ``drive.nvme0-ns0.file`` (created 1 GiB sparse if missing)
+   * - ``--aio`` / ``aio``
+     - ``drive.nvme0-ns0.aio`` (``threads`` or ``io_uring``)
+   * - ``--cache`` / ``cache``
+     - ``drive.nvme0-ns0.cache.direct`` and ``cache.no-flush``
+   * - ``--null-co`` / ``null_co``
+     - ``blockdev=driver=null-co`` + ``nvme-ns`` at ``nsid=3``
+       (``/dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme0_3``)
+
+On stock QEMU, set ``file=/dev/shm/NAME-ns0.raw`` with ``cache=unsafe``
+(or a host ``brd`` block device ``file=/dev/ram0`` with ``cache=none``)
+alongside ``aio=io_uring`` to bypass host SSD and ``dm-crypt``
+bottlenecks on real-filesystem replays where ``null-co`` cannot hold
+filesystem state.
+
+Measuring vCPU, main-loop, and IOThread saturation
+--------------------------------------------------
+
+A machine's systemd unit (``qemu-system@NAME.service``) reports combined
+CPU time across all threads in the QEMU cgroup, which hides whether the
+guest vCPUs (``CPU N/KVM``), QEMU's main loop thread (``qemu-system-*``,
+where upstream QEMU's NVMe controller runs), or QEMU IOThreads
+(``IO <id>``, used by devices such as ``virtio-blk`` and ``virtio-scsi``)
+saturated first. Because the caller owns the QEMU process, separate them
+without root by sampling per-thread CPU usage from ``top -H`` or
+``/proc/<pid>/task/<tid>/stat`` on the host while the workload runs:
+
+.. code-block:: sh
+
+   pid=$(systemctl --user show --property=MainPID --value qemu-system@NAME.service)
+   top -H -b -n 2 -d 1 -p "$pid" | awk '/^top -/{c++} c==2{
+     if ($12 == "IO") { io_sum += $9; if ($9 > io_max) io_max = $9 }
+     else if ($12 == "CPU") { cpu_sum += $9; if ($9 > cpu_max) cpu_max = $9 }
+     else if ($12 ~ /^qemu-system-/) { main_cpu += $9 }
+   } END {
+     printf "vCPU_max=%.0f%% vCPU_sum=%.0f%% | main=%.0f%% | IO_max=%.0f%% IO_sum=%.0f%%\n",
+       cpu_max, cpu_sum, main_cpu, io_max, io_sum
+   }'
+
+Read the split together with guest CPU usage (``/proc/stat`` or
+``mpstat -P ALL 1`` inside the guest):
+
+- ``main`` near 100% while ``vCPU_max`` is below 80%: QEMU's main loop
+  thread (which handles upstream NVMe I/O) is saturated.
+- ``IO_max`` near 100% while ``vCPU_max`` is below 80%: a QEMU IOThread
+  (``IO <id>``) is saturated.
+- ``vCPU_max`` near 100% while ``main`` and ``IO_max`` stay below 100%:
+  the guest vCPU is the limiter and QEMU's I/O threads still have headroom.
+- All below 80%: host backing storage, queue depth, or host-kernel
+  contention is the limiter.
+
+The ``fio`` family pins machines to four host CPUs (``CPUAffinity=2-5``).
+When raising ``smp`` above two, widen ``CPUAffinity`` in a drop-in so
+vCPUs, the main loop, and any QEMU IOThreads each get dedicated physical
+cores without SMT contention.
+
 qemu-system-generator's `usage pages`_ cover the rest: freezing a
 machine, starting machines at login, and removing a machine.
 

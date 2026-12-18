@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/qemu-system/nvme-geometry --machine NAME [--mdts N] [--logical-block-size N] [--physical-block-size N]
+## Usage: tasks/qemu-system/nvme-geometry --machine NAME [--mdts N] [--logical-block-size N] [--physical-block-size N] [--file PATH] [--aio MODE] [--cache MODE] [--null-co SIZE]
 ##
-## Write a QEMU drop-in for NAME that sets the first NVMe controller's
-## mdts and/or its first namespace's logical and physical block sizes
-## (https://www.qemu.org/docs/master/system/devices/nvme.html):
+## Write a QEMU drop-in for NAME configuring the first NVMe controller's
+## mdts, block sizes, backing drive (file/aio/cache), and optional null-co
+## namespace at nsid=3 (https://www.qemu.org/docs/master/system/devices/nvme.html):
 ##
 ##   tasks/qemu-system/nvme-geometry --machine fio-replay \
-##       --mdts 7 --logical-block-size 512 --physical-block-size 512
+##       --mdts 16 --logical-block-size 4096 --physical-block-size 4096 \
+##       --aio io_uring --cache none --null-co 4G
 set -o errexit -o nounset -o pipefail
 usage() { sed --quiet 's/^## \{0,1\}//p' "$0" >&2 && exit 2; }
-machine='' mdts='' lbs='' pbs=''
+machine='' mdts='' lbs='' pbs='' file='' aio='' cache='' null_co=''
 while [ $# -gt 0 ]; do
 	case $1 in
 	--machine)
@@ -33,21 +34,81 @@ while [ $# -gt 0 ]; do
 		pbs=$2
 		shift 2
 		;;
+	--file)
+		[ $# -ge 2 ] || usage
+		file=$2
+		shift 2
+		;;
+	--aio)
+		[ $# -ge 2 ] || usage
+		aio=$2
+		shift 2
+		;;
+	--cache)
+		[ $# -ge 2 ] || usage
+		cache=$2
+		shift 2
+		;;
+	--null-co)
+		[ $# -ge 2 ] || usage
+		null_co=$2
+		shift 2
+		;;
 	*) usage ;;
 	esac
 done
 [ -n "$machine" ] || usage
-[ -n "$mdts" ] || [ -n "$lbs" ] || [ -n "$pbs" ] || usage
+[ -n "$mdts" ] || [ -n "$lbs" ] || [ -n "$pbs" ] || [ -n "$file" ] || [ -n "$aio" ] || [ -n "$cache" ] || [ -n "$null_co" ] || usage
 config=${XDG_CONFIG_HOME:-$HOME/.config}/qemu/systemd/$machine.qemu.d
 drop_in=$config/20-nvme-geometry.conf
 
 PS4='$ ' && set -o xtrace
 mkdir --parents --verbose "$config"
+if [ -n "$file" ]; then
+	case $file in
+	/dev/*)
+		if [ ! -b "$file" ] || [ ! -r "$file" ] || [ ! -w "$file" ]; then
+			printf 'error: %s must be a readable and writable block device\n' "$file" >&2
+			exit 1
+		fi
+		;;
+	*)
+		if [ ! -e "$file" ]; then
+			mkdir --parents --verbose "$(dirname "$file")"
+			truncate --size=1G "$file"
+		fi
+		;;
+	esac
+fi
 {
 	printf '# SPDX-License-Identifier: copyleft-next-0.3.1\n\n[QEMU]\n'
 	[ -z "$mdts" ] || printf 'set=device.nvme0.mdts=%s\n' "$mdts"
 	[ -z "$lbs" ] || printf 'set=device.ns0.logical_block_size=%s\n' "$lbs"
 	[ -z "$pbs" ] || printf 'set=device.ns0.physical_block_size=%s\n' "$pbs"
+	[ -z "$file" ] || printf 'set=drive.nvme0-ns0.file=%s\n' "$file"
+	[ -z "$aio" ] || printf 'set=drive.nvme0-ns0.aio=%s\n' "$aio"
+	case $cache in
+	'') ;;
+	none)
+		printf 'set=drive.nvme0-ns0.cache.direct=on\n'
+		printf 'set=drive.nvme0-ns0.cache.no-flush=off\n'
+		;;
+	unsafe)
+		printf 'set=drive.nvme0-ns0.cache.direct=off\n'
+		printf 'set=drive.nvme0-ns0.cache.no-flush=on\n'
+		;;
+	writeback)
+		printf 'set=drive.nvme0-ns0.cache.direct=off\n'
+		printf 'set=drive.nvme0-ns0.cache.no-flush=off\n'
+		;;
+	*) usage ;;
+	esac
+	if [ -n "$null_co" ]; then
+		null_bytes=$(numfmt --from=iec "$null_co")
+		printf 'blockdev=driver=null-co,node-name=nvme0-null,size=%s,read-zeroes=off\n' "$null_bytes"
+		printf 'device=nvme-ns,id=ns2,drive=nvme0-null,bus=nvme0,nsid=3,logical_block_size=%s,physical_block_size=%s\n' \
+			"${lbs:-4096}" "${pbs:-4096}"
+	fi
 } >"$drop_in.new"
 mv --force --verbose "$drop_in.new" "$drop_in"
 systemctl --user start qemu-system-generator.service
