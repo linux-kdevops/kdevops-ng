@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: copyleft-next-0.3.1
 #
 # Installs kmon, kmon-pagetypeinfo, monitor units and capability-bearing
-# copies of ebpf-syscall, nvme, dmidecode and perf under ~/.local
+# copies of ebpf-syscall, nvme, dmidecode, perf and lspci under ~/.local
 # (UAPI.9) unless prefix says otherwise:
 #
 #   make --directory=monitors install
@@ -9,6 +9,7 @@
 #   make --directory=monitors install-nvme
 #   make --directory=monitors install-dmidecode
 #   make --directory=monitors install-perf
+#   make --directory=monitors install-lspci
 #   sudo make --directory=monitors install-caps
 
 SUDO_HOME := $(if $(filter-out root,$(SUDO_USER)),$(shell getent passwd -- "$(SUDO_USER)" 2>/dev/null | cut --delimiter=: --fields=6))
@@ -22,10 +23,12 @@ ebpfdir ?= $(libdir)/ebpf-syscall/bin
 nvmedir ?= $(libdir)/nvme-cli/bin
 dmidecodedir ?= $(libdir)/dmidecode/bin
 perfdir ?= $(libdir)/perf/bin
+lspcidir ?= $(libdir)/pciutils/bin
 EBPF_OUT ?= $(USER_HOME)/.local/state/knix/build/ebpf-syscall
 NVME_SRC ?= $(shell printf '%s\n' "$$PATH:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/run/current-system/sw/bin" | tr ':' '\n' | grep -Fxv "$(bindir)" | grep -Fxv "$(nvmedir)" | while IFS= read -r d; do [ -x "$$d/nvme" ] && printf '%s\n' "$$d/nvme" && break; done)
 DMIDECODE_SRC ?= $(shell printf '%s\n' "$$PATH:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/run/current-system/sw/bin" | tr ':' '\n' | grep -Fxv "$(bindir)" | grep -Fxv "$(dmidecodedir)" | while IFS= read -r d; do [ -x "$$d/dmidecode" ] && printf '%s\n' "$$d/dmidecode" && break; done)
 PERF_SRC ?= $(shell printf '%s\n' "$$PATH:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/run/current-system/sw/bin" | tr ':' '\n' | grep -Fxv "$(bindir)" | grep -Fxv "$(perfdir)" | while IFS= read -r d; do [ -x "$$d/perf" ] && printf '%s\n' "$$d/perf" && break; done)
+LSPCI_SRC ?= $(shell printf '%s\n' "$$PATH:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/run/current-system/sw/bin" | tr ':' '\n' | grep -Fxv "$(bindir)" | grep -Fxv "$(lspcidir)" | while IFS= read -r d; do [ -x "$$d/lspci" ] && printf '%s\n' "$$d/lspci" && break; done)
 
 CC ?= cc
 CFLAGS ?= -O2 -Wall -Wextra
@@ -113,6 +116,17 @@ install-perf:
 	*) printf '%s\n' "$$src" >"$(DESTDIR)$(libdir)/perf/version" ;; \
 	esac
 
+install-lspci:
+	@test -x "$(LSPCI_SRC)" || { echo "LSPCI_SRC=$(LSPCI_SRC) is not executable: install pciutils first" >&2; exit 1; }
+	$(INSTALL) --directory --verbose "$(DESTDIR)$(bindir)" "$(DESTDIR)$(lspcidir)" "$(DESTDIR)$(libdir)/pciutils"
+	$(INSTALL) --verbose --mode=0755 --target-directory="$(DESTDIR)$(lspcidir)" "$(LSPCI_SRC)"
+	ln --symbolic --force --verbose "$(lspcidir)/lspci" "$(DESTDIR)$(bindir)/lspci"
+	src=$$(realpath "$(LSPCI_SRC)"); \
+	case "$$src" in \
+	/nix/store/*) printf '%s\n' "$$src" | cut --delimiter=/ --fields=1-4 >"$(DESTDIR)$(libdir)/pciutils/version" ;; \
+	*) printf '%s\n' "$$src" >"$(DESTDIR)$(libdir)/pciutils/version" ;; \
+	esac
+
 install-caps:
 	$(SETCAP) cap_dac_read_search=ep "$(DESTDIR)$(bindir)/kmon-pagetypeinfo"
 	if [ -d "$(DESTDIR)$(ebpfdir)" ]; then \
@@ -126,6 +140,7 @@ install-caps:
 	if [ -x "$(DESTDIR)$(nvmedir)/nvme" ]; then $(SETCAP) cap_dac_read_search,cap_sys_admin=ep "$(DESTDIR)$(nvmedir)/nvme"; fi
 	if [ -x "$(DESTDIR)$(dmidecodedir)/dmidecode" ]; then $(SETCAP) cap_dac_read_search=ep "$(DESTDIR)$(dmidecodedir)/dmidecode"; fi
 	if [ -x "$(DESTDIR)$(perfdir)/perf" ]; then $(SETCAP) cap_perfmon,cap_dac_read_search=ep "$(DESTDIR)$(perfdir)/perf"; fi
+	if [ -x "$(DESTDIR)$(lspcidir)/lspci" ]; then $(SETCAP) cap_sys_admin=ep "$(DESTDIR)$(lspcidir)/lspci"; fi
 
 uninstall-ebpf:
 	set -e; for bin in $(EBPF_BINS) $(EBPF_USER_BINS); do \
@@ -153,7 +168,13 @@ uninstall-perf:
 	rmdir --ignore-fail-on-non-empty "$(DESTDIR)$(perfdir)" \
 		"$(DESTDIR)$(libdir)/perf" 2>/dev/null || true
 
-uninstall: uninstall-ebpf uninstall-nvme uninstall-dmidecode uninstall-perf
+uninstall-lspci:
+	rm --force --verbose "$(DESTDIR)$(bindir)/lspci" "$(DESTDIR)$(lspcidir)/lspci" \
+		"$(DESTDIR)$(libdir)/pciutils/version"
+	rmdir --ignore-fail-on-non-empty "$(DESTDIR)$(lspcidir)" \
+		"$(DESTDIR)$(libdir)/pciutils" 2>/dev/null || true
+
+uninstall: uninstall-ebpf uninstall-nvme uninstall-dmidecode uninstall-perf uninstall-lspci
 	rm --force --verbose "$(DESTDIR)$(bindir)/kmon" \
 		"$(DESTDIR)$(bindir)/kmon-pagetypeinfo"
 	set -e; for unit in $(notdir $(UNITS)); do \
@@ -163,4 +184,4 @@ uninstall: uninstall-ebpf uninstall-nvme uninstall-dmidecode uninstall-perf
 clean:
 	rm --force kmon-pagetypeinfo
 
-.PHONY: all install install-ebpf install-nvme install-dmidecode install-perf install-caps uninstall uninstall-ebpf uninstall-nvme uninstall-dmidecode uninstall-perf clean
+.PHONY: all install install-ebpf install-nvme install-dmidecode install-perf install-lspci install-caps uninstall uninstall-ebpf uninstall-nvme uninstall-dmidecode uninstall-perf uninstall-lspci clean

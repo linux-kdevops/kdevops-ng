@@ -215,6 +215,7 @@
               pkgs.nvme-cli
               pkgs.dmidecode
               pkgs.perf
+              pkgs.pciutils
               knix.packages.${pkgs.stdenv.hostPlatform.system}.lorefetch
               knix.packages.${pkgs.stdenv.hostPlatform.system}.kvcache-bench
               # fio with io_uring, which nixpkgs builds without.

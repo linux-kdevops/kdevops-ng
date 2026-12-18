@@ -191,8 +191,9 @@ Install the build prerequisites:
 
 Build and install ``kmon``, ``kmon-pagetypeinfo``, the shared units, the eBPF
 monitors, ``nvme`` (when ``nvme_smart_log`` is used), ``dmidecode`` (for
-rootless DIMM memory facts), and ``perf`` (when ``perf_stat`` is used) under
-``~/.local/``, and preview the capability commands:
+rootless DIMM memory facts), ``perf`` (when ``perf_stat`` is used), and
+``lspci`` (for rootless PCIe MPS and MRRS capabilities) under ``~/.local/``,
+and preview the capability commands:
 
 .. code-block:: console
    :class: cmd-host
@@ -202,6 +203,7 @@ rootless DIMM memory facts), and ``perf`` (when ``perf_stat`` is used) under
    $ make --directory=monitors install-nvme
    $ make --directory=monitors install-dmidecode
    $ make --directory=monitors install-perf
+   $ make --directory=monitors install-lspci
    $ make --directory=monitors --dry-run install-caps
 
 Grant file capabilities once as root:
@@ -227,10 +229,11 @@ Reload the user service manager:
    capabilities to ``python3``. The kernel clears file capabilities if a binary
    is overwritten.
 
-``install-ebpf``, ``install-nvme``, ``install-dmidecode``, and ``install-perf``
-place capability-bearing copies under ``~/.local/lib/TOOL/bin/`` with symlinks
-in ``~/.local/bin/`` and write a ``version`` file beside ``bin/`` so
-:src:`tasks/krecords/files/tools` records each tool's build provenance.
+``install-ebpf``, ``install-nvme``, ``install-dmidecode``, ``install-perf``
+and ``install-lspci`` place capability-bearing copies under
+``~/.local/lib/TOOL/bin/`` with symlinks in ``~/.local/bin/`` and write a
+``version`` file beside ``bin/`` so :src:`tasks/krecords/files/tools` records
+each tool's build provenance.
 
 Verify the installation without :cmd:`sudo`:
 
@@ -245,6 +248,7 @@ Verify the installation without :cmd:`sudo`:
    $ nvme --version
    $ dmidecode --type memory | head --lines=5
    $ perf --version
+   $ lspci --version
 
 To remove the installed binaries, units and symlinks:
 
