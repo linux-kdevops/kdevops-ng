@@ -22,6 +22,55 @@ that the host runs. Only a host with `Nix`_ runs these tasks. Nix builds vLLM,
 `LMCache`_ and ``kvcache-bench``, which knix ships. The host provides only the
 GPU's driver.
 
+Inference phases and KV-cache offload
+=====================================
+
+Every turn in vLLM passes through three phases:
+
+``queue``
+   Time the turn waits in vLLM's scheduler before execution starts
+   (``server_queue_mean``).
+
+``prefill``
+   Forward pass over the input prompt tokens to produce the first output token
+   (``server_prefill_mean``). Queue time plus prefill time makes up time to
+   first token (``ttft_*``, ``server_ttft_mean``). When a prompt's prefix is
+   already in GPU memory, vLLM reuses its KV tensors and prefills only the
+   uncached suffix (``prefix_cache_hit_ratio``).
+
+``decode``
+   Autoregressive generation of output tokens one by one, up to
+   ``KVBENCH_MAX_TOKENS`` (``server_decode_mean``).
+
+LMCache arranges KV storage in three tiers: GPU memory (vLLM's prefix cache),
+host memory (L1, used by ``lmcache`` and ``lmcache-fs``), and a filesystem
+directory ``l2`` on a block device (L2, used by ``lmcache-fs``). LMCache groups
+consecutive tokens into fixed-size KV-cache chunks (256 tokens by default). A
+chunk's size in bytes depends on the model's layers, KV heads, head dimension
+and element size: for ``Qwen/Qwen3-14B`` (40 layers, 2 K/V tensors, 8 KV heads,
+128 head dimension, 2 B BF16, or 160 KiB per token), one 256-token chunk is
+40 MiB.
+
+Storage I/O under ``lmcache-fs`` happens around ``prefill``:
+
+Retrieve (SSD read)
+   Runs at the start of ``prefill``, on the critical path of time to first
+   token. After a turn leaves ``queue``, vLLM checks GPU memory first. For any
+   chunk that missed GPU memory (for example after eviction under high
+   concurrency), LMCache checks host memory (L1) and then reads the chunk file
+   from ``l2`` (L2) into host memory and GPU memory so the GPU skips
+   recomputing those tokens. When the active working set fits in GPU memory,
+   ``lmcache_hit_ratio`` stays at 0 and ``l2`` sees no read-back.
+
+Offload (SSD write)
+   Runs after ``prefill`` computes new KV chunks (and when ``decode`` completes
+   a new full chunk if decode caching is enabled). LMCache copies the chunks
+   from GPU memory to host memory (L1), and background writer threads flush
+   each chunk to ``l2`` as a temporary ``O_DIRECT`` file and atomically rename
+   it into place by content hash. Offload runs asynchronously while the GPU
+   moves on to ``decode``; writes do not stall a turn's decode directly, but
+   they still consume host CPU, PCIe and NVMe bandwidth.
+
 Install vLLM and kvcache-bench
 ==============================
 
