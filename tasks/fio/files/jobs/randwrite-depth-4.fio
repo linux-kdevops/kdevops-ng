@@ -7,7 +7,7 @@
 
 [global]
 readwrite=randwrite
-blocksize=${IU}
+blocksize=${OPTIMAL_IO_SIZE}
 ioengine=io_uring
 iodepth=4
 direct=1
@@ -15,7 +15,7 @@ direct=1
 invalidate=0
 ; A map of the blocks written would end the job at one pass.
 norandommap
-numjobs=${QUEUES}
+numjobs=${MQ_QUEUES}
 group_reporting
 time_based
 

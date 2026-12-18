@@ -18,7 +18,7 @@ direct=1
 invalidate=0
 norandommap
 randrepeat=0
-numjobs=${QUEUES}
+numjobs=${MQ_QUEUES}
 group_reporting
 time_based
 

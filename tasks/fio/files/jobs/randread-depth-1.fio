@@ -6,14 +6,14 @@
 
 [global]
 readwrite=randread
-blocksize=${IU}
+blocksize=${OPTIMAL_IO_SIZE}
 ioengine=io_uring
 iodepth=1
 direct=1
 ; Direct I/O passes the page cache, whose flush needs CAP_SYS_ADMIN.
 invalidate=0
 norandommap
-numjobs=${QUEUES}
+numjobs=${MQ_QUEUES}
 group_reporting
 time_based
 

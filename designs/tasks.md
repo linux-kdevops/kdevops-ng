@@ -200,11 +200,11 @@ the file (`designs/units.md`, 8). An argument array in the task,
     `--profile` and `--family`, and the task picks a file by it.
   No task reads in one option what another names: a machine's name says
   nothing of the group it runs. Measured host or device facts injected
-  into a job file (such as `QUEUES`, `IU`, `MDTS`, `REGION` and `BATCH`
-  for fio) name the hardware or derived property rather than the job
-  option that consumes them; a variable that only carries a tool's own
-  option keeps that option's name, as `FILENAME` does for fio's
-  `--filename`.
+  into a job file (such as `MQ_QUEUES`, `OPTIMAL_IO_SIZE`,
+  `MAX_HW_SECTORS_BYTES`, `REGION` and `BATCH` for fio) name the sysfs
+  attribute or derived property rather than the job option that consumes
+  them; a variable that only carries a tool's own option keeps that
+  option's name, as `FILENAME` does for fio's `--filename`.
 - I2. A task takes from the environment only what exists without
   kdevops-ng. One kind is a variable its tool reads
   that says what to build or check, under the tool's name, as kbuild reads

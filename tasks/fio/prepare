@@ -108,7 +108,8 @@ done
 PATH=$HOME/.local/bin:/usr/local/bin:$PATH "$krecords/device" "$aux_path/device" "$name"
 iu=$(<queue/optimal_io_size)
 [ "$iu" -ne 0 ] || iu=$(<queue/physical_block_size)
-printf 'FILENAME=/dev/%s\nIU=%s\nMDTS=%s\n' "$name" "$iu" "$((hw * 1024))" >"$aux_path/environment"
+printf 'FILENAME=/dev/%s\nOPTIMAL_IO_SIZE=%s\nMAX_HW_SECTORS_BYTES=%s\n' \
+	"$name" "$iu" "$((hw * 1024))" >"$aux_path/environment"
 dev=$(<dev)
 watched() {
 	if [ -d /run/udev/watch ]; then
@@ -122,8 +123,8 @@ if watched; then
 	fail "udev watches $name and reads it each time fio closes it: give it OPTIONS+=\"nowatch\" (docs/getting-started/requirements.rst)"
 fi
 bs=$(sed --quiet --regexp-extended 's/^(blocksize|bs)=//p' "$job")
-bs=${bs/\$\{IU\}/$iu}
-bs=${bs/\$\{MDTS\}/$((hw * 1024))}
+bs=${bs/\$\{OPTIMAL_IO_SIZE\}/$iu}
+bs=${bs/\$\{MAX_HW_SECTORS_BYTES\}/$((hw * 1024))}
 [ -z "$bs" ] || bs=$(numfmt --from=iec "${bs^^}")
 batch=0
 [ -z "$bs" ] || batch=$((hw * 1024 / bs))
@@ -141,7 +142,7 @@ if grep --quiet '^atomic=1' "$job" && [ -n "$bs" ]; then
 fi
 queues=$(find "/sys/class/block/$counters/mq" -mindepth 1 -maxdepth 1 -type d | wc --lines)
 region_mib=$(($(<size) / 2048 / queues))
-printf 'QUEUES=%s\nREGION=%s\n' "$queues" "$((region_mib * 1048576))" \
+printf 'MQ_QUEUES=%s\nREGION=%s\n' "$queues" "$((region_mib * 1048576))" \
 	>>"$aux_path/environment"
 cp --verbose "/sys/class/block/$counters/stat" "$aux_path/stat.before"
 basename "$(realpath "/sys/class/block/$counters/device")" >"$aux_path/device/controller"

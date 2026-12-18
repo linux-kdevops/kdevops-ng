@@ -160,7 +160,7 @@ The device is not named in a job file. :src:`start <tasks/fio/start>`
 takes it as ``--filename``, fio's own option, and fio applies an option of
 its command line to every job of the file. fio expands ``${BATCH}`` of
 ``atomic-write-max`` from its environment and, in the depth jobs,
-``${QUEUES}`` and ``${REGION}``, the device's hardware queues and the
+``${MQ_QUEUES}`` and ``${REGION}``, the device's hardware queues and the
 bytes of the device to each. The device is therefore chosen when the
 job runs. A job file that holds the comment ``; queue/nomerges=2`` runs
 with that value in the device's ``queue/nomerges``, and any other with
@@ -237,7 +237,7 @@ A start is one sample. Its files replace the files of the start before:
    ├── warm-up      what fio printed of the job's warm-up, where it has one
    ├── stdout       what fio printed of the run, its JSON document
    ├── stderr       its warnings and errors, and the unit's last lines
-   ├── environment  FILENAME for the command, and IU as the job reads it
+   ├── environment  FILENAME for the command, and sysfs facts for the job
    ├── before.log   what before did, and after.log what after did
    ├── machine/     the processors and memory of the machine
    ├── device/      the device the job ran on
@@ -261,8 +261,12 @@ fio. Two of them are:
 - ``FILENAME``, the kernel's name for the device. The task runs fio with
   ``--filename=/dev/NAME``, so fio and the record see no serial number of
   a link of ``/dev/disk/by-id``.
-- ``IU``, the device's indirection unit: its optimal I/O size, or else its
-  physical block size. ``precondition`` writes in blocks of this size.
+- ``OPTIMAL_IO_SIZE``, the device's ``queue/optimal_io_size`` (falling
+  back to ``queue/physical_block_size``). ``precondition`` writes in
+  blocks of this size.
+- ``MAX_HW_SECTORS_BYTES``, the device's ``queue/max_hw_sectors_kb`` in
+  bytes.
+- ``MQ_QUEUES``, the count of hardware queues under ``mq/``.
 
 After fio ends, :src:`tasks/fio/start` keeps the post-run counters. The task
 runs both scripts from your checkout. When the task runs as a unit,

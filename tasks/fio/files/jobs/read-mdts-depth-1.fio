@@ -6,13 +6,13 @@
 
 [global]
 readwrite=read
-blocksize=${MDTS}
+blocksize=${MAX_HW_SECTORS_BYTES}
 ioengine=io_uring
 iodepth=1
 direct=1
 ; Direct I/O passes the page cache, whose flush needs CAP_SYS_ADMIN.
 invalidate=0
-numjobs=${QUEUES}
+numjobs=${MQ_QUEUES}
 size=${REGION}
 offset_increment=${REGION}
 group_reporting

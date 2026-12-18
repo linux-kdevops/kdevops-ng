@@ -13,7 +13,7 @@ iodepth_batch_complete_min=${BATCH}
 direct=1
 ; Direct I/O passes the page cache, whose flush needs CAP_SYS_ADMIN.
 invalidate=0
-numjobs=${QUEUES}
+numjobs=${MQ_QUEUES}
 size=${REGION}
 offset_increment=${REGION}
 group_reporting
