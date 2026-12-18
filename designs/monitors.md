@@ -84,3 +84,53 @@ parent systemd slice.
   only residual fragmentation and file page cache; add a periodic `kmon`
   sampler for peak in-flight gauges or post-compaction settle snapshots if a
   transient suite needs them.
+
+### Buddy allocator and fragmentation
+
+- Optional `buddyinfo` metrics for SQL queries: `kresults` derives per-order
+  free bytes, byte share, and RAM budget directly from
+  `buddyinfo_free_blocks_{before,after}`. If those figures need to be queried
+  through `krecord query` without reading histograms, add
+  `buddyinfo_high_order_free_pct` or per-order byte metrics to `kmon buddyinfo
+  diff`.
+- `pagetypeinfo` budget and per-migrate-type free breakdown: `kmon
+  pagetypeinfo diff` currently parses only the bottom `Number of blocks type`
+  table as raw block counts. Parse `Page block order` (to compute pageblock
+  size in bytes) and the upper `Free pages count per migrate type` table of
+  `/proc/pagetypeinfo` so `Unmovable`, `Movable`, `Reclaimable`, and `CMA`
+  carry byte totals, share of total pageblocks, and per-order free counts in
+  `kresults`.
+- Mid-run fragmentation spikes using the kernel fragmentation indexes:
+  `buddyinfo@.service` is `Type=oneshot` and misses transient fragmentation
+  spikes that coalesce before `ExecStop=`. Add a periodic `kmon` sampler that
+  records the kernel's own per-zone, per-order fragmentation indexes from
+  `mm/vmstat.c`:
+  - `unusable_free_index()` (`/sys/kernel/debug/extfrag/unusable_index`):
+    value in `[0.000, 1.000]` giving the fraction of free pages in blocks
+    smaller than `1 << order`, `(free_pages - (free_blocks_suitable << order))
+    / free_pages` (`1.000` when `free_pages == 0`).
+  - `__fragmentation_index()` (`/sys/kernel/debug/extfrag/extfrag_index`):
+    returns `-1.000` when `free_blocks_suitable > 0`, and otherwise returns
+    `1 - (1 + free_pages / (1 << order)) / free_blocks_total` in
+    `[0.000, 1.000]`, where `0` indicates lack of memory and `1` indicates
+    external fragmentation.
+  Both debugfs files require `CONFIG_DEBUG_FS` and `CONFIG_COMPACTION`, and
+  `/sys/kernel/debug` is mode `0700` on bare-metal hosts without root. Because
+  both functions depend only on `fill_contig_page_info()` over the zone's free
+  order counts, `kmon` can read `/sys/kernel/debug/extfrag/{unusable_index,
+  extfrag_index}` where accessible or compute the exact same per-zone formulas
+  directly from `/proc/buddyinfo` snapshots without debugfs access. On exit,
+  emit trough and peak summaries (`buddyinfo_free_bytes_min`,
+  `buddyinfo_high_order_free_bytes_min`, peak `unusable_index`, and worst
+  `extfrag_index` per order) for `kresults` to render.
+- Event-driven external fragmentation and compaction tracing: legacy `kdevops`
+  (`playbooks/roles/monitoring/files/fragmentation_tracker.py`) traced
+  fallback allocations with BCC Python and a placeholder
+  `get_fragmentation_estimate()`. Port that to a CO-RE libbpf monitor in
+  `ebpf-syscall` attaching to `kmem:mm_page_alloc_extfrag`
+  (`include/trace/events/kmem.h`: `alloc_order`, `fallback_order`,
+  `alloc_migratetype`, `fallback_migratetype`, and `change_ownership` to
+  distinguish partial steals from whole-pageblock claims) and
+  `compaction:mm_compaction_{begin,end,migratepages,try_to_compact_pages}`
+  (`include/trace/events/compaction.h`), paired with the kernel
+  `unusable_index` and `extfrag_index` snapshots above.
