@@ -5,8 +5,8 @@
 ; device before a link is full, where its commands a second are short.
 
 [global]
-rw=write
-bs=512
+readwrite=write
+blocksize=512
 ioengine=io_uring
 iodepth=${BATCH}
 iodepth_batch_submit=${BATCH}

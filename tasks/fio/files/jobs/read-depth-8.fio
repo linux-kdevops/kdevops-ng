@@ -5,8 +5,8 @@
 ; device no read of its media.
 
 [global]
-rw=read
-bs=16k
+readwrite=read
+blocksize=16k
 ioengine=io_uring
 iodepth=${BATCHES_8}
 iodepth_batch_submit=${BATCH}

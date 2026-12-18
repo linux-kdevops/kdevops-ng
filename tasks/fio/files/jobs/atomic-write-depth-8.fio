@@ -6,8 +6,8 @@
 ; saturated.
 
 [global]
-rw=write
-bs=16k
+readwrite=write
+blocksize=16k
 ioengine=io_uring
 iodepth=${BATCHES_8}
 iodepth_batch_submit=${BATCH}

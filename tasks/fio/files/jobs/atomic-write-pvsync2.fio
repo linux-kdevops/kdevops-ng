@@ -7,8 +7,8 @@
 ; write it cannot merge. metrics.jq needs group_reporting.
 
 [global]
-rw=write
-bs=16k
+readwrite=write
+blocksize=16k
 ioengine=pvsync2
 atomic=1
 direct=1

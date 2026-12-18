@@ -10,8 +10,8 @@
 ; group_reporting.
 
 [atomic-verify]
-rw=randwrite
-bs=4k
+readwrite=randwrite
+blocksize=4k
 size=256m
 direct=1
 ; Direct I/O passes the page cache, whose flush needs CAP_SYS_ADMIN.

@@ -117,7 +117,7 @@ watched() {
 if watched; then
 	fail "udev watches $name and reads it each time fio closes it: give it OPTIONS+=\"nowatch\" (docs/getting-started/requirements.rst)"
 fi
-bs=$(sed --quiet 's/^bs=//p' "$job")
+bs=$(sed --quiet --regexp-extended 's/^(blocksize|bs)=//p' "$job")
 bs=${bs/\$\{IU\}/$iu}
 [ -z "$bs" ] || bs=$(numfmt --from=iec "${bs^^}")
 batch=0

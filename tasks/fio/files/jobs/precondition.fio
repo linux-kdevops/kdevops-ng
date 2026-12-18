@@ -12,8 +12,8 @@
 
 [precondition]
 ioengine=io_uring
-rw=randwrite
-bs=${IU}
+readwrite=randwrite
+blocksize=${IU}
 blockalign=${IU}
 direct=1
 ; Direct I/O passes the page cache, whose flush needs CAP_SYS_ADMIN.

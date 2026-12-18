@@ -269,10 +269,11 @@ the reason for each part.
   changed, unless a record reads the stream it writes to, which holds
   only what the tool said (R2).
 - Every option takes its long form where its tool has one, `--parents`
-  and not `-p`, in a task, a workflow, a doc and a commit message alike.
-  A developer runs a logged line again, and a long option says what it
-  does without the tool's manual. An option with no long form keeps its
-  short one, as `git -C` does.
+  and not `-p`, in a task, a workflow, a job or configuration file, a doc
+  and a commit message alike (`blocksize` and `readwrite` in `.fio` files,
+  not `bs` or `rw`). A developer reads or runs a line again, and a long
+  option says what it does without the tool's manual. An option with no
+  long form keeps its short one, as `git -C` does.
 - Where a tool has an option for the directory it works in, as
   `make --directory`, `git -C` or `meson subprojects download
   --sourcedir`, the task passes that option and does not run `cd`. Where

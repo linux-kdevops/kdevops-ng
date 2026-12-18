@@ -5,8 +5,8 @@
 ; batches merge as io_uring's do.
 
 [global]
-rw=write
-bs=16k
+readwrite=write
+blocksize=16k
 ioengine=libaio
 iodepth=32
 iodepth_batch_submit=32

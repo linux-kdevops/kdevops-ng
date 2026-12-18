@@ -4,8 +4,8 @@
 ; layer can merge: the device's stat in sysfs counts the merges.
 
 [atomic-merge]
-rw=write
-bs=16k
+readwrite=write
+blocksize=16k
 size=64k
 ioengine=io_uring
 iodepth=4

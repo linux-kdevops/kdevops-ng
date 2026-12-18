@@ -7,8 +7,8 @@
 ; queue/max_sectors_kb=16
 
 [global]
-rw=write
-bs=512
+readwrite=write
+blocksize=512
 ioengine=io_uring
 iodepth=${BATCH}
 iodepth_batch_submit=${BATCH}

@@ -5,8 +5,8 @@
 ; block never written costs the device no read of its media.
 
 [global]
-rw=randread
-bs=${IU}
+readwrite=randread
+blocksize=${IU}
 ioengine=io_uring
 iodepth=64
 direct=1

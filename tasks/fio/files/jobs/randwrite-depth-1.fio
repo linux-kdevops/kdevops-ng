@@ -6,8 +6,8 @@
 ; the device is saturated.
 
 [global]
-rw=randwrite
-bs=${IU}
+readwrite=randwrite
+blocksize=${IU}
 ioengine=io_uring
 iodepth=1
 direct=1
