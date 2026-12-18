@@ -258,7 +258,7 @@ The workflow engine owns all control flow and placement
 Two cross-cutting planes guard and explain all eleven layers:
 
 - Verification and quality gates (`scripts/`, `tests/`,
-  `flake.nix#checks`): mechanical checks (`check-style.sh`, `check.py`,
+  `checks.nix`): mechanical checks (`check-style.sh`, `check.py`,
   `check-prose.py`, `check-profiles.sh`, `pytest`, `doc8`, `ruff`,
   `pyright`, `nixfmt`, `cc -fsyntax-only`, `nix flake check`) enforce
   layer and style boundaries automatically. Local-only `pre-commit` hooks

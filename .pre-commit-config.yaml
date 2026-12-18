@@ -131,7 +131,7 @@ repos:
         name: nix flake check (--no-build)
         entry: nix flake check --no-build path:.
         language: system
-        files: '^(flake\.(nix|lock)|nix/)'
+        files: '^(flake\.(nix|lock)|checks\.nix|nix/)'
         pass_filenames: false
 
       - id: nix-flake-eval-knix
