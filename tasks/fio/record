@@ -43,7 +43,7 @@ if [ -d "$kept" ]; then
 	controller=$kept/controller
 fi
 filename=
-[ ! -f "$unit/environment" ] || filename=$(sed --quiet 's/^DEVICE=//p' "$unit/environment")
+[ ! -f "$unit/environment" ] || filename=$(sed --quiet 's/^FILENAME=//p' "$unit/environment")
 
 PS4='$ ' && set -o xtrace
 rm --recursive --force --verbose "$log"

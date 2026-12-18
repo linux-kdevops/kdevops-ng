@@ -28,7 +28,7 @@ mkdir --parents --verbose "$aux_path" "$runtime/$run"
 mapfile -t environment <"$aux_path/environment"
 if grep --quiet --line-regexp --fixed-strings '[warm-up]' "$job"; then
 	env "${environment[@]}" fio --output-format=json --section=warm-up \
-		--aux-path="$aux_path" --filename="${environment[0]#DEVICE=}" \
+		--aux-path="$aux_path" --filename="${environment[0]#FILENAME=}" \
 		--output="$aux_path/warm-up" "$job"
 	[ ! -f "$aux_path/device/counters" ] ||
 		cp --verbose "/sys/class/block/$(<"$aux_path/device/counters")/stat" \

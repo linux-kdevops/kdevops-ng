@@ -28,7 +28,7 @@ PS4='$ ' && set -o xtrace
 mapfile -t environment <"$aux_path/environment"
 status=0
 env "${environment[@]}" fio --output-format=json --section="$section" \
-	--aux-path="$aux_path" --filename="${environment[0]#DEVICE=}" "$job" |
+	--aux-path="$aux_path" --filename="${environment[0]#FILENAME=}" "$job" |
 	tee "/dev/fd/$document" || status=$?
 # A record holds fio's status, and this task's says whether fio ran.
 echo "tool: EXIT_STATUS=$status" >&2

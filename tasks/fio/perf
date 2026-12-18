@@ -22,11 +22,11 @@ job=$(realpath "$4")
 section=$(basename "$job" .fio)
 
 PS4='$ ' && set -o xtrace
-# What the job file expands, DEVICE first: the kernel's name for PATH.
+# What the job file expands, FILENAME first: the kernel's name for PATH.
 mapfile -t environment <"$aux_path/environment"
 if grep --quiet --line-regexp --fixed-strings '[warm-up]' "$job"; then
 	env "${environment[@]}" fio --output-format=json --section=warm-up \
-		--aux-path="$aux_path" --filename="${environment[0]#DEVICE=}" \
+		--aux-path="$aux_path" --filename="${environment[0]#FILENAME=}" \
 		--output="$aux_path/warm-up" "$job" >&2
 fi
 # 99 samples a second of each processor: perf's default of 4000 writes
@@ -34,7 +34,7 @@ fi
 env "${environment[@]}" perf record --all-cpus --call-graph fp --freq 99 \
 	--output "$aux_path/perf.data" --event '{cycles,instructions,ref-cycles}:S' -- \
 	fio --output-format=json --section="$section" --aux-path="$aux_path" \
-	--filename="${environment[0]#DEVICE=}" "$job"
+	--filename="${environment[0]#FILENAME=}" "$job"
 # This machine's kernel names its own symbols, so the report is made
 # here. A column for each event: a processor's seconds follow its
 # frequency, its instructions do not.

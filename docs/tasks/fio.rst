@@ -237,7 +237,7 @@ A start is one sample. Its files replace the files of the start before:
    ├── warm-up      what fio printed of the job's warm-up, where it has one
    ├── stdout       what fio printed of the run, its JSON document
    ├── stderr       its warnings and errors, and the unit's last lines
-   ├── environment  DEVICE for the command, and IU as the job reads it
+   ├── environment  FILENAME for the command, and IU as the job reads it
    ├── before.log   what before did, and after.log what after did
    ├── machine/     the processors and memory of the machine
    ├── device/      the device the job ran on
@@ -258,7 +258,7 @@ NVMe what :cmd:`nvme` ``id-ctrl`` and ``id-ns`` print. The script also
 writes ``environment``, which holds the variables that the task hands
 fio. Two of them are:
 
-- ``DEVICE``, the kernel's name for the device. The task runs fio with
+- ``FILENAME``, the kernel's name for the device. The task runs fio with
   ``--filename=/dev/NAME``, so fio and the record see no serial number of
   a link of ``/dev/disk/by-id``.
 - ``IU``, the device's indirection unit: its optimal I/O size, or else its

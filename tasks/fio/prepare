@@ -74,7 +74,7 @@ path=$(readlink --canonicalize "$device")
 mkdir --verbose "$aux_path/system.before"
 getconf CLK_TCK >"$aux_path/system.before/clk_tck"
 if [ ! -b "$path" ]; then
-	echo "DEVICE=$path" >"$aux_path/environment"
+	echo "FILENAME=$path" >"$aux_path/environment"
 	cp --verbose /proc/stat /proc/interrupts "$aux_path/system.before"
 	exit 0
 fi
@@ -108,7 +108,7 @@ done
 PATH=$HOME/.local/bin:/usr/local/bin:$PATH "$krecords/device" "$aux_path/device" "$name"
 iu=$(<queue/optimal_io_size)
 [ "$iu" -ne 0 ] || iu=$(<queue/physical_block_size)
-printf 'DEVICE=/dev/%s\nIU=%s\nMDTS=%s\n' "$name" "$iu" "$((hw * 1024))" >"$aux_path/environment"
+printf 'FILENAME=/dev/%s\nIU=%s\nMDTS=%s\n' "$name" "$iu" "$((hw * 1024))" >"$aux_path/environment"
 dev=$(<dev)
 watched() {
 	if [ -d /run/udev/watch ]; then
