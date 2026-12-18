@@ -6,7 +6,7 @@ knix
 
 The :term:`tasks <Task>` of :src:`tasks/knix` make a machine whose
 userspace is a `NixOS`_ system that `Nix`_ builds into its store from the
-flake of the :term:`checkout <Checkout>`, on `knix`_. The machine has no
+flake in :src:`tasks/knix/files`, on `knix`_. The machine has no
 disk. Only a :term:`host <Host>` with Nix runs these tasks
 (:doc:`/getting-started/requirements`). The tasks of :doc:`libguestfs`
 make a machine on a :term:`distribution <Distribution>`'s image.
@@ -25,9 +25,11 @@ NixOS system
 ============
 
 :src:`closure <tasks/knix/closure>` runs :cmd:`nix` ``build`` on the
-system that ``--closure`` names in :src:`flake.nix`. The system is a
-closure: one directory of the store, with every package it needs beside
-it in the store. The task links the system from
+system that ``--closure`` names in :src:`tasks/knix/files/flake.nix`.
+The :src:`flake.lock <tasks/knix/files/flake.lock>` beside that file
+pins the commit of nixpkgs that Nix builds the system from. The system
+is a closure: one directory of the store, with every package it needs
+beside it in the store. The task links the system from
 ``~/.local/state/knix/NAME/closure``, and that link keeps the store's
 garbage collection from removing it.
 
@@ -107,9 +109,9 @@ made with until :src:`machine <tasks/knix/machine>` makes it again. A
 (:doc:`fio`).
 
 Each package that a tree may replace, and that ``--package`` names, has
-an input ``NAME-src`` in :src:`flake.nix`: ``blktests-src``,
-``fio-src``, ``pynfs-src`` and ``xfstests-src``. In the guest,
-``~/.local/lib/blktests``, ``~/.local/lib/pynfs`` and
+an input ``NAME-src`` in :src:`tasks/knix/files/flake.nix`:
+``blktests-src``, ``fio-src``, ``pynfs-src`` and ``xfstests-src``. In the
+guest, ``~/.local/lib/blktests``, ``~/.local/lib/pynfs`` and
 ``~/.local/lib/xfstests`` hold the installs in the store, where the
 tasks of a suite look for them, with the files ``version`` and ``url``
 that a record names the suite by. ``url`` is empty for a tree of yours.

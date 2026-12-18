@@ -22,10 +22,11 @@ written when one is needed.
 ## 1a. Nix store guest
 
 `tasks/knix` is the second method. Its guest has no disk: the userspace
-is a NixOS system of the checkout's flake, on knix's imageless backend,
-which Nix builds into the store. Adding a build to the store is what
-Nix alone can do, so `tasks/knix/closure` is a task of its own and
-`knix-machine` a workflow that only a host with Nix runs (principle 2).
+is a NixOS system of the flake in `tasks/knix/files`, on knix's
+imageless backend, which Nix builds into the store. Adding a build to
+the store is what Nix alone can do, so `tasks/knix/closure` is a task
+of its own and `knix-machine` a workflow that only a host with Nix runs
+(principle 2).
 
 - The system holds the guest's side of the machine, and the machine's
   file holds the host's side. nixpkgs' `qemu-vm.nix` splits a share the
@@ -63,10 +64,10 @@ Nix alone can do, so `tasks/knix/closure` is a task of its own and
 - A package comes from a tree of the developer's through an input of
   the flake, which `--override-input` names. Nix builds it the way
   nixpkgs builds the package, so `tasks/fio/files/configure` does not
-  apply. The input's default is `nix/guest/none`, a directory with a
-  file `none`: a path input inside the checkout has the checkout's
-  revision, so a revision cannot tell a tree from no tree. Another
-  package takes another input and another line of the system's
+  apply. The input's default is `tasks/knix/files/none`, a directory
+  with a file `none`: a path input inside the checkout has the
+  checkout's revision, so a revision cannot tell a tree from no tree.
+  Another package takes another input and another line of the system's
   overlays. `tasks/knix/closure` builds knix's packages and
   `tasks/knix/closure-tree` replaces one, so a task keeps one form
   (I1) whatever the number of packages, and a vanilla build names
@@ -92,8 +93,9 @@ Nix alone can do, so `tasks/knix/closure` is a task of its own and
 ## 1b. Guest of nixpkgs alone
 
 `tasks/nix` is the third method. Its guest boots a NixOS system that
-`nixpkgs.lib.nixosSystem` builds from `nix/guest/minimal.nix`, with the
-system's own kernel, initrd and modules. No tree's kernel runs in it.
+`nixpkgs.lib.nixosSystem` builds from `tasks/nix/files/minimal.nix`,
+with the system's own kernel, initrd and modules. No tree's kernel runs
+in it.
 
 - The store is the one share. The modules are in the store, and the
   guest has no home of the developer's, so no task of a suite runs in
@@ -102,17 +104,16 @@ system's own kernel, initrd and modules. No tree's kernel runs in it.
   kernel and fails the boot without a `modules` share.
 - Root's key is the credential `ssh.authorized_keys.root`, which NixOS
   takes from SMBIOS. The system then holds nothing of a developer, and
-  the flake needs no `host` input for it. The key is a line of the
-  machine's file, which `tasks/nix/machine` writes.
+  its flake has no `host` input. The key is a line of the machine's
+  file, which `tasks/nix/machine` writes.
 - The machines are named `guest-nix-FLAVOUR`. The generator reads one
   file of a name, the one of the longest prefix, so
   `guest-nix-.qemu.d/10-machine.conf` replaces the file every family
   shares. A drop-in cannot take the home share away.
   `tasks/qemu-system/family` copies the shared file first, so the
   family's file replaces it.
-- The system is built from the `nixpkgs` input, which pins the shell's
-  tools too. An input of its own is added when a record names this
-  guest. No shape names the method for the same reason.
+- The flake in `tasks/nix/files` has a `nixpkgs` input and a lock of
+  its own. No record names this guest, so no shape names the method.
 
 ## 2. The kernel comes from the build
 
@@ -848,7 +849,8 @@ differs from blktests in these.
   and virtiofsd: the task starts and stops nothing during the run. Each
   monitor is a template of `units/monitors`, installed in the
   guest's disk by `tasks/libguestfs/blktests-setup` and in the Nix
-  closure by `nix/guest/guest.nix`, whose instance is the run's unit.
+  closure by `tasks/knix/files/guest.nix`, whose instance is the run's
+  unit.
   `tasks/systemd/instances` expands the templates into unit names for
   `Requires=` and `After=` on `tasks/systemd/run`, and each monitor has
   `PartOf=`, `Before=` and `StopWhenUnneeded=yes`, so the manager starts

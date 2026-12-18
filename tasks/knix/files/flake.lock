@@ -1,0 +1,126 @@
+{
+  "nodes": {
+    "blktests-src": {
+      "flake": false,
+      "locked": {
+        "path": "./none",
+        "type": "path"
+      },
+      "original": {
+        "path": "./none",
+        "type": "path"
+      },
+      "parent": []
+    },
+    "fio-src": {
+      "flake": false,
+      "locked": {
+        "path": "./none",
+        "type": "path"
+      },
+      "original": {
+        "path": "./none",
+        "type": "path"
+      },
+      "parent": []
+    },
+    "host": {
+      "flake": false,
+      "locked": {
+        "path": "./none",
+        "type": "path"
+      },
+      "original": {
+        "path": "./none",
+        "type": "path"
+      },
+      "parent": []
+    },
+    "knix": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ],
+        "nixpkgs-unstable": "nixpkgs-unstable"
+      },
+      "locked": {
+        "path": "../../../vendor/knix",
+        "type": "path"
+      },
+      "original": {
+        "path": "../../../vendor/knix",
+        "type": "path"
+      },
+      "parent": []
+    },
+    "nixpkgs": {
+      "locked": {
+        "lastModified": 1796009367,
+        "narHash": "sha256-gxzydX7Fzv05DYABur5VB/qZtNrj6lEris2qdD2IuaE=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "8ffbc60b79e394393670d18a3c9a6b3d72aac6eb",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "ref": "nixos-26.11",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
+    "nixpkgs-unstable": {
+      "locked": {
+        "lastModified": 1791456040,
+        "narHash": "sha256-H83yz/do+hjOO0uujHyH8RgtIQP2v7Mw+cLwcZK/xKc=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "e7439b6b14ad3cc35d05608ebca9bce01a25f5f8",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "ref": "nixos-unstable",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
+    "pynfs-src": {
+      "flake": false,
+      "locked": {
+        "path": "./none",
+        "type": "path"
+      },
+      "original": {
+        "path": "./none",
+        "type": "path"
+      },
+      "parent": []
+    },
+    "root": {
+      "inputs": {
+        "blktests-src": "blktests-src",
+        "fio-src": "fio-src",
+        "host": "host",
+        "knix": "knix",
+        "nixpkgs": "nixpkgs",
+        "pynfs-src": "pynfs-src",
+        "xfstests-src": "xfstests-src"
+      }
+    },
+    "xfstests-src": {
+      "flake": false,
+      "locked": {
+        "path": "./none",
+        "type": "path"
+      },
+      "original": {
+        "path": "./none",
+        "type": "path"
+      },
+      "parent": []
+    }
+  },
+  "root": "root",
+  "version": 7
+}

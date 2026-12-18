@@ -2,13 +2,13 @@
 # The files that make a machine of the Nix store, from the top of the
 # checkout. tasks/qemu-system/shape hashes them with the lines and the
 # cmdline of the machine's family.
-flake.lock
-flake.nix
-nix/guest/guest.nix
-nix/guest/home.nix
 tasks/knix/closure
 tasks/knix/closure-tree
 tasks/knix/host
+tasks/knix/files/flake.lock
+tasks/knix/files/flake.nix
+tasks/knix/files/guest.nix
+tasks/knix/files/home.nix
 tasks/knix/files/shape
 tasks/knix/files/template.qemu
 tasks/knix/machine

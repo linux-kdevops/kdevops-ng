@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+#
+# The instance names the unit of a replay, and the lines nvidia-smi
+# prints while that unit's process runs go to %t/nvidia-smi-dmon@%i,
+# then to dmon of the replay's files once the unit stops.
+
+[Unit]
+Description=NVIDIA GPU Monitor for %i.service
+Documentation=man:nvidia-smi(1)
+# nvidia-smi comes with the driver: a machine without one skips the unit.
+ConditionPathExists=|/usr/bin/nvidia-smi
+ConditionPathExists=|/run/current-system/sw/bin/nvidia-smi
+BindsTo=%i.service
+After=%i.service
+
+[Service]
+Type=exec
+EnvironmentFile=-%t/%i/environment
+EnvironmentFile=-%t/nvidia-smi-dmon@%i.env
+ExecSearchPath=/usr/bin:/run/current-system/sw/bin
+ExecStartPre=-cp %t/%i/environment %t/nvidia-smi-dmon@%i.env
+ExecStart=nvidia-smi dmon -s pucv
+ExecStopPost=-/bin/sh -c '[ -z "$LOG" ] || mv --force "$1" "$LOG/dmon"; rm --force "$1.env"' _ %t/nvidia-smi-dmon@%i
+StandardOutput=truncate:%t/nvidia-smi-dmon@%i
+StandardError=journal
+LockPersonality=yes
+NoNewPrivileges=yes
+RestrictSUIDSGID=yes

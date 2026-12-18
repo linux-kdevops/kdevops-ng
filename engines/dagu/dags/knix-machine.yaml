@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: copyleft-next-0.3.1
 description: >-
   Make a machine of a family, stopped, to boot the kernel of
-  a Linux tree on a NixOS system of this checkout's flake, built into
-  the Nix store. Only a host with Nix runs it (docs/engines/dagu.rst).
+  a Linux tree on a NixOS system of the flake in tasks/knix/files,
+  built into the Nix store. Only a host with Nix runs it
+  (docs/engines/dagu.rst).
 working_dir: ../../..
 type: chain
 params:

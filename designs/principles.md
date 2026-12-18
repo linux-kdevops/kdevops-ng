@@ -38,8 +38,8 @@ tell.
 What only one distribution can do, such as adding a build to the Nix
 store, is a task of its own, which a workflow runs only there:
 `tasks/knix/closure` has Nix build a guest's system, and what it fetches
-`flake.lock` pins. No host takes a tool from a container or from a
-language's package manager.
+`tasks/knix/files/flake.lock` pins. No host takes a tool from a
+container or from a language's package manager.
 
 A developer who wants a tool newer than the distribution's gives its
 tree to the tasks that build it and install it for that user alone,

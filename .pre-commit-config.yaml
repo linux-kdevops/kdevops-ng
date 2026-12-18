@@ -131,7 +131,21 @@ repos:
         name: nix flake check (--no-build)
         entry: nix flake check --no-build path:.
         language: system
-        files: '^(flake\.(nix|lock)|nix/)'
+        files: '^(flake\.(nix|lock)|checks\.nix|nix/)'
+        pass_filenames: false
+
+      - id: nix-flake-eval-knix
+        name: nix flake check (--no-build) of tasks/knix/files
+        entry: nix flake check --no-build path:.?dir=tasks/knix/files
+        language: system
+        files: '^(tasks/knix/files/.*\.(nix|lock)|nix/monitors/)'
+        pass_filenames: false
+
+      - id: nix-flake-eval-nix
+        name: nix flake check (--no-build) of tasks/nix/files
+        entry: nix flake check --no-build path:.?dir=tasks/nix/files
+        language: system
+        files: '^tasks/nix/files/.*\.(nix|lock)$'
         pass_filenames: false
 
       - id: check-profiles

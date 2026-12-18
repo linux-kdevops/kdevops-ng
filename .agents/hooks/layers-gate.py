@@ -18,7 +18,7 @@ LAYER_PREFIXES = (
     "scripts/",
     "nix/",
 )
-LAYER_FILES = {".pre-commit-config.yaml", "flake.nix"}
+LAYER_FILES = {".pre-commit-config.yaml", "checks.nix", "flake.nix"}
 
 
 def staged_layer_files(cwd: str) -> list[str]:

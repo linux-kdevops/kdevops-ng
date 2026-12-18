@@ -81,10 +81,11 @@ Machine system state declares what is inside a guest's root file system.
 - Never does: patch a booted guest at run time (for example, writing udev
   rules or linking unit files on each test run), name a machine (layer 3,
   via `systemd.hostname=%i`), or run a test (layer 9).
-- Tools: on NixOS, `nix/guest` and `vendor/knix` modules built into a
-  closure; on Debian, Fedora and Ubuntu, [libguestfs]'s `virt-customize`
-  as the offline transport that applies `tasks/libguestfs/files/profiles`
-  and uploads systemd's files into a stopped qcow2 layer.
+- Tools: on NixOS, `tasks/knix/files`, `tasks/nix/files` and
+  `vendor/knix` modules built into a closure; on Debian, Fedora and
+  Ubuntu, [libguestfs]'s `virt-customize` as the offline transport that
+  applies `tasks/libguestfs/files/profiles` and uploads systemd's files
+  into a stopped qcow2 layer.
 - Interface: takes a base cloud image or flake, a profile and optional
   trees; hands layer 3 a bootable disk layer or Nix closure.
 - Boundary test: would this state still hold after the disk or closure is
@@ -257,7 +258,7 @@ The workflow engine owns all control flow and placement
 Two cross-cutting planes guard and explain all eleven layers:
 
 - Verification and quality gates (`scripts/`, `tests/`,
-  `flake.nix#checks`): mechanical checks (`check-style.sh`, `check.py`,
+  `checks.nix`): mechanical checks (`check-style.sh`, `check.py`,
   `check-prose.py`, `check-profiles.sh`, `pytest`, `doc8`, `ruff`,
   `pyright`, `nixfmt`, `cc -fsyntax-only`, `nix flake check`) enforce
   layer and style boundaries automatically. Local-only `pre-commit` hooks

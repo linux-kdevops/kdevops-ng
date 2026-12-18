@@ -6,7 +6,7 @@ nix
 
 The :term:`tasks <Task>` of :src:`tasks/nix` make a machine that boots a
 `NixOS`_ system of `nixpkgs`_ alone, built by `Nix`_ into its store from
-the flake of the :term:`checkout <Checkout>`. The machine boots the
+the flake in :src:`tasks/nix/files`. The machine boots the
 system's own kernel and has no disk. The host's ``/nix/store`` is the one
 directory the machine shares with the :term:`host <Host>`. Only a host
 with Nix runs these tasks (:doc:`/getting-started/requirements`). The
@@ -29,11 +29,13 @@ NixOS system
 ============
 
 :src:`closure <tasks/nix/closure>` runs :cmd:`nix` ``build`` on the
-system that ``--closure`` names in :src:`flake.nix`. The task links the
+system that ``--closure`` names in :src:`tasks/nix/files/flake.nix`.
+The :src:`flake.lock <tasks/nix/files/flake.lock>` beside that file pins
+the commit of nixpkgs that Nix builds the system from. The task links the
 system from ``~/.local/state/nix/NAME/closure``, and that link keeps the
 store's garbage collection from removing the system.
 
-``minimal`` is :src:`nix/guest/minimal.nix`. Its root is a tmpfs, so
+``minimal`` is :src:`tasks/nix/files/minimal.nix`. Its root is a tmpfs, so
 nothing that the guest writes outlasts the machine's stop. The system
 holds no key and no path of yours, so one build serves every developer.
 
@@ -59,9 +61,9 @@ A machine named ``guest-nix-...`` reads the lines of
 ``guest-nix-.qemu.d``, which :src:`family <tasks/qemu-system/family>`
 copies (:doc:`qemu-system`). Those lines share no home and name no
 device beyond a network card. No task of a suite runs in such a machine:
-a suite's task reads the checkout through the home share. The tasks
-``start``, ``stop``, ``is-active``, ``journal`` and ``remove`` of
-:doc:`qemu-system` work as on any machine.
+a suite's task reads the :term:`checkout <Checkout>` through the home
+share. The tasks ``start``, ``stop``, ``is-active``, ``journal`` and
+``remove`` of :doc:`qemu-system` work as on any machine.
 
 .. _credential: https://www.freedesktop.org/software/systemd/man/latest/systemd.system-credentials.html
 .. _Nix: https://nixos.org

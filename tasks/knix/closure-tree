@@ -4,7 +4,7 @@
 ##
 ## Build the system NAME as tasks/knix/closure does, with the package
 ## NAME built from your tree in DIR in place of knix's. Each package a
-## tree may replace has an input NAME-src in flake.nix:
+## tree may replace has an input NAME-src in tasks/knix/files/flake.nix:
 ##
 ##   tasks/knix/closure-tree --closure guest --package fio --directory ~/fio
 set -o errexit -o nounset -o pipefail
@@ -14,16 +14,16 @@ if [ "${1-}" != --closure ] || [ "${3-}" != --package ] ||
 	exit 2
 fi
 closure=$2 package=$4 directory=$6
-checkout=$(realpath "$(dirname "$0")/../..")
+files=$(realpath "$(dirname "$0")")/files
 state=${XDG_STATE_HOME:-$HOME/.local/state}/knix
 directory=$(realpath "$directory")
 
 PS4='$ ' && set -o xtrace
 # Nix only warns of an input the flake lacks, and builds knix's package.
-nix flake metadata --json "$checkout" |
+nix flake metadata --json "$files" |
 	jq --exit-status ".locks.nodes.root.inputs[\"$package-src\"]"
 # git+file takes a tree's uncommitted changes to its tracked files too.
-nix build "$checkout#nixosConfigurations.$closure.config.system.build.toplevel" \
+nix build "$files#nixosConfigurations.$closure.config.system.build.toplevel" \
 	--override-input host "path:$state/host" \
 	--override-input "$package-src" "git+file://$directory" \
 	--out-link "$state/$closure/closure"
