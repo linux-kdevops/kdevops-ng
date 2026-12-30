@@ -10,12 +10,26 @@
 ##
 ##   tasks/pynfs/is-active --host pynfs-v41-series
 set -o errexit -o nounset -o pipefail
-if [ "${1-}" != --host ] || [ $# -ne 2 ]; then
-	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
-	exit 2
-fi
-manager=(--host="$2")
-[ "$2" != .host ] || manager=()
+usage() { sed --quiet 's/^## \{0,1\}//p' "$0" >&2 && exit 2; }
+parse() {
+	local arguments longoptions=host:
+	unset "${!kdopst_@}"
+	arguments=$(getopt --options '' --longoptions "$longoptions" --name "$0" -- "$@") || usage
+	eval set -- "$arguments"
+	while [ "$1" != -- ]; do
+		case $1 in
+		--host) kdopst_host=$2 ;;
+		*) usage ;;
+		esac
+		shift 2
+	done
+	shift
+	[ -v kdopst_host ] || usage
+	[ $# -eq 0 ] || usage
+}
+parse "$@"
+manager=(--host="$kdopst_host")
+[ "$kdopst_host" != .host ] || manager=()
 
 PS4='$ ' && set -o xtrace
 # systemctl fails where the guest answers nothing, and that is no

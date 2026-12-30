@@ -171,7 +171,7 @@ I/O accounting
 A :doc:`record </records>` says how much a run read and wrote when your
 service manager accounts for I/O. systemd gives a user's service manager
 only the ``cpu``, ``memory`` and ``pids`` controllers. Root adds the ``io``
-controller once. The change takes effect at your next login:
+controller once:
 
 .. code-block:: console
    :class: cmd-host
@@ -189,13 +189,28 @@ controller once. The change takes effect at your next login:
 
    $ sudo systemctl daemon-reload
 
-Check that your service manager has the ``io`` controller:
+Your service manager reads its controllers once, as it starts. One that
+was already running does not use ``io`` until it starts again, and it
+keeps running for as long as you have a session open or your account
+lingers. Reboot, or restart it, which ends every unit and session of
+yours on the machine:
 
 .. code-block:: console
    :class: cmd-host
 
-   $ cat "/sys/fs/cgroup/user.slice/user-$UID.slice/user@$UID.service/cgroup.controllers"
-   cpu io memory pids
+   $ sudo systemctl restart "user@$UID.service"
+
+Check that a unit of yours gets the kernel's I/O counters:
+
+.. code-block:: console
+   :class: cmd-host
+
+   $ systemd-run --user --quiet --wait --pipe --property=IOAccounting=yes \
+       sh -c 'ls /sys/fs/cgroup$(cut --delimiter=: --fields=3 /proc/self/cgroup)' |
+       grep --line-regexp io.stat
+   io.stat
+
+A manager without the controller prints nothing.
 
 Without the ``io`` controller, a record leaves out the I/O figures.
 systemd accounts for network traffic only in system services. No record

@@ -1,23 +1,36 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: copyleft-next-0.3.1
-## Usage: tasks/qemu-system/shape --family NAME --method NAME --drop-in FILE
+## Usage: tasks/qemu-system/shape --family NAME --method NAME --drop-in PATH
 ##
 ## Print shape=HEX, the SHA-256 of the files that make a machine of the
-## family NAME, and of the drop-in FILE of yours, /dev/null for none.
-## The method NAME, disk or knix, is how the machine was made, which
-## picks the list of the files (docs/tasks/qemu-system.rst). Two
-## machines of one shape are made of the same files:
+## family NAME, and of the drop-in file or directory PATH, /dev/null for
+## none. The method NAME, disk or knix, is how the machine was made, which
+## picks the list of the files (docs/tasks/qemu-system.rst):
 ##
 ##   tasks/qemu-system/shape --family blktests --method disk \
 ##       --drop-in /dev/null
 set -o errexit -o nounset -o pipefail
-if [ "${1-}" != --family ] || [ "${3-}" != --method ] ||
-	[ "${5-}" != --drop-in ] || [ $# -ne 6 ] ||
-	[[ ! ${4-} =~ ^(disk|knix)$ ]]; then
-	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
-	exit 2
-fi
-family=$2 method=$4 drop_in=$6
+usage() { sed --quiet 's/^## \{0,1\}//p' "$0" >&2 && exit 2; }
+parse() {
+	local arguments longoptions=family:,method:,drop-in:
+	unset "${!kdopst_@}"
+	arguments=$(getopt --options '' --longoptions "$longoptions" --name "$0" -- "$@") || usage
+	eval set -- "$arguments"
+	while [ "$1" != -- ]; do
+		case $1 in
+		--family) kdopst_family=$2 ;;
+		--method) kdopst_method=$2 ;;
+		--drop-in) kdopst_drop_in=$2 ;;
+		*) usage ;;
+		esac
+		shift 2
+	done
+	shift
+	[ -v kdopst_family ] && [ -v kdopst_method ] && [ -v kdopst_drop_in ] || usage
+	[[ $kdopst_method =~ ^(disk|knix)$ ]] || usage
+	[ $# -eq 0 ] || usage
+}
+parse "$@"
 top=$(realpath "$(dirname "$0")/../..")
 families=tasks/qemu-system/files/families
 # The order of a pattern's files on any host.
@@ -26,15 +39,34 @@ LC_COLLATE=C
 PS4='$ ' && set -o xtrace
 # shellcheck disable=SC2164 # errexit ends the task where cd fails
 cd "$top"
-if [ "$method" = disk ]; then
-	list=$(sed '/^#/d' "$families/$family/shape")
+if [ "$kdopst_method" = disk ]; then
+	list=$(sed '/^#/d' "$families/$kdopst_family/shape")
 else
 	list=$(sed '/^#/d' tasks/knix/files/shape)
 	# The family's own lines and cmdline, where it has a directory.
-	if [ -d "$families/$family" ]; then
-		list+=" $(find "$families/$family" -type f ! -name shape | LC_ALL=C sort)"
+	if [ -d "$families/$kdopst_family" ]; then
+		list+=" $(find "$families/$kdopst_family" -type f ! -name shape | LC_ALL=C sort)"
 	fi
 fi
-# shellcheck disable=SC2086 # each line of the list is a pattern
-shape=$(sha256sum -- $list "$drop_in" | sha256sum)
+if [ -d "$kdopst_drop_in" ]; then
+	mapfile -d '' -t drop_ins < <(
+		find -L "$kdopst_drop_in" -maxdepth 1 -type f -name '*.conf' -printf '%f\0' |
+			LC_ALL=C sort --zero-terminated
+	)
+	wait $!
+	if [ ${#drop_ins[@]} -eq 0 ]; then
+		# shellcheck disable=SC2086 # each line of the list is a pattern
+		shape=$(sha256sum -- $list /dev/null | sha256sum)
+	else
+		# Hash drop-ins by relative name so two machines' directories match.
+		# shellcheck disable=SC2086 # each line of the list is a pattern
+		shape=$({
+			sha256sum -- $list
+			(cd "$kdopst_drop_in" && sha256sum -- "${drop_ins[@]}")
+		} | sha256sum)
+	fi
+else
+	# shellcheck disable=SC2086 # each line of the list is a pattern
+	shape=$(sha256sum -- $list "$kdopst_drop_in" | sha256sum)
+fi
 echo "shape=${shape%% *}"

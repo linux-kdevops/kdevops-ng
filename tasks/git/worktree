@@ -9,20 +9,34 @@
 ##   tasks/git/worktree --directory ~/linux --path ~/wt/series \
 ##       --commit-ish HEAD
 set -o errexit -o nounset -o pipefail
-if [ "${1-}" != --directory ] || [ "${3-}" != --path ] ||
-	[ "${5-}" != --commit-ish ] || [ $# -ne 6 ]; then
-	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
-	exit 2
-fi
-directory=$2 path=$4 commit_ish=$6
+usage() { sed --quiet 's/^## \{0,1\}//p' "$0" >&2 && exit 2; }
+parse() {
+	local arguments longoptions=directory:,path:,commit-ish:
+	unset "${!kdopst_@}"
+	arguments=$(getopt --options '' --longoptions "$longoptions" --name "$0" -- "$@") || usage
+	eval set -- "$arguments"
+	while [ "$1" != -- ]; do
+		case $1 in
+		--directory) kdopst_directory=$2 ;;
+		--path) kdopst_path=$2 ;;
+		--commit-ish) kdopst_commit_ish=$2 ;;
+		*) usage ;;
+		esac
+		shift 2
+	done
+	shift
+	[ -v kdopst_directory ] && [ -v kdopst_path ] && [ -v kdopst_commit_ish ] || usage
+	[ $# -eq 0 ] || usage
+}
+parse "$@"
 
 PS4='$ ' && set -o xtrace
 # git writes PATH/.git first and then checks the files out, so a run cut
 # in between leaves a PATH that looks done. The checkout is made at
 # PATH.new and moved last; a rerun takes a cut one away.
-if [ ! -e "$path/.git" ]; then
-	rm --recursive --force --verbose "$path.new"
-	git -C "$directory" worktree prune
-	git -C "$directory" worktree add --detach "$path.new" "$commit_ish"
-	git -C "$directory" worktree move "$path.new" "$path"
+if [ ! -e "$kdopst_path/.git" ]; then
+	rm --recursive --force --verbose "$kdopst_path.new"
+	git -C "$kdopst_directory" worktree prune
+	git -C "$kdopst_directory" worktree add --detach "$kdopst_path.new" "$kdopst_commit_ish"
+	git -C "$kdopst_directory" worktree move "$kdopst_path.new" "$kdopst_path"
 fi

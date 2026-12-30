@@ -8,21 +8,33 @@
 ##
 ##   tasks/kernel/kernel-doc --directory ~/linux --file init/main.c
 set -o errexit -o nounset -o pipefail
-if [ "${1-}" != --directory ] || [ "${3-}" != --file ] || [ $# -lt 4 ] ||
-	[ "${5---}" != -- ]; then
-	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
-	exit 2
-fi
-directory=$(realpath "$2") file=$4
-shift 4
-[ $# -eq 0 ] || shift
+usage() { sed --quiet 's/^## \{0,1\}//p' "$0" >&2 && exit 2; }
+parse() {
+	local arguments longoptions=directory:,file:
+	unset "${!kdopst_@}"
+	arguments=$(getopt --options '' --longoptions "$longoptions" --name "$0" -- "$@") || usage
+	eval set -- "$arguments"
+	while [ "$1" != -- ]; do
+		case $1 in
+		--directory) kdopst_directory=$2 ;;
+		--file) kdopst_file=$2 ;;
+		*) usage ;;
+		esac
+		shift 2
+	done
+	shift
+	[ -v kdopst_directory ] && [ -v kdopst_file ] || usage
+	kdopst_arguments=("$@")
+}
+parse "$@"
+kdopst_directory=$(realpath "$kdopst_directory")
 
 PS4='$ ' && set -o xtrace
 # The script is the tree's, which names it from its top.
-cd "$directory"
+cd "$kdopst_directory"
 # kernel-doc exits 3 for the warnings --werror makes errors, and 1 or 2
 # for a failure of its own.
 status=0
-scripts/kernel-doc --none --wall --werror "$file" "$@" || status=$?
+scripts/kernel-doc --none --wall --werror "$kdopst_file" "${kdopst_arguments[@]}" || status=$?
 echo "tool: EXIT_STATUS=$status" >&2
 [ "$status" -eq 0 ] || [ "$status" -eq 3 ] || exit "$status"

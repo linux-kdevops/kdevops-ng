@@ -10,31 +10,48 @@
 ##   tasks/qemu-system/machine --machine blktests-nvme-tcp-series \
 ##       --directory ~/linux --distribution debian-14
 set -o errexit -o nounset -o pipefail
-if [ "${1-}" != --machine ] || [ "${3-}" != --directory ] ||
-	[ "${5-}" != --distribution ] || [ $# -ne 6 ] || [[ $6 == */* ]] ||
-	[ ! -d "$(dirname "$0")/../libguestfs/files/images/$6" ]; then
-	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
-	exit 2
-fi
-machine=$2 directory=$4 distribution=$6
-directory=$(realpath "$directory")
+usage() { sed --quiet 's/^## \{0,1\}//p' "$0" >&2 && exit 2; }
+parse() {
+	local arguments longoptions=machine:,directory:,distribution:
+	unset "${!kdopst_@}"
+	arguments=$(getopt --options '' --longoptions "$longoptions" --name "$0" -- "$@") || usage
+	eval set -- "$arguments"
+	while [ "$1" != -- ]; do
+		case $1 in
+		--machine) kdopst_machine=$2 ;;
+		--directory) kdopst_directory=$2 ;;
+		--distribution) kdopst_distribution=$2 ;;
+		*) usage ;;
+		esac
+		shift 2
+	done
+	shift
+	[ -v kdopst_machine ] && [ -v kdopst_directory ] && [ -v kdopst_distribution ] || usage
+	if [[ $kdopst_distribution == */* ]] ||
+		[ ! -d "$(dirname "$0")/../libguestfs/files/images/$kdopst_distribution" ]; then
+		usage
+	fi
+	[ $# -eq 0 ] || usage
+}
+parse "$@"
+kdopst_directory=$(realpath "$kdopst_directory")
 # sed reads &, | and \ in a replacement. Bash reads & in its own only
 # from 5.2, so sed escapes them.
 # shellcheck disable=SC2001
-tree=$(sed 's/[&|\\]/\\&/g' <<<"$directory")
+tree=$(sed 's/[&|\\]/\\&/g' <<<"$kdopst_directory")
 root=$(sed --expression='/^#/d;/^$/d' \
-	"$(dirname "$0")/../libguestfs/files/images/$distribution/root")
+	"$(dirname "$0")/../libguestfs/files/images/$kdopst_distribution/root")
 files=$(realpath "$(dirname "$0")")/files/families
-family=${machine%%-*}
+family=${kdopst_machine%%-*}
 cmdline=$(sed --quiet "/^[^#]/p" "$files/$family/cmdline" 2>/dev/null || true)
 config=${XDG_CONFIG_HOME:-$HOME/.config}/qemu/systemd
 # From the name, so two tasks at once take no number twice.
-cid=$((16#$(printf '%s' "$machine" | sha256sum | cut --characters=1-7) + 3))
+cid=$((16#$(printf '%s' "$kdopst_machine" | sha256sum | cut --characters=1-7) + 3))
 
 PS4='$ ' && set -o xtrace
 mkdir --parents --verbose "$config"
 sed --expression="s|@cid@|$cid|" --expression="s|@directory@|$tree|" \
 	--expression="s|@root@|$root|" --expression="s|@crash@|${cmdline:+ $cmdline}|" \
-	"$files/template.qemu" | tee "$config/$machine.qemu.new"
-mv --force --verbose "$config/$machine.qemu.new" "$config/$machine.qemu"
+	"$files/template.qemu" | tee "$config/$kdopst_machine.qemu.new"
+mv --force --verbose "$config/$kdopst_machine.qemu.new" "$config/$kdopst_machine.qemu"
 systemctl --user start qemu-system-generator.service

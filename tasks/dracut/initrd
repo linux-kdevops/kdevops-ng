@@ -7,17 +7,28 @@
 ##
 ##   tasks/dracut/initrd --directory ~/linux
 set -o errexit -o nounset -o pipefail
-if [ "${1-}" != --directory ] || [ $# -lt 2 ] || [ "${3---}" != -- ]; then
-	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
-	exit 2
-fi
-directory=$2
-shift 2
-[ $# -eq 0 ] || shift
-release=$(<"$directory/build/include/config/kernel.release")
+usage() { sed --quiet 's/^## \{0,1\}//p' "$0" >&2 && exit 2; }
+parse() {
+	local arguments longoptions=directory:
+	unset "${!kdopst_@}"
+	arguments=$(getopt --options '' --longoptions "$longoptions" --name "$0" -- "$@") || usage
+	eval set -- "$arguments"
+	while [ "$1" != -- ]; do
+		case $1 in
+		--directory) kdopst_directory=$2 ;;
+		*) usage ;;
+		esac
+		shift 2
+	done
+	shift
+	[ -v kdopst_directory ] || usage
+	kdopst_arguments=("$@")
+}
+parse "$@"
+release=$(<"$kdopst_directory/build/include/config/kernel.release")
 
 PS4='$ ' && set -o xtrace
 dracut --force --no-hostonly --omit "i18n console-setup" --kver "$release" \
-	--kmoddir "$directory/build/mod-install/lib/modules/$release" \
-	"$directory/build/initrd.new" "$@"
-mv --force --verbose "$directory/build/initrd.new" "$directory/build/initrd"
+	--kmoddir "$kdopst_directory/build/mod-install/lib/modules/$release" \
+	"$kdopst_directory/build/initrd.new" "${kdopst_arguments[@]}"
+mv --force --verbose "$kdopst_directory/build/initrd.new" "$kdopst_directory/build/initrd"

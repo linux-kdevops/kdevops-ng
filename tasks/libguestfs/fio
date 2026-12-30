@@ -12,25 +12,36 @@
 ##       --add ~/.local/state/qemu-system/guest/work.qcow2 \
 ##       --copy-in ~/fio
 set -o errexit -o nounset -o pipefail
-if [ "${1-}" != --add ] || [ "${3-}" != --copy-in ] || [ $# -lt 4 ] ||
-	[ "${5---}" != -- ]; then
-	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
-	exit 2
-fi
-add=$2 copy_in=$4
-shift 4
-[ $# -eq 0 ] || shift
-disk=$(realpath --canonicalize-missing "$add")
+usage() { sed --quiet 's/^## \{0,1\}//p' "$0" >&2 && exit 2; }
+parse() {
+	local arguments longoptions=add:,copy-in:
+	unset "${!kdopst_@}"
+	arguments=$(getopt --options '' --longoptions "$longoptions" --name "$0" -- "$@") || usage
+	eval set -- "$arguments"
+	while [ "$1" != -- ]; do
+		case $1 in
+		--add) kdopst_add=$2 ;;
+		--copy-in) kdopst_copy_in=$2 ;;
+		*) usage ;;
+		esac
+		shift 2
+	done
+	shift
+	[ -v kdopst_add ] && [ -v kdopst_copy_in ] || usage
+	kdopst_arguments=("$@")
+}
+parse "$@"
+disk=$(realpath --canonicalize-missing "$kdopst_add")
 layers=$(dirname "$disk")/layers
 layer=fio
 # This layer's file and each later one's: the disk changes under them.
 later=$(sed --quiet "/^$layer\$/,\$p" "$(dirname "$0")/files/layers")
 mapfile -t stale <<<"$later"
 stale=("${stale[@]/#/$layers/}")
-copy_in=$(realpath "$copy_in")
-tree=/work/$(basename "$copy_in")
+kdopst_copy_in=$(realpath "$kdopst_copy_in")
+tree=/work/$(basename "$kdopst_copy_in")
 jobs=$(nproc)
-checkout=$copy_in
+checkout=$kdopst_copy_in
 version=$(git -C "$checkout" describe --always --dirty --abbrev=12)
 url=
 remotes=$(git -C "$checkout" for-each-ref --contains HEAD \
@@ -50,7 +61,7 @@ mkdir --parents --verbose "$layers"
 # fio's version does not tell commits apart: the version file names one.
 virt-customize --format qcow2 --add "$disk" \
 	--memsize 4096 --smp "$jobs" \
-	--mkdir /work --copy-in "$copy_in:/work" \
+	--mkdir /work --copy-in "$kdopst_copy_in:/work" \
 	--run-command "cd $tree && make clean && ./configure --prefix=$prefix $options" \
 	--run-command "make --directory=$tree --jobs=$jobs" \
 	--run-command "rm --recursive --force $prefix" \
@@ -59,5 +70,5 @@ virt-customize --format qcow2 --add "$disk" \
 	--delete /work \
 	--write "$prefix/version:$version" \
 	--write "$prefix/url:$url" \
-	"$@"
+	"${kdopst_arguments[@]}"
 cp --verbose /dev/null "$layers/$layer"

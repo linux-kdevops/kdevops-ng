@@ -8,16 +8,27 @@
 ##
 ##   tasks/nix/closure --closure minimal
 set -o errexit -o nounset -o pipefail
-if [ "${1-}" != --closure ] || [ $# -lt 2 ] || [ "${3---}" != -- ]; then
-	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
-	exit 2
-fi
-closure=$2
-shift 2
-[ $# -eq 0 ] || shift
+usage() { sed --quiet 's/^## \{0,1\}//p' "$0" >&2 && exit 2; }
+parse() {
+	local arguments longoptions=closure:
+	unset "${!kdopst_@}"
+	arguments=$(getopt --options '' --longoptions "$longoptions" --name "$0" -- "$@") || usage
+	eval set -- "$arguments"
+	while [ "$1" != -- ]; do
+		case $1 in
+		--closure) kdopst_closure=$2 ;;
+		*) usage ;;
+		esac
+		shift 2
+	done
+	shift
+	[ -v kdopst_closure ] || usage
+	kdopst_arguments=("$@")
+}
+parse "$@"
 checkout=$(realpath "$(dirname "$0")/../..")
 state=${XDG_STATE_HOME:-$HOME/.local/state}/nix
 
 PS4='$ ' && set -o xtrace
-nix build "$checkout#nixosConfigurations.$closure.config.system.build.toplevel" \
-	--out-link "$state/$closure/closure" "$@"
+nix build "$checkout#nixosConfigurations.$kdopst_closure.config.system.build.toplevel" \
+	--out-link "$state/$kdopst_closure/closure" "${kdopst_arguments[@]}"

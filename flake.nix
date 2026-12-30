@@ -133,6 +133,7 @@
           # A system of its own: vLLM's closure is 6 GiB that no other
           # suite uses, and a module in guest.nix would change the shape
           # of every machine.
+          kvcache = system (guest ++ [ ./nix/guest/kvcache.nix ]);
           minimal = nixpkgs.lib.nixosSystem {
             modules = [ ./nix/guest/minimal.nix ];
           };
@@ -212,7 +213,11 @@
               # What tasks/fio/record reads fio's JSON with.
               pkgs.jq
               pkgs.nvme-cli
+              pkgs.dmidecode
+              pkgs.perf
+              pkgs.pciutils
               knix.packages.${pkgs.stdenv.hostPlatform.system}.lorefetch
+              knix.packages.${pkgs.stdenv.hostPlatform.system}.kvcache-bench
               # fio with io_uring, which nixpkgs builds without.
               (pkgs.extend knix.overlays.fio).fio
               # qemu-img comes with it.
@@ -285,6 +290,8 @@
                 # What engines/dagu/facts writes a list with.
                 pkgs.jq
                 pkgs.python3
+                # getopt, for the tasks that the tests run.
+                pkgs.util-linux
               ];
             }
             ''

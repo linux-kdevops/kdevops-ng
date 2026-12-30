@@ -143,5 +143,12 @@ if [ -n "$bad_layer" ]; then
 	status=1
 fi
 
+# 9. Long-form options in fio job files (designs/tasks.md, section 5).
+if git grep --line-number --extended-regexp '^(bs|rw|ba|bsrange)=' -- '*.fio' >/dev/null 2>&1; then
+	echo "error: short fio option alias is refused; use blocksize, readwrite, blockalign, or blocksize_range (designs/tasks.md):"
+	git grep --line-number --extended-regexp '^(bs|rw|ba|bsrange)=' -- '*.fio'
+	status=1
+fi
+
 [ "$status" -eq 0 ] && echo "style: OK"
 exit "$status"

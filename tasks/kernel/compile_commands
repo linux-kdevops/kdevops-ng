@@ -8,22 +8,34 @@
 ##
 ##   tasks/kernel/compile_commands --directory ~/linux
 set -o errexit -o nounset -o pipefail
-if [ "${1-}" != --directory ] || [ $# -lt 2 ] || [ "${3---}" != -- ]; then
-	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
-	exit 2
-fi
-directory=$(realpath "$2")
-shift 2
-[ $# -eq 0 ] || shift
-timestamp=$(git -C "$directory" log --max-count=1 --format=%cI)
+usage() { sed --quiet 's/^## \{0,1\}//p' "$0" >&2 && exit 2; }
+parse() {
+	local arguments longoptions=directory:
+	unset "${!kdopst_@}"
+	arguments=$(getopt --options '' --longoptions "$longoptions" --name "$0" -- "$@") || usage
+	eval set -- "$arguments"
+	while [ "$1" != -- ]; do
+		case $1 in
+		--directory) kdopst_directory=$2 ;;
+		*) usage ;;
+		esac
+		shift 2
+	done
+	shift
+	[ -v kdopst_directory ] || usage
+	kdopst_arguments=("$@")
+}
+parse "$@"
+kdopst_directory=$(realpath "$kdopst_directory")
+timestamp=$(git -C "$kdopst_directory" log --max-count=1 --format=%cI)
 make=(
-	make --directory="$directory" O=build --jobs="$(nproc)"
+	make --directory="$kdopst_directory" O=build --jobs="$(nproc)"
 	KBUILD_BUILD_TIMESTAMP="$timestamp"
 	KBUILD_BUILD_USER=kdevops-ng KBUILD_BUILD_HOST=kdevops-ng
-	KBUILD_BUILD_VERSION=1 KCFLAGS="-fdebug-prefix-map=$directory/="
-	KAFLAGS="-fdebug-prefix-map=$directory/="
-	KRUSTFLAGS="--remap-path-prefix=$directory/="
+	KBUILD_BUILD_VERSION=1 KCFLAGS="-fdebug-prefix-map=$kdopst_directory/="
+	KAFLAGS="-fdebug-prefix-map=$kdopst_directory/="
+	KRUSTFLAGS="--remap-path-prefix=$kdopst_directory/="
 )
 
 PS4='$ ' && set -o xtrace
-"${make[@]}" compile_commands.json "$@"
+"${make[@]}" compile_commands.json "${kdopst_arguments[@]}"

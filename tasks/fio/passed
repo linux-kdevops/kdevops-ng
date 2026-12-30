@@ -8,12 +8,25 @@
 ##
 ##   tasks/fio/passed --unit ~/linux/build/logs/fio-start/precondition
 set -o errexit -o nounset -o pipefail
-if [ "${1-}" != --unit ] || [ $# -ne 2 ]; then
-	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
-	exit 2
-fi
-unit=$2
+usage() { sed --quiet 's/^## \{0,1\}//p' "$0" >&2 && exit 2; }
+parse() {
+	local arguments longoptions=unit:
+	unset "${!kdopst_@}"
+	arguments=$(getopt --options '' --longoptions "$longoptions" --name "$0" -- "$@") || usage
+	eval set -- "$arguments"
+	while [ "$1" != -- ]; do
+		case $1 in
+		--unit) kdopst_unit=$2 ;;
+		*) usage ;;
+		esac
+		shift 2
+	done
+	shift
+	[ -v kdopst_unit ] || usage
+	[ $# -eq 0 ] || usage
+}
+parse "$@"
 
 PS4='$ ' && set -o xtrace
 # fio prints a job's error before the document, on the same stream.
-sed --quiet '/^{$/,$p' "$unit/stdout" | jq --exit-status '.jobs | all(.error == 0)'
+sed --quiet '/^{$/,$p' "$kdopst_unit/stdout" | jq --exit-status '.jobs | all(.error == 0)'

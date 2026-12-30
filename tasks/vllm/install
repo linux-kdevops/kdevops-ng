@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/vllm/install
+##
+## Link the systemd units of the vllm that tasks/knix/build/vllm built
+## into your service manager, which run vllm from the Nix store:
+##
+##   tasks/vllm/install
+set -o errexit -o nounset -o pipefail
+if [ $# -ne 0 ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+build=${XDG_STATE_HOME:-$HOME/.local/state}/knix/build/vllm
+if [ ! -d "$build/lib/systemd/user" ]; then
+	echo "$0: $build has no units: tasks/knix/build/vllm builds them" >&2
+	exit 1
+fi
+
+PS4='$ ' && set -o xtrace
+systemctl --user link --force "$build"/lib/systemd/user/vllm@.service \
+	"$build"/lib/systemd/user/vllm-ready@.service

@@ -15,19 +15,23 @@ Usage:
     kmon procstat dump [--output FILE]
     kmon procstat diff BEFORE AFTER [--controller NAME]
     kmon blockstat dump --device DEV [--output FILE]
-    kmon blockstat diff BEFORE AFTER
+    kmon blockstat diff [--seconds SEC] BEFORE AFTER
     kmon memory [--output FILE]
     kmon machine dump --output DIR
+    kmon qemu-threads dump (--machine NAME | --pid PID) [--output FILE]
+    kmon qemu-threads diff BEFORE AFTER
 """
 
 import argparse
+import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -126,9 +130,19 @@ BLOCKSTAT_METRICS: tuple[tuple[int, str, int, str, str], ...] = (
     (0, "blockstat_read_ios", 1, "count", "lower"),
     (1, "blockstat_read_merges", 1, "count", "higher"),
     (2, "blockstat_read_bytes", BLOCKSTAT_SECTOR_BYTES, "B", "lower"),
+    (3, "blockstat_read_ticks", 1, "ms", "lower"),
     (4, "blockstat_write_ios", 1, "count", "lower"),
     (5, "blockstat_write_merges", 1, "count", "higher"),
     (6, "blockstat_write_bytes", BLOCKSTAT_SECTOR_BYTES, "B", "lower"),
+    (7, "blockstat_write_ticks", 1, "ms", "lower"),
+    (9, "blockstat_io_ticks", 1, "ms", "lower"),
+    (10, "blockstat_time_in_queue", 1, "ms", "lower"),
+    (11, "blockstat_discard_ios", 1, "count", "lower"),
+    (12, "blockstat_discard_merges", 1, "count", "higher"),
+    (13, "blockstat_discard_bytes", BLOCKSTAT_SECTOR_BYTES, "B", "lower"),
+    (14, "blockstat_discard_ticks", 1, "ms", "lower"),
+    (15, "blockstat_flush_ios", 1, "count", "lower"),
+    (16, "blockstat_flush_ticks", 1, "ms", "lower"),
 )
 
 
@@ -667,17 +681,81 @@ def parse_blockstat(path: Path) -> list[int]:
     return []
 
 
-def blockstat_diff(before_path: Path, after_path: Path) -> int:
-    """Emit non-zero block layer I/O counter deltas between two snapshots."""
+def _blockstat_rates(prefix: str, window_s: float, deltas: dict[int, int]) -> list[str]:
+    """Emit throughput and IOPS metrics over window_s for non-zero ops."""
+    r_ios = max(0, deltas.get(0, 0))
+    r_bytes = max(0, deltas.get(2, 0)) * BLOCKSTAT_SECTOR_BYTES
+    w_ios = max(0, deltas.get(4, 0))
+    w_bytes = max(0, deltas.get(6, 0)) * BLOCKSTAT_SECTOR_BYTES
+    out: list[str] = []
+    if r_bytes > 0:
+        out.append(
+            f"blockstat_{prefix}_read_bw\t{r_bytes / window_s:.2f}\tB/s\thigher\n"
+        )
+    if w_bytes > 0:
+        out.append(
+            f"blockstat_{prefix}_write_bw\t{w_bytes / window_s:.2f}\tB/s\thigher\n"
+        )
+    if r_ios > 0:
+        out.append(
+            f"blockstat_{prefix}_read_iops\t{r_ios / window_s:.2f}\t1/s\thigher\n"
+        )
+    if w_ios > 0:
+        out.append(
+            f"blockstat_{prefix}_write_iops\t{w_ios / window_s:.2f}\t1/s\thigher\n"
+        )
+    return out
+
+
+def _blockstat_derived(
+    deltas: dict[int, int], seconds: float | None = None
+) -> list[str]:
+    """Emit await, active-time, and optional wall-time blockstat metrics."""
+    lines: list[str] = []
+    r_ios, r_ticks = max(0, deltas.get(0, 0)), max(0, deltas.get(3, 0))
+    w_ios, w_ticks = max(0, deltas.get(4, 0)), max(0, deltas.get(7, 0))
+    io_ticks = max(0, deltas.get(9, 0))
+    time_in_queue = max(0, deltas.get(10, 0))
+    if r_ios > 0 and r_ticks > 0:
+        lines.append(f"blockstat_read_await\t{r_ticks / r_ios:.3f}\tms\tlower\n")
+    if w_ios > 0 and w_ticks > 0:
+        lines.append(f"blockstat_write_await\t{w_ticks / w_ios:.3f}\tms\tlower\n")
+    if io_ticks > 0:
+        lines.extend(_blockstat_rates("active", io_ticks / 1000.0, deltas))
+        if time_in_queue > 0:
+            lines.append(
+                f"blockstat_active_qd\t{time_in_queue / io_ticks:.2f}\t\thigher\n"
+            )
+    if seconds is not None and seconds > 0:
+        lines.extend(_blockstat_rates("wall", seconds, deltas))
+        if time_in_queue > 0:
+            qd = (time_in_queue / 1000.0) / seconds
+            lines.append(f"blockstat_wall_qd\t{qd:.2f}\t\thigher\n")
+        if io_ticks > 0:
+            util = min(100.0, (io_ticks / 1000.0) / seconds * 100.0)
+            lines.append(f"blockstat_util_pct\t{util:.2f}\t%\thigher\n")
+    return lines
+
+
+def blockstat_diff(
+    before_path: Path, after_path: Path, seconds: float | None = None
+) -> int:
+    """Emit block layer I/O deltas and active/wall BW, IOPS, and QD metrics."""
     before = parse_blockstat(before_path)
     after = parse_blockstat(after_path)
-    if len(before) < MIN_BLOCKSTAT_FIELDS or len(after) < MIN_BLOCKSTAT_FIELDS:
+    nfields = min(len(before), len(after))
+    if nfields < MIN_BLOCKSTAT_FIELDS:
         return 0
     lines: list[str] = []
+    deltas: dict[int, int] = {}
     for idx, name, scale, unit, better in BLOCKSTAT_METRICS:
+        if idx >= nfields:
+            continue
         delta = after[idx] - before[idx]
+        deltas[idx] = delta
         if delta > 0:
             lines.append(f"{name}\t{delta * scale}\t{unit}\t{better}\n")
+    lines.extend(_blockstat_derived(deltas, seconds))
     sys.stdout.write("".join(lines))
     return 0
 
@@ -737,7 +815,474 @@ def machine_dump(output_dir: Path) -> int:
             gov_lines.append(f"{value}\n")
     (output_dir / "governor").write_text("".join(gov_lines), encoding="utf-8")
 
+    max_freq = read_first_line(
+        sys_dir / "devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq"
+    )
+    if max_freq is not None:
+        (output_dir / "cpuinfo_max_freq").write_text(f"{max_freq}\n", encoding="utf-8")
+
+    nvme_devices = _collect_nvme_facts(sys_dir)
+    if nvme_devices:
+        (output_dir / "nvme.json").write_text(
+            json.dumps(nvme_devices, indent=2) + "\n", encoding="utf-8"
+        )
+
+    _dump_dmidecode_memory(output_dir)
     memory_dump(str(output_dir / "memory"))
+    return 0
+
+
+def _dump_dmidecode_memory(output_dir: Path) -> None:
+    """Snapshot SMBIOS memory tables via capability-bearing dmidecode when present."""
+    dmidecode = shutil.which("dmidecode")
+    if dmidecode is None:
+        return
+    result = subprocess.run(
+        [dmidecode, "--type", "memory"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode == 0 and "Memory Device" in result.stdout:
+        (output_dir / "dmidecode-memory").write_text(result.stdout, encoding="utf-8")
+
+
+SCHEDSTAT_FIELDS = 3
+
+
+def _parse_lspci_devctl(line: str, caps: dict[str, int]) -> None:
+    """Extract MPS and MRRS from a DevCtl lspci line."""
+    mps_m = re.search(r"MaxPayload (\d+) bytes", line)
+    if mps_m:
+        caps["mps"] = int(mps_m.group(1))
+    mrrs_m = re.search(r"MaxReadReq (\d+) bytes", line)
+    if mrrs_m:
+        caps["mrrs"] = int(mrrs_m.group(1))
+
+
+def _parse_lspci_caps(bdf: str) -> dict[str, int]:
+    """Read PCIe MPS/MRRS capabilities for a BDF via lspci when available."""
+    lspci = shutil.which("lspci")
+    if lspci is None:
+        return {}
+    result = subprocess.run(
+        [lspci, "-vv", "-s", bdf],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        return {}
+    caps: dict[str, int] = {}
+    in_devctl = False
+    for line in result.stdout.splitlines():
+        if "DevCap:" in line:
+            match = re.search(r"MaxPayload (\d+) bytes", line)
+            if match:
+                caps["mps_max"] = int(match.group(1))
+        if "DevCtl:" in line:
+            in_devctl = True
+        if in_devctl:
+            _parse_lspci_devctl(line, caps)
+            if any(tok in line for tok in ("DevSta:", "LnkCap:", "Capabilities:")):
+                in_devctl = False
+    return caps
+
+
+def _collect_nvme_facts(sys_dir: Path) -> list[dict[str, Any]]:
+    """Collect rootless NVMe controller models and PCIe link attributes."""
+    nvme_root = sys_dir / "class/nvme"
+    if not nvme_root.is_dir():
+        return []
+    devices: list[dict[str, Any]] = []
+    for ctrl in sorted(nvme_root.glob("nvme*")):
+        entry: dict[str, Any] = {"name": ctrl.name}
+        for key in ("model", "firmware_rev", "transport"):
+            val = read_first_line(ctrl / key)
+            if val is not None:
+                entry[key] = val.strip()
+        dev_link = ctrl / "device"
+        if dev_link.exists():
+            pci_dir = dev_link.resolve()
+            if (pci_dir / "subsystem").exists() and (
+                pci_dir / "subsystem"
+            ).resolve().name == "pci":
+                bdf = pci_dir.name
+                pcie: dict[str, Any] = {"bdf": bdf}
+                for pkey in (
+                    "current_link_speed",
+                    "max_link_speed",
+                    "current_link_width",
+                    "max_link_width",
+                    "numa_node",
+                ):
+                    pval = read_first_line(pci_dir / pkey)
+                    if pval is not None:
+                        pcie[pkey] = pval.strip()
+                pcie.update(_parse_lspci_caps(bdf))
+                entry["pcie"] = pcie
+        devices.append(entry)
+    return devices
+
+
+def _resolve_qemu_pid(machine: str) -> int | None:
+    """Resolve the MainPID of qemu-system@<machine>.service."""
+    unit = f"qemu-system@{machine}.service"
+    result = subprocess.run(
+        ["systemctl", "--user", "show", "--property=MainPID", "--value", unit],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        print(
+            f"kmon: systemctl show failed for {unit}: {result.stderr.strip()}",
+            file=sys.stderr,
+        )
+        return None
+    pid_str = result.stdout.strip()
+    if not pid_str.isdigit() or int(pid_str) <= 0:
+        print(
+            f"kmon: {unit} is not running (MainPID={pid_str!r})",
+            file=sys.stderr,
+        )
+        return None
+    return int(pid_str)
+
+
+def qemu_threads_dump(machine: str | None, pid: int | None, output: str | None) -> int:
+    """Snapshot per-thread schedstat counters for a QEMU process."""
+    proc_dir = Path(os.environ.get("QEMU_THREADS_PROC_DIR") or "/proc")
+    if pid is None:
+        if not machine:
+            print("kmon qemu-threads dump requires --machine or --pid", file=sys.stderr)
+            return 2
+        pid = _resolve_qemu_pid(machine)
+        if pid is None:
+            return 1
+
+    task_dir = proc_dir / str(pid) / "task"
+    if not task_dir.is_dir():
+        print(f"kmon: {task_dir} does not exist", file=sys.stderr)
+        return 1
+
+    mono_ns = time.monotonic_ns()
+    real_ns = time.time_ns()
+    threads: list[dict[str, Any]] = []
+    for tid_path in sorted(
+        task_dir.iterdir(), key=lambda p: int(p.name) if p.name.isdigit() else 0
+    ):
+        if not tid_path.name.isdigit():
+            continue
+        comm = read_first_line(tid_path / "comm")
+        sched = read_first_line(tid_path / "schedstat")
+        if comm is None or sched is None:
+            continue
+        parts = sched.split()
+        if len(parts) < SCHEDSTAT_FIELDS:
+            continue
+        threads.append(
+            {
+                "tid": int(tid_path.name),
+                "comm": comm,
+                "exec_ns": int(parts[0]),
+                "runq_wait_ns": int(parts[1]),
+                "timeslices": int(parts[2]),
+            }
+        )
+
+    payload: dict[str, Any] = {
+        "schema_version": 1,
+        "machine": machine or "",
+        "pid": pid,
+        "monotonic_ns": mono_ns,
+        "realtime_ns": real_ns,
+        "threads": threads,
+    }
+    text = json.dumps(payload, indent=2) + "\n"
+    if output:
+        out_path = Path(output)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp_path = out_path.with_suffix(out_path.suffix + ".tmp")
+        tmp_path.write_text(text, encoding="utf-8")
+        tmp_path.replace(out_path)
+    else:
+        sys.stdout.write(text)
+    return 0
+
+
+def _classify_qemu_thread(comm: str, tid: int, pid: int) -> str:
+    """Classify a QEMU thread into vcpu, iothread, main, or other."""
+    if comm.startswith("CPU ") and comm.endswith("/KVM"):
+        return "vcpu"
+    if comm.startswith("IO ") and comm != "IO mon_iothread":
+        return "iothread"
+    if tid == pid or comm.startswith("qemu-system-"):
+        return "main"
+    return "other"
+
+
+def qemu_threads_diff(before_path: Path, after_path: Path) -> int:
+    """Compute per-group CPU and runqueue-wait percentages from two snapshots."""
+    before: dict[str, Any] = json.loads(before_path.read_text(encoding="utf-8"))
+    after: dict[str, Any] = json.loads(after_path.read_text(encoding="utf-8"))
+    wall_ns = int(after["monotonic_ns"]) - int(before["monotonic_ns"])
+    if wall_ns <= 0:
+        print("kmon: non-positive wall_ns between snapshots", file=sys.stderr)
+        return 1
+
+    before_by_tid: dict[int, dict[str, Any]] = {
+        int(t["tid"]): t for t in before.get("threads", [])
+    }
+    pid = int(after.get("pid", 0))
+    groups: dict[str, list[tuple[float, float]]] = {
+        "vcpu": [],
+        "iothread": [],
+        "main": [],
+    }
+    for t in after.get("threads", []):
+        tid = int(t["tid"])
+        prev = before_by_tid.get(tid)
+        if prev is None:
+            continue
+        d_exec = max(0, int(t["exec_ns"]) - int(prev["exec_ns"]))
+        d_wait = max(0, int(t["runq_wait_ns"]) - int(prev["runq_wait_ns"]))
+        role = _classify_qemu_thread(str(t["comm"]), tid, pid)
+        if role in groups:
+            groups[role].append((d_exec * 100.0 / wall_ns, d_wait * 100.0 / wall_ns))
+
+    lines: list[str] = []
+    for role in ("vcpu", "iothread"):
+        vals = groups[role]
+        lines.append(f"qemu_{role}_count\t{len(vals)}\tcount\tlower\n")
+        cpu_max = max((v[0] for v in vals), default=0.0)
+        cpu_sum = sum(v[0] for v in vals)
+        wait_max = max((v[1] for v in vals), default=0.0)
+        lines.append(f"qemu_{role}_cpu_max\t{cpu_max:.2f}\t%\tlower\n")
+        lines.append(f"qemu_{role}_cpu_sum\t{cpu_sum:.2f}\t%\tlower\n")
+        lines.append(f"qemu_{role}_runq_wait_max\t{wait_max:.2f}\t%\tlower\n")
+    main_cpu = sum(v[0] for v in groups["main"])
+    lines.append(f"qemu_main_cpu\t{main_cpu:.2f}\t%\tlower\n")
+    sys.stdout.write("".join(lines))
+    return 0
+
+
+PERF_STAT_EVENTS: tuple[str, ...] = (
+    "cycles",
+    "instructions",
+    "cache-references",
+    "cache-misses",
+    "L1-dcache-loads",
+    "L1-dcache-load-misses",
+    "L1-icache-loads",
+    "L1-icache-load-misses",
+    "LLC-loads",
+    "LLC-load-misses",
+    "dTLB-loads",
+    "dTLB-load-misses",
+    "dTLB-stores",
+    "dTLB-store-misses",
+    "iTLB-loads",
+    "iTLB-load-misses",
+    "branches",
+    "branch-misses",
+)
+
+# Optional architectural PMU events added when exported under
+# /sys/bus/event_source/devices/*/events/ (e.g. ARMv8 PMUv3 L2/L3/L2-TLB).
+PERF_STAT_SYSFS_EVENTS: tuple[str, ...] = (
+    "l2d_cache",
+    "l2d_cache_refill",
+    "l3d_cache",
+    "l3d_cache_refill",
+    "l2d_tlb",
+    "l2d_tlb_refill",
+    "dtlb_walk",
+    "itlb_walk",
+)
+
+# Maps normalized event name -> (krecords metric name, unit, better).
+PERF_STAT_METRICS: dict[str, tuple[str, str, str]] = {
+    "cycles": ("perf_cycles", "count", "lower"),
+    "instructions": ("perf_instructions", "count", "lower"),
+    "cache_references": ("perf_cache_references", "count", "lower"),
+    "cache_misses": ("perf_cache_misses", "count", "lower"),
+    "l1_dcache_loads": ("perf_l1_dcache_loads", "count", "lower"),
+    "l1_dcache_load_misses": ("perf_l1_dcache_load_misses", "count", "lower"),
+    "l1_icache_loads": ("perf_l1_icache_loads", "count", "lower"),
+    "l1_icache_load_misses": ("perf_l1_icache_load_misses", "count", "lower"),
+    "l2d_cache": ("perf_l2d_cache", "count", "lower"),
+    "l2d_cache_refill": ("perf_l2d_cache_refill", "count", "lower"),
+    "l3d_cache": ("perf_l3d_cache", "count", "lower"),
+    "l3d_cache_refill": ("perf_l3d_cache_refill", "count", "lower"),
+    "llc_loads": ("perf_llc_loads", "count", "lower"),
+    "llc_load_misses": ("perf_llc_load_misses", "count", "lower"),
+    "dtlb_loads": ("perf_dtlb_loads", "count", "lower"),
+    "dtlb_load_misses": ("perf_dtlb_load_misses", "count", "lower"),
+    "dtlb_stores": ("perf_dtlb_stores", "count", "lower"),
+    "dtlb_store_misses": ("perf_dtlb_store_misses", "count", "lower"),
+    "itlb_loads": ("perf_itlb_loads", "count", "lower"),
+    "itlb_load_misses": ("perf_itlb_load_misses", "count", "lower"),
+    "l2d_tlb": ("perf_l2d_tlb", "count", "lower"),
+    "l2d_tlb_refill": ("perf_l2d_tlb_refill", "count", "lower"),
+    "dtlb_walk": ("perf_dtlb_walk", "count", "lower"),
+    "itlb_walk": ("perf_itlb_walk", "count", "lower"),
+    "branches": ("perf_branches", "count", "lower"),
+    "branch_misses": ("perf_branch_misses", "count", "lower"),
+}
+
+# Derived ratios: (metric, numerator, denominator, scale, unit, better).
+PERF_STAT_RATIOS: tuple[tuple[str, str, str, float, str, str], ...] = (
+    ("perf_ipc", "instructions", "cycles", 1.0, "", "higher"),
+    ("perf_cache_miss_pct", "cache_misses", "cache_references", 100.0, "%", "lower"),
+    (
+        "perf_l1_dcache_load_miss_pct",
+        "l1_dcache_load_misses",
+        "l1_dcache_loads",
+        100.0,
+        "%",
+        "lower",
+    ),
+    (
+        "perf_l1_icache_load_miss_pct",
+        "l1_icache_load_misses",
+        "l1_icache_loads",
+        100.0,
+        "%",
+        "lower",
+    ),
+    ("perf_l2d_cache_miss_pct", "l2d_cache_refill", "l2d_cache", 100.0, "%", "lower"),
+    ("perf_l3d_cache_miss_pct", "l3d_cache_refill", "l3d_cache", 100.0, "%", "lower"),
+    ("perf_llc_load_miss_pct", "llc_load_misses", "llc_loads", 100.0, "%", "lower"),
+    (
+        "perf_dtlb_load_miss_pct",
+        "dtlb_load_misses",
+        "dtlb_loads",
+        100.0,
+        "%",
+        "lower",
+    ),
+    (
+        "perf_dtlb_store_miss_pct",
+        "dtlb_store_misses",
+        "dtlb_stores",
+        100.0,
+        "%",
+        "lower",
+    ),
+    (
+        "perf_itlb_load_miss_pct",
+        "itlb_load_misses",
+        "itlb_loads",
+        100.0,
+        "%",
+        "lower",
+    ),
+    ("perf_l2d_tlb_miss_pct", "l2d_tlb_refill", "l2d_tlb", 100.0, "%", "lower"),
+    ("perf_branch_miss_pct", "branch_misses", "branches", 100.0, "%", "lower"),
+)
+
+PERF_STAT_MIN_COLS = 3
+CGROUP_MOUNT_PREFIX = "/sys/fs/cgroup"
+
+
+def _default_perf_events() -> str:
+    """Return default perf stat events plus any sysfs-exported arch PMU events."""
+    events = list(PERF_STAT_EVENTS)
+    sysfs = Path(
+        os.environ.get("PERF_EVENT_SYSFS_DIR") or "/sys/bus/event_source/devices"
+    )
+    if sysfs.is_dir():
+        available = {p.name for p in sysfs.glob("*/events/*") if p.is_file()}
+        events.extend(e for e in PERF_STAT_SYSFS_EVENTS if e in available)
+    return ",".join(events)
+
+
+def _normalize_perf_event(raw: str) -> str:
+    """Normalize a perf stat event name (strip PMU prefix and :u/:k modifiers)."""
+    event = raw.strip()
+    if "/" in event:
+        # e.g. cpu_core/cycles/ or armv8_pmuv3_0/L1-dcache-load-misses/u
+        inner = event.split("/", 1)[1]
+        event = inner.rsplit("/", 1)[0] if "/" in inner else inner
+    event = event.split(":", 1)[0]
+    return event.lower().replace("-", "_")
+
+
+def _relative_cgroup(cgroup: str) -> str:
+    """Return a cgroup path relative to /sys/fs/cgroup for perf stat."""
+    return cgroup.strip().removeprefix(CGROUP_MOUNT_PREFIX).lstrip("/")
+
+
+def perf_stat_run(cgroup: str, output: Path, events: str | None) -> int:
+    """Exec perf stat attached to a cgroup, writing CSV output on SIGINT."""
+    rel = _relative_cgroup(cgroup)
+    if not rel:
+        print("kmon perf-stat run: empty --cgroup path", file=sys.stderr)
+        return 2
+    perf_bin = shutil.which("perf")
+    if perf_bin is None:
+        print("kmon perf-stat run: perf is not on PATH", file=sys.stderr)
+        return 127
+    event_list = events.strip() if events else _default_perf_events()
+    output.parent.mkdir(parents=True, exist_ok=True)
+    cmd = [
+        perf_bin,
+        "stat",
+        "--all-cpus",
+        "--field-separator=,",
+        f"--output={output}",
+        f"--event={event_list}",
+        f"--cgroup={rel}",
+    ]
+    env = {**os.environ, "LC_ALL": "C"}
+    try:
+        os.execve(perf_bin, cmd, env)  # noqa: S606
+    except FileNotFoundError:
+        print(f"kmon perf-stat run: {perf_bin}: not found", file=sys.stderr)
+        return 127
+    return 0
+
+
+def _parse_perf_csv(path: Path) -> dict[str, int]:
+    """Sum numeric event counts from a perf stat CSV file."""
+    totals: dict[str, int] = {}
+    for raw_line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        cols = line.split(",")
+        if len(cols) < PERF_STAT_MIN_COLS:
+            continue
+        val_str = cols[0].strip()
+        if not val_str or val_str.startswith("<"):
+            continue
+        try:
+            count = int(float(val_str))
+        except (ValueError, OverflowError):
+            continue
+        norm = _normalize_perf_event(cols[2])
+        if norm in PERF_STAT_METRICS:
+            totals[norm] = totals.get(norm, 0) + count
+    return totals
+
+
+def perf_stat_parse(path: Path) -> int:
+    """Parse perf stat CSV output into krecords metric lines."""
+    if not path.is_file():
+        return 0
+    totals = _parse_perf_csv(path)
+    lines: list[str] = []
+    for norm, (metric, unit, better) in PERF_STAT_METRICS.items():
+        if norm in totals:
+            lines.append(f"{metric}\t{totals[norm]}\t{unit}\t{better}")
+    for metric, num_key, den_key, scale, unit, better in PERF_STAT_RATIOS:
+        den = totals.get(den_key, 0)
+        if num_key in totals and den > 0:
+            ratio = round(scale * totals[num_key] / den, 4)
+            lines.append(f"{metric}\t{ratio}\t{unit}\t{better}")
+    if lines:
+        sys.stdout.write("\n".join(lines) + "\n")
     return 0
 
 
@@ -809,7 +1354,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Sum IRQ counts for rows matching <NAME>q<N>.",
     )
 
-    blockstat_dump_p, _ = _configure_dump_diff(
+    blockstat_dump_p, blockstat_diff_p = _configure_dump_diff(
         sub.add_parser("blockstat", help="Read or diff /sys/class/block/<dev>/stat."),
         "Snapshot /sys/class/block/<dev>/stat.",
         "Diff two blockstat snapshots.",
@@ -819,6 +1364,12 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="DEV",
         required=True,
         help="Block device name or path (for example nvme0n1 or /dev/nvme0n1).",
+    )
+    blockstat_diff_p.add_argument(
+        "--seconds",
+        type=float,
+        metavar="SEC",
+        help="Elapsed wall time in seconds for wall-time rates and utilization.",
     )
 
     memory_parser = sub.add_parser("memory", help="Snapshot static MM configuration.")
@@ -835,6 +1386,58 @@ def build_parser() -> argparse.ArgumentParser:
         required=True,
         help="Directory to write machine fact files into.",
     )
+
+    qt_dump_p, _qt_diff_p = _configure_dump_diff(
+        sub.add_parser(
+            "qemu-threads",
+            help="Snapshot or diff per-thread schedstat counters of a QEMU machine.",
+        ),
+        "Snapshot /proc/<pid>/task/<tid>/schedstat for a QEMU process.",
+        "Diff two qemu-threads JSON snapshots.",
+    )
+    qt_dump_p.add_argument(
+        "--machine",
+        metavar="NAME",
+        help="QEMU machine name (resolves MainPID of qemu-system@NAME.service).",
+    )
+    qt_dump_p.add_argument(
+        "--pid",
+        type=int,
+        metavar="PID",
+        help="Explicit QEMU process PID instead of resolving --machine.",
+    )
+
+    ps_parser = sub.add_parser(
+        "perf-stat",
+        help="Run or parse cgroup-scoped perf stat hardware PMU counters.",
+    )
+    ps_sub = ps_parser.add_subparsers(dest="action", required=True)
+    ps_run_p = ps_sub.add_parser(
+        "run",
+        help="Exec perf stat attached to a systemd cgroup and write CSV output.",
+    )
+    ps_run_p.add_argument(
+        "--cgroup",
+        metavar="PATH",
+        required=True,
+        help="Cgroup path (full /sys/fs/cgroup/... or relative to /sys/fs/cgroup).",
+    )
+    ps_run_p.add_argument(
+        "--output",
+        metavar="FILE",
+        required=True,
+        help="CSV output file passed to perf stat --output.",
+    )
+    ps_run_p.add_argument(
+        "--event",
+        metavar="LIST",
+        help="Optional comma-separated perf event list overriding defaults.",
+    )
+    ps_parse_p = ps_sub.add_parser(
+        "parse",
+        help="Parse perf stat CSV output into krecords metric lines.",
+    )
+    ps_parse_p.add_argument("file", metavar="FILE", help="perf stat CSV file.")
 
     return parser
 
@@ -875,10 +1478,20 @@ def main() -> int:
         "blockstat": lambda a: (
             blockstat_dump(a.device, a.output)
             if a.action == "dump"
-            else blockstat_diff(Path(a.before), Path(a.after))
+            else blockstat_diff(Path(a.before), Path(a.after), a.seconds)
         ),
         "memory": lambda a: memory_dump(a.output),
         "machine": lambda a: machine_dump(Path(a.output)),
+        "qemu-threads": lambda a: (
+            qemu_threads_dump(a.machine, a.pid, a.output)
+            if a.action == "dump"
+            else qemu_threads_diff(Path(a.before), Path(a.after))
+        ),
+        "perf-stat": lambda a: (
+            perf_stat_run(a.cgroup, Path(a.output), a.event)
+            if a.action == "run"
+            else perf_stat_parse(Path(a.file))
+        ),
     }
     return handlers[args.command](args)
 

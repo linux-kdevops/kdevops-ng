@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/kvcache/prepare --output DIR --config FILE --unit NAME
+##
+## Keep in DIR what a sample of kvcache-bench against the running vLLM
+## that serves the configuration file FILE depends on, and write the
+## runtime environment that the monitors of the replay unit NAME read,
+## on the machine this runs on:
+##
+##   tasks/kvcache/prepare \
+##       --output ~/linux/build/logs/kvcache-start/lmcache-fs/swebench-realistic \
+##       --config tasks/vllm/files/configs/lmcache-fs.yaml \
+##       --unit kvcache-start-lmcache-fs-swebench-realistic.service
+set -o errexit -o nounset -o pipefail
+usage() { sed --quiet 's/^## \{0,1\}//p' "$0" >&2 && exit 2; }
+parse() {
+	local arguments longoptions=output:,config:,unit:
+	unset "${!kdopst_@}"
+	arguments=$(getopt --options '' --longoptions "$longoptions" --name "$0" -- "$@") || usage
+	eval set -- "$arguments"
+	while [ "$1" != -- ]; do
+		case $1 in
+		--output) kdopst_output=$2 ;;
+		--config) kdopst_config=$2 ;;
+		--unit) kdopst_unit=$2 ;;
+		*) usage ;;
+		esac
+		shift 2
+	done
+	shift
+	[ -v kdopst_output ] && [ -v kdopst_config ] && [ -v kdopst_unit ] || usage
+	[ -n "${kdopst_unit%.service}" ] || usage
+	[ $# -eq 0 ] || usage
+}
+parse "$@"
+kdopst_output=$(realpath --canonicalize-missing "$kdopst_output")
+server=vllm@$(basename "$kdopst_config" .yaml).service
+run=${kdopst_unit%.service}
+files=$(realpath "$(dirname "$0")")/files
+top=$(realpath "$(dirname "$0")/../..")
+krecords=$top/tasks/krecords/files
+manager=(--user) runtime=${XDG_RUNTIME_DIR:-/run}
+[ "$EUID" -ne 0 ] || manager=() runtime=/run
+tier=$(systemctl "${manager[@]}" show --property=WorkingDirectory --value "$server")/l2
+# No PATH holds vllm: the server's unit names the one that answers.
+vllm=$(systemctl "${manager[@]}" show --property=ExecStart "$server" |
+	sed --quiet 's/.* path=\([^ ]*\) .*/\1/p')
+
+PS4='$ ' && set -o xtrace
+rm --recursive --force --verbose "$kdopst_output/machine" "$kdopst_output/server" \
+	"$kdopst_output/summary.json" "$kdopst_output/turns.json" "$kdopst_output/failures.json" \
+	"$kdopst_output/job.yaml" "$kdopst_output/device" "$kdopst_output/environment" "$kdopst_output/dmon" \
+	"$kdopst_output/compute-apps" "$kdopst_output/compute-apps.before" "$kdopst_output/disk" "$kdopst_output/stat.before" \
+	"$kdopst_output/stat.after" "$kdopst_output/monitors" "${runtime:?}/${run:?}"
+mkdir --parents --verbose "$kdopst_output/machine" "$kdopst_output/monitors" "$runtime/$run"
+printf 'LOG=%s\n' "$kdopst_output" >"$runtime/$run/environment"
+cgroup=$(systemctl "${manager[@]}" show --property=ControlGroup --value "$server")
+[ -z "$cgroup" ] || printf 'CGROUP=/sys/fs/cgroup%s\n' "$cgroup" >>"$runtime/$run/environment"
+PATH=$HOME/.local/bin:/usr/local/bin:$PATH \
+	"$top/monitors/kmon" machine dump --output "$kdopst_output/machine"
+# nvidia-smi comes with the driver, which no shell of Nix holds.
+PATH=$PATH:/usr/bin:/run/current-system/sw/bin nvidia-smi --query --xml-format \
+	>"$kdopst_output/machine/nvidia-smi" 2>/dev/null || rm --force --verbose "$kdopst_output/machine/nvidia-smi"
+if [ -d "$tier" ]; then
+	part=$(basename "$(findmnt --noheadings --output SOURCE --target "$tier")")
+	disk=$(basename "$(readlink --canonicalize "/sys/class/block/$part/..")")
+	[ -e "/sys/class/block/$part/partition" ] || disk=$part
+	[ -e "/sys/class/block/$disk/device/model" ] || {
+		echo "$0: $tier lies on $part, which is no partition of one device" >&2
+		exit 1
+	}
+	mkdir --verbose "$kdopst_output/device"
+	PATH=$HOME/.local/bin:/usr/local/bin:$PATH "$krecords/device" "$kdopst_output/device" "$disk"
+	findmnt --noheadings --output FSTYPE,OPTIONS --target "$tier" >"$kdopst_output/device/filesystem"
+	echo "$disk" >"$kdopst_output/disk"
+	cp --verbose "$kdopst_output/disk" "$runtime/$run/disk"
+	printf 'DISK=%s\n' "$disk" >>"$runtime/$run/environment"
+	cp --verbose "/sys/class/block/$disk/stat" "$kdopst_output/stat.before"
+fi
+# Send vllm's startup logs to stderr so --version leaves the version on stdout.
+VLLM_LOGGING_STREAM=ext://sys.stderr \
+	PATH=$HOME/.local/bin:/usr/local/bin:$(dirname "$vllm"):$PATH \
+	"$krecords/tools" "$kdopst_output/machine/tools" "$files/tools"

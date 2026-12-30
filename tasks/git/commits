@@ -7,14 +7,27 @@
 ##
 ##   tasks/git/commits --directory ~/linux --revision-range v7.3..
 set -o errexit -o nounset -o pipefail
-if [ "${1-}" != --directory ] || [ "${3-}" != --revision-range ] ||
-	[ $# -ne 4 ]; then
-	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
-	exit 2
-fi
-directory=$2 revision_range=$4
+usage() { sed --quiet 's/^## \{0,1\}//p' "$0" >&2 && exit 2; }
+parse() {
+	local arguments longoptions=directory:,revision-range:
+	unset "${!kdopst_@}"
+	arguments=$(getopt --options '' --longoptions "$longoptions" --name "$0" -- "$@") || usage
+	eval set -- "$arguments"
+	while [ "$1" != -- ]; do
+		case $1 in
+		--directory) kdopst_directory=$2 ;;
+		--revision-range) kdopst_revision_range=$2 ;;
+		*) usage ;;
+		esac
+		shift 2
+	done
+	shift
+	[ -v kdopst_directory ] && [ -v kdopst_revision_range ] || usage
+	[ $# -eq 0 ] || usage
+}
+parse "$@"
 
 PS4='$ ' && set -o xtrace
-git -C "$directory" log --reverse --format=commit=%H "$revision_range"
-commits=$(git -C "$directory" rev-list --count "$revision_range")
+git -C "$kdopst_directory" log --reverse --format=commit=%H "$kdopst_revision_range"
+commits=$(git -C "$kdopst_directory" rev-list --count "$kdopst_revision_range")
 echo "commits=$commits"

@@ -1,0 +1,91 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+description: >-
+  Replay a preset once under each configuration of vLLM, one after the
+  other, and file each run (docs/tasks/kvcache.rst).
+working_dir: ../../..
+type: chain
+params:
+  schema:
+    type: object
+    required: [machine, directory, configs]
+    additionalProperties: false
+    properties:
+      machine: {type: string, description: "The machine, or .host for this host."}
+      directory:
+        type: string
+        description: The Linux tree whose kernel the machine or the host runs.
+      configs:
+        type: array
+        items: {type: string}
+        description: Configurations of vLLM under tasks/vllm/files/configs.
+      model:
+        type: string
+        default: ""
+        description: >-
+          vLLM model name (https://docs.vllm.ai/en/latest/configuration/serve_args.html),
+          overriding the model field in each configuration file, or empty
+          to use its default (Qwen/Qwen3-14B). Limited to Qwen3 dense
+          models sharing the config's YaRN hf-overrides (Qwen/Qwen3-0.6B,
+          1.7B, 4B, 8B, 14B, 32B).
+      preset:
+        type: string
+        default: swebench-realistic
+        description: A preset of kvcache-bench.
+      shape:
+        type: string
+        pattern: "^([0-9a-f]{64})?$"
+        default: ""
+        description: The machine's shape, or empty for this host.
+      monitor:
+        type: string
+        default: ""
+        description: >-
+          The monitors under tasks/kvcache/files/units that watch each
+          replay, joined by +, or empty for none.
+      sample:
+        type: integer
+        default: 1
+        description: Which pass over the configurations this is.
+      KVBENCH_SESSIONS:
+        type: string
+        default: "8"
+        description: How many sessions kvcache-bench replays.
+      KVBENCH_WORKERS:
+        type: string
+        default: "2"
+        description: How many sessions kvcache-bench replays at a time.
+      KVBENCH_MAX_TOKENS:
+        type: string
+        default: "256"
+        description: The most tokens kvcache-bench asks of a turn.
+      KVBENCH_CACHE_ENDPOINT:
+        type: string
+        default: http://127.0.0.1:8201
+        description: >-
+          Where kvcache-bench reads the counters of LMCache's server.
+
+steps:
+  # The configurations share the server's port.
+  - id: each_config
+    foreach:
+      items: ${configs}
+      as: config
+      max_concurrent: 1
+      steps:
+        - id: kvcache_sample
+          action: dag.run
+          with:
+            dag: kvcache-sample
+            params:
+              machine: ${machine}
+              directory: ${directory}
+              config: ${foreach.config}
+              model: ${model}
+              preset: ${preset}
+              shape: ${shape}
+              monitor: ${monitor}
+              sample: ${sample}
+              KVBENCH_SESSIONS: ${KVBENCH_SESSIONS}
+              KVBENCH_WORKERS: ${KVBENCH_WORKERS}
+              KVBENCH_MAX_TOKENS: ${KVBENCH_MAX_TOKENS}
+              KVBENCH_CACHE_ENDPOINT: ${KVBENCH_CACHE_ENDPOINT}

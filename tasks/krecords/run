@@ -10,17 +10,32 @@
 ##       --unit ~/linux/build/logs/kernel-build -- \
 ##       --command make --config build/.config --configuration tinyconfig
 set -o errexit -o nounset -o pipefail
-if [ "${1-}" != --directory ] || [ "${3-}" != --unit ] || [ "${5-}" != -- ] || [ $# -lt 7 ]; then
-	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
-	exit 2
-fi
-directory=$2 unit=$(realpath "$4")/stderr tasks=$(realpath "$(dirname "$0")/..")
-shift 5
+usage() { sed --quiet 's/^## \{0,1\}//p' "$0" >&2 && exit 2; }
+parse() {
+	local arguments longoptions=directory:,unit:
+	unset "${!kdopst_@}"
+	arguments=$(getopt --options '' --longoptions "$longoptions" --name "$0" -- "$@") || usage
+	eval set -- "$arguments"
+	while [ "$1" != -- ]; do
+		case $1 in
+		--directory) kdopst_directory=$2 ;;
+		--unit) kdopst_unit=$2 ;;
+		*) usage ;;
+		esac
+		shift 2
+	done
+	shift
+	[ -v kdopst_directory ] && [ -v kdopst_unit ] || usage
+	[ $# -ge 2 ] || usage
+	kdopst_arguments=("$@")
+}
+parse "$@"
+unit=$(realpath "$kdopst_unit")/stderr tasks=$(realpath "$(dirname "$0")/..")
 
 PS4='$ ' && set -o xtrace
-cd "$directory"
+cd "$kdopst_directory"
 krecord run --unit "$unit" --output-file "$unit" \
-	--producer kdevops-ng --producer-tree "$tasks" "$@"
+	--producer kdevops-ng --producer-tree "$tasks" "${kdopst_arguments[@]}"
 # The record is written of a run that failed too, and its status then
 # ends the workflow here.
 status=$(sed --quiet 's/^unit: EXIT_STATUS=//p' "$unit" | tail --lines=1)

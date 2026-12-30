@@ -148,11 +148,9 @@ unit writes `--setenv=LLVM=${LLVM}` on the unit's line. Dagu hands such
 an input on to a workflow that the step runs, unless that workflow
 declares an input of the same name, whose default then replaces it.
 `series-machine` declares `NVMET_TRTYPES` and passes it to
-`suite-machine`, with the `HOST_OPTIONS` of the machine's section.
-`suite-machine` writes each to a file of the machine, which the suite's
-unit reads (`designs/units.md`, 7). `env_passthrough` of
-`engines/dagu/config.yaml` hands `NVMET_TRTYPES` from the developer's
-shell to a workflow run alone.
+`suite-machine`, with the `HOST_OPTIONS` of the machine's section, and
+to `series-pass`. `suite-machine` writes each to a file of the machine,
+which the suite's unit reads (`designs/units.md`, 7).
 
 What Dagu does with an input shapes a workflow, each seen in a run:
 

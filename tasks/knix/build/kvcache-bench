@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/knix/build/kvcache-bench [-- ARGUMENT...]
+##
+## Build knix's kvcache-bench into the Nix store.
+## ~/.local/state/knix/build/kvcache-bench keeps it from the store's
+## garbage collection, and its bin holds the program. Only a host with
+## Nix runs it:
+##
+##   tasks/knix/build/kvcache-bench
+set -o errexit -o nounset -o pipefail
+if [ $# -gt 0 ] && [ "$1" != -- ]; then
+	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
+	exit 2
+fi
+[ $# -eq 0 ] || shift
+checkout=$(realpath "$(dirname "$0")/../../..")
+state=${XDG_STATE_HOME:-$HOME/.local/state}/knix/build
+
+PS4='$ ' && set -o xtrace
+mkdir --parents --verbose "$state"
+# The checkout's knix, with what is not committed of its tracked files.
+nix build "git+file://$checkout?dir=vendor/knix#kvcache-bench" \
+	--print-build-logs --out-link "$state/kvcache-bench" "$@"

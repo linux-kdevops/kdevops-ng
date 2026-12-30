@@ -7,15 +7,26 @@
 ##
 ##   tasks/fio/install --directory ~/fio
 set -o errexit -o nounset -o pipefail
-if [ "${1-}" != --directory ] || [ $# -lt 2 ] || [ "${3---}" != -- ]; then
-	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
-	exit 2
-fi
-directory=$2
-shift 2
-[ $# -eq 0 ] || shift
-directory=$(realpath "$directory")
-checkout=$directory
+usage() { sed --quiet 's/^## \{0,1\}//p' "$0" >&2 && exit 2; }
+parse() {
+	local arguments longoptions=directory:
+	unset "${!kdopst_@}"
+	arguments=$(getopt --options '' --longoptions "$longoptions" --name "$0" -- "$@") || usage
+	eval set -- "$arguments"
+	while [ "$1" != -- ]; do
+		case $1 in
+		--directory) kdopst_directory=$2 ;;
+		*) usage ;;
+		esac
+		shift 2
+	done
+	shift
+	[ -v kdopst_directory ] || usage
+	kdopst_arguments=("$@")
+}
+parse "$@"
+kdopst_directory=$(realpath "$kdopst_directory")
+checkout=$kdopst_directory
 version=$(git -C "$checkout" describe --always --dirty --abbrev=12)
 url=
 remotes=$(git -C "$checkout" for-each-ref --contains HEAD \
@@ -30,7 +41,7 @@ prefix=$HOME/.local/lib/fio
 link=$HOME/.local/bin/fio
 
 PS4='$ ' && set -o xtrace
-make --directory="$directory" install "$@"
+make --directory="$kdopst_directory" install "${kdopst_arguments[@]}"
 # fio's version does not tell commits apart: a record names this one.
 echo "$version" >"$prefix/version"
 echo "$url" >"$prefix/url"

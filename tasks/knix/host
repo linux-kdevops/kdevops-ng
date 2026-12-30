@@ -9,17 +9,30 @@
 ##
 ##   tasks/knix/host --authorized-keys ~/.ssh/guests.pub
 set -o errexit -o nounset -o pipefail
-if [ "${1-}" != --authorized-keys ] || [ $# -ne 2 ]; then
-	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
-	exit 2
-fi
-authorized_keys=$2
+usage() { sed --quiet 's/^## \{0,1\}//p' "$0" >&2 && exit 2; }
+parse() {
+	local arguments longoptions=authorized-keys:
+	unset "${!kdopst_@}"
+	arguments=$(getopt --options '' --longoptions "$longoptions" --name "$0" -- "$@") || usage
+	eval set -- "$arguments"
+	while [ "$1" != -- ]; do
+		case $1 in
+		--authorized-keys) kdopst_authorized_keys=$2 ;;
+		*) usage ;;
+		esac
+		shift 2
+	done
+	shift
+	[ -v kdopst_authorized_keys ] || usage
+	[ $# -eq 0 ] || usage
+}
+parse "$@"
 host=${XDG_STATE_HOME:-$HOME/.local/state}/knix/host
 
 PS4='$ ' && set -o xtrace
 rm --recursive --force --verbose "$host.new"
 mkdir --parents --verbose "$host.new"
 printf '%s\n' "$HOME" | tee "$host.new/home"
-cp --verbose "$authorized_keys" "$host.new/authorized_keys"
+cp --verbose "$kdopst_authorized_keys" "$host.new/authorized_keys"
 rm --recursive --force --verbose "$host"
 mv --verbose "$host.new" "$host"

@@ -10,13 +10,25 @@
 ##       --add ~/.local/state/qemu-system/blktests-nvme-tcp/work.qcow2 \
 ##       --write /etc/blktests/environment:NVMET_TRTYPES=tcp
 set -o errexit -o nounset -o pipefail
-if [ "${1-}" != --add ] || [ "${3-}" != --write ] || [ $# -lt 4 ] || [ "${5---}" != -- ]; then
-	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
-	exit 2
-fi
-add=$2 write=$4
-shift 4
-[ $# -eq 0 ] || shift
+usage() { sed --quiet 's/^## \{0,1\}//p' "$0" >&2 && exit 2; }
+parse() {
+	local arguments longoptions=add:,write:
+	unset "${!kdopst_@}"
+	arguments=$(getopt --options '' --longoptions "$longoptions" --name "$0" -- "$@") || usage
+	eval set -- "$arguments"
+	while [ "$1" != -- ]; do
+		case $1 in
+		--add) kdopst_add=$2 ;;
+		--write) kdopst_write=$2 ;;
+		*) usage ;;
+		esac
+		shift 2
+	done
+	shift
+	[ -v kdopst_add ] && [ -v kdopst_write ] || usage
+	kdopst_arguments=("$@")
+}
+parse "$@"
 
 PS4='$ ' && set -o xtrace
-virt-customize --format qcow2 --add "$add" --write "$write" "$@"
+virt-customize --format qcow2 --add "$kdopst_add" --write "$kdopst_write" "${kdopst_arguments[@]}"

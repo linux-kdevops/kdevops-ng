@@ -645,7 +645,7 @@ node for a machine, and on the controller for a run on the host.
   sample depends on in the directory of fio's `--aux-path`
   (`designs/guests.md`, 9b).
 - fio takes the kernel's name for the device as `--filename`, which
-  `tasks/fio/prepare` writes as `DEVICE` in the file `environment`. The
+  `tasks/fio/prepare` writes as `FILENAME` in the file `environment`. The
   task hands fio the variables of that file, where a unit would read an
   `EnvironmentFile=`.
 - `--aux-path` and the directory of `tasks/systemd/run` are one

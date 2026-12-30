@@ -7,22 +7,34 @@
 ##
 ##   tasks/qemu/configure --directory ~/qemu --target-list x86_64-softmmu
 set -o errexit -o nounset -o pipefail
-if [ "${1-}" != --directory ] || [ "${3-}" != --target-list ] || [ $# -lt 4 ] ||
-	[ "${5---}" != -- ]; then
-	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
-	exit 2
-fi
-directory=$(realpath "$2") target_list=$4
-shift 4
-[ $# -eq 0 ] || shift
+usage() { sed --quiet 's/^## \{0,1\}//p' "$0" >&2 && exit 2; }
+parse() {
+	local arguments longoptions=directory:,target-list:
+	unset "${!kdopst_@}"
+	arguments=$(getopt --options '' --longoptions "$longoptions" --name "$0" -- "$@") || usage
+	eval set -- "$arguments"
+	while [ "$1" != -- ]; do
+		case $1 in
+		--directory) kdopst_directory=$2 ;;
+		--target-list) kdopst_target_list=$2 ;;
+		*) usage ;;
+		esac
+		shift 2
+	done
+	shift
+	[ -v kdopst_directory ] && [ -v kdopst_target_list ] || usage
+	kdopst_arguments=("$@")
+}
+parse "$@"
+kdopst_directory=$(realpath "$kdopst_directory")
 
 PS4='$ ' && set -o xtrace
-mkdir --parents --verbose "$directory/build"
+mkdir --parents --verbose "$kdopst_directory/build"
 # A record names the configuration by this file.
-echo "$target_list" | tee "$directory/build/.target-list"
+echo "$kdopst_target_list" | tee "$kdopst_directory/build/.target-list"
 # configure writes the directory it runs in.
-cd "$directory/build"
+cd "$kdopst_directory/build"
 # Without TEST_DIR, the iotests Meson lists make their scratch
 # directory in the sources.
-TEST_DIR="$directory/build/tests/qemu-iotests/scratch" \
-	../configure --disable-download --target-list="$target_list" "$@"
+TEST_DIR="$kdopst_directory/build/tests/qemu-iotests/scratch" \
+	../configure --disable-download --target-list="$kdopst_target_list" "${kdopst_arguments[@]}"

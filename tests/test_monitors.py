@@ -153,6 +153,7 @@ class Units(unittest.TestCase):
             with self.subTest(unit=unit.name):
                 # nvme is a tool of every run, monitored or not; vmstat and
                 # mthp_stats read kernel virtual files with no monitor binary.
+                tool_overrides = {"perf_stat@.service": "perf"}
                 if unit.name not in {
                     "nvme_smart_log@.service",
                     "vmstat@.service",
@@ -161,9 +162,13 @@ class Units(unittest.TestCase):
                     "pagetypeinfo@.service",
                     "procstat@.service",
                     "blockstat@.service",
+                    "qemu-threads@.service",
                 }:
-                    expected = unit.name.removesuffix("@.service").replace(
-                        "_capture", "_monitor"
+                    expected = tool_overrides.get(
+                        unit.name,
+                        unit.name.removesuffix("@.service").replace(
+                            "_capture", "_monitor"
+                        ),
                     )
                     self.assertIn(f"# tool: {expected}", text)
                 for line in (
@@ -897,22 +902,12 @@ class MemoryMonitors(unittest.TestCase):
                 check=True,
             ).stdout.splitlines()
 
-        self.assertEqual(
-            diff_reads,
-            [
-                "blockstat_read_ios\t50\tcount\tlower",
-                "blockstat_read_merges\t5\tcount\thigher",
-                "blockstat_read_bytes\t204800\tB\tlower",
-            ],
-        )
-        self.assertEqual(
-            diff_writes,
-            [
-                "blockstat_write_ios\t20\tcount\tlower",
-                "blockstat_write_merges\t4\tcount\thigher",
-                "blockstat_write_bytes\t65536\tB\tlower",
-            ],
-        )
+        self.assertIn("blockstat_read_ios\t50\tcount\tlower", diff_reads)
+        self.assertIn("blockstat_read_merges\t5\tcount\thigher", diff_reads)
+        self.assertIn("blockstat_read_bytes\t204800\tB\tlower", diff_reads)
+        self.assertIn("blockstat_write_ios\t20\tcount\tlower", diff_writes)
+        self.assertIn("blockstat_write_merges\t4\tcount\thigher", diff_writes)
+        self.assertIn("blockstat_write_bytes\t65536\tB\tlower", diff_writes)
 
     def test_machine_dump(self) -> None:
         """Snapshot static machine facts from synthetic proc/etc/sys fixtures."""
@@ -1295,6 +1290,390 @@ class RecordHelpers(unittest.TestCase):
         self.assertIn("smart_avail_spare_after\t99\t%\thigher", health)
         self.assertIn("smart_avail_spare_delta\t-1\t%\thigher", health)
         self.assertFalse(any("smart_percent_used" in line for line in health))
+
+    def test_compute_apps_jq(self) -> None:
+        """Emit server_gpu_memory before/after/delta and fall back without before."""
+        apps_jq = TASKS / "kvcache/files/compute-apps.jq"
+        mib = 1048576
+
+        def run_apps(before_text: str, after_text: str) -> list[str]:
+            with tempfile.TemporaryDirectory() as tmp:
+                procs = Path(tmp, "cgroup.procs")
+                before = Path(tmp, "compute-apps.before")
+                after = Path(tmp, "compute-apps")
+                procs.write_text("100\n200\n", encoding="utf-8")
+                before.write_text(before_text, encoding="utf-8")
+                after.write_text(after_text, encoding="utf-8")
+                return subprocess.run(
+                    [
+                        "jq",
+                        "--raw-input",
+                        "--slurp",
+                        "--raw-output",
+                        "--rawfile",
+                        "procs",
+                        str(procs),
+                        "--rawfile",
+                        "before",
+                        str(before),
+                        "--from-file",
+                        str(apps_jq),
+                        str(after),
+                    ],
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                ).stdout.splitlines()
+
+        changed = run_apps("100, 1000\n999, 50\n", "100, 1100\n200, 200\n999, 50\n")
+        self.assertEqual(
+            changed,
+            [
+                f"server_gpu_memory_before\t{1000 * mib}\tB\tlower",
+                f"server_gpu_memory_after\t{1300 * mib}\tB\tlower",
+                f"server_gpu_memory_delta\t{300 * mib}\tB\tlower",
+            ],
+        )
+
+        same = run_apps("100, 1000\n", "100, 1000\n")
+        self.assertEqual(
+            same,
+            [
+                f"server_gpu_memory_before\t{1000 * mib}\tB\tlower",
+                f"server_gpu_memory_after\t{1000 * mib}\tB\tlower",
+            ],
+        )
+
+        legacy = run_apps("", "100, 1000\n")
+        self.assertEqual(legacy, [f"server_gpu_memory\t{1000 * mib}\tB\tlower"])
+
+    def test_dmon_jq_temperature_diff(self) -> None:
+        """Emit gpu_temperature before/after/delta alongside peak from dmon."""
+        dmon_jq = TASKS / "kvcache/files/dmon.jq"
+        with tempfile.TemporaryDirectory() as tmp:
+            summary = Path(tmp, "summary.json")
+            summary.write_text('{"completion_tokens": 100}\n', encoding="utf-8")
+            dmon = Path(tmp, "dmon")
+            dmon.write_text(
+                "# gpu   pwr gtemp mtemp    sm\n"
+                "    0    50    41     -    20\n"
+                "    0    80    60     -    80\n"
+                "    0    60    55     -    50\n",
+                encoding="utf-8",
+            )
+            lines = subprocess.run(
+                [
+                    "jq",
+                    "--raw-input",
+                    "--slurp",
+                    "--raw-output",
+                    "--slurpfile",
+                    "summary",
+                    str(summary),
+                    "--from-file",
+                    str(dmon_jq),
+                    str(dmon),
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout.splitlines()
+        self.assertIn("gpu_temperature_before\t41\tC\tlower", lines)
+        self.assertIn("gpu_temperature_after\t55\tC\tlower", lines)
+        self.assertIn("gpu_temperature_delta\t14\tC\tlower", lines)
+        self.assertIn("gpu_temperature_peak\t60\tC\tlower", lines)
+
+    def test_blockstat_active_and_wall_metrics(self) -> None:
+        """Emit active/wall BW, IOPS, QD, await, and clamped util_pct."""
+        kmon = TASKS.parent / "monitors/kmon"
+        with tempfile.TemporaryDirectory() as tmp:
+            before = Path(tmp, "before")
+            after = Path(tmp, "after")
+            before.write_text(
+                "# source: /sys/class/block/nvme0n1/stat\n"
+                "10 0 100 20 100 5 1000 500 0 1000 2000 0 0 0 0 1 2\n",
+                encoding="utf-8",
+            )
+            after.write_text(
+                "# source: /sys/class/block/nvme0n1/stat\n"
+                "110 0 900 120 1100 15 17000 2500 0 1500 4000 2 0 16 4 3 10\n",
+                encoding="utf-8",
+            )
+            lines = subprocess.run(
+                [
+                    sys.executable,
+                    str(kmon),
+                    "blockstat",
+                    "diff",
+                    "--seconds",
+                    "2.0",
+                    str(before),
+                    str(after),
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout.splitlines()
+        self.assertIn("blockstat_read_ticks\t100\tms\tlower", lines)
+        self.assertIn("blockstat_write_ticks\t2000\tms\tlower", lines)
+        self.assertIn("blockstat_io_ticks\t500\tms\tlower", lines)
+        self.assertIn("blockstat_time_in_queue\t2000\tms\tlower", lines)
+        self.assertIn("blockstat_discard_ios\t2\tcount\tlower", lines)
+        self.assertIn("blockstat_discard_bytes\t8192\tB\tlower", lines)
+        self.assertIn("blockstat_flush_ios\t2\tcount\tlower", lines)
+        self.assertIn("blockstat_read_await\t1.000\tms\tlower", lines)
+        self.assertIn("blockstat_write_await\t2.000\tms\tlower", lines)
+        self.assertIn("blockstat_active_write_bw\t16384000.00\tB/s\thigher", lines)
+        self.assertIn("blockstat_active_write_iops\t2000.00\t1/s\thigher", lines)
+        self.assertIn("blockstat_active_qd\t4.00\t\thigher", lines)
+        self.assertIn("blockstat_wall_write_bw\t4096000.00\tB/s\thigher", lines)
+        self.assertIn("blockstat_wall_write_iops\t500.00\t1/s\thigher", lines)
+        self.assertIn("blockstat_wall_qd\t1.00\t\thigher", lines)
+        self.assertIn("blockstat_util_pct\t25.00\t%\thigher", lines)
+
+    def test_device_jq_pcie(self) -> None:
+        """Parse PCIe sysfs/lspci fields and derive link_downgraded."""
+        dev_jq = FILES / "device.jq"
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            (t / "model").write_text("NVMe Test\n", encoding="utf-8")
+            (t / "size").write_text("2048\n", encoding="utf-8")
+            (t / "firmware").write_text("1.0\n", encoding="utf-8")
+            (t / "transport").write_text("pcie\n", encoding="utf-8")
+            (t / "queue").write_text("queue/logical_block_size:512\n", encoding="utf-8")
+            (t / "empty").write_text("", encoding="utf-8")
+            (t / "pcie").write_text(
+                "current_link_speed:8.0 GT/s PCIe\n"
+                "max_link_speed:16.0 GT/s PCIe\n"
+                "current_link_width:4\n"
+                "max_link_width:4\n"
+                "numa_node:0\n"
+                "aspm_l1:1\n"
+                "mps:256\n"
+                "mps_max:512\n"
+                "mrrs:512\n"
+                "upstream_mps_max:256\n",
+                encoding="utf-8",
+            )
+            out = subprocess.run(
+                [
+                    "jq",
+                    "--null-input",
+                    "--rawfile",
+                    "model",
+                    str(t / "model"),
+                    "--rawfile",
+                    "size",
+                    str(t / "size"),
+                    "--rawfile",
+                    "firmware",
+                    str(t / "firmware"),
+                    "--rawfile",
+                    "transport",
+                    str(t / "transport"),
+                    "--rawfile",
+                    "queue",
+                    str(t / "queue"),
+                    "--rawfile",
+                    "pcie",
+                    str(t / "pcie"),
+                    "--slurpfile",
+                    "ctrl",
+                    str(t / "empty"),
+                    "--slurpfile",
+                    "ns",
+                    str(t / "empty"),
+                    "--slurpfile",
+                    "smart",
+                    str(t / "empty"),
+                    "--rawfile",
+                    "filesystem",
+                    str(t / "empty"),
+                    "--from-file",
+                    str(dev_jq),
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout
+        doc = json.loads(out)
+        self.assertEqual(doc["pcie"]["current_link_width"], 4)
+        self.assertEqual(doc["pcie"]["mps"], 256)
+        self.assertEqual(doc["pcie"]["upstream_mps_max"], 256)
+        self.assertEqual(doc["pcie"]["aspm_l1"], 1)
+        self.assertEqual(doc["pcie"]["link_downgraded"], "speed")
+
+    def test_perf_stat_parse(self) -> None:
+        """Parse x86_64 and hybrid perf stat CSV into counters and ratios."""
+        prog = str(TASKS.parent / "monitors/kmon")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            csv_file = root / "perf-stat.csv"
+            csv_file.write_text(
+                "# started on Thu Dec 17 02:00:00 2026\n"
+                "1000000,,armv8_pmuv3_0/cycles/,replay.slice,1000,100.00,,\n"
+                "500000,,armv8_pmuv3_1/cycles/,replay.slice,1000,100.00,,\n"
+                "3e6,,instructions:u,replay.slice,1000,100.00,2.00,insn per cycle\n"
+                "10000,,cache-references,replay.slice,1000,100.00,,\n"
+                "500,,cache-misses,replay.slice,1000,100.00,5.00,of all cache refs\n"
+                "20000,,L1-dcache-loads,replay.slice,1000,100.00,,\n"
+                "400,,L1-dcache-load-misses,replay.slice,1000,100.00,,\n"
+                "10000,,LLC-loads,replay.slice,1000,100.00,,\n"
+                "250,,LLC-load-misses,replay.slice,1000,100.00,,\n"
+                "8000,,armv8_pmuv3_0/l2d_cache/,replay.slice,1000,100.00,,\n"
+                "800,,armv8_pmuv3_0/l2d_cache_refill/,replay.slice,1000,100.00,,\n"
+                "4000,,armv8_pmuv3_0/l3d_cache/,replay.slice,1000,100.00,,\n"
+                "200,,armv8_pmuv3_0/l3d_cache_refill/,replay.slice,1000,100.00,,\n"
+                "2000,,armv8_pmuv3_0/l2d_tlb/,replay.slice,1000,100.00,,\n"
+                "100,,armv8_pmuv3_0/l2d_tlb_refill/,replay.slice,1000,100.00,,\n"
+                "90,,armv8_pmuv3_0/dtlb_walk/,replay.slice,1000,100.00,,\n"
+                "5000,,dTLB-loads,replay.slice,1000,100.00,,\n"
+                "25,,dTLB-load-misses,replay.slice,1000,100.00,,\n"
+                "<not supported>,,iTLB-load-misses,replay.slice,0,100.00,,\n"
+                "<not counted>,,L1-icache-load-misses,replay.slice,0,0.00,,\n"
+                "inf,,branches,replay.slice,0,0.00,,\n"
+                "only,two\n",
+                encoding="utf-8",
+            )
+            out = subprocess.run(
+                [sys.executable, prog, "perf-stat", "parse", str(csv_file)],
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout.splitlines()
+            self.assertIn("perf_cycles\t1500000\tcount\tlower", out)
+            self.assertIn("perf_instructions\t3000000\tcount\tlower", out)
+            self.assertIn("perf_ipc\t2.0\t\thigher", out)
+            self.assertIn("perf_cache_miss_pct\t5.0\t%\tlower", out)
+            self.assertIn("perf_l1_dcache_load_miss_pct\t2.0\t%\tlower", out)
+            self.assertIn("perf_llc_load_miss_pct\t2.5\t%\tlower", out)
+            self.assertIn("perf_l2d_cache_miss_pct\t10.0\t%\tlower", out)
+            self.assertIn("perf_l3d_cache_miss_pct\t5.0\t%\tlower", out)
+            self.assertIn("perf_l2d_tlb_miss_pct\t5.0\t%\tlower", out)
+            self.assertIn("perf_dtlb_walk\t90\tcount\tlower", out)
+            self.assertIn("perf_dtlb_load_miss_pct\t0.5\t%\tlower", out)
+            self.assertFalse(any("itlb" in line for line in out))
+            self.assertFalse(any("icache" in line for line in out))
+            self.assertFalse(any("branches" in line for line in out))
+
+            # Verify Intel hybrid cpu_core/cpu_atom aggregation.
+            intel_csv = root / "intel.csv"
+            intel_csv.write_text(
+                "200,,cpu_core/cycles/,fio.slice,100,100.00,,\n"
+                "100,,cpu_atom/cycles/,fio.slice,100,100.00,,\n",
+                encoding="utf-8",
+            )
+            intel_out = subprocess.run(
+                [sys.executable, prog, "perf-stat", "parse", str(intel_csv)],
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout.splitlines()
+            self.assertEqual(intel_out, ["perf_cycles\t300\tcount\tlower"])
+
+            # Empty and missing CSV files exit 0 with no output.
+            empty_csv = root / "empty.csv"
+            empty_csv.write_text("", encoding="utf-8")
+            for target in (empty_csv, root / "missing.csv"):
+                res = subprocess.run(
+                    [sys.executable, prog, "perf-stat", "parse", str(target)],
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                )
+                self.assertEqual(res.stdout, "")
+
+    def test_perf_stat_run(self) -> None:
+        """Verify perf-stat run error handling, sysfs events, and exec flags."""
+        prog = str(TASKS.parent / "monitors/kmon")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # Empty --cgroup fails with exit code 2.
+            bad_cg = subprocess.run(
+                [
+                    sys.executable,
+                    prog,
+                    "perf-stat",
+                    "run",
+                    "--cgroup=",
+                    "--output",
+                    str(root / "unused.csv"),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(bad_cg.returncode, 2)
+
+            # Missing perf on PATH fails with exit code 127.
+            no_perf = subprocess.run(
+                [
+                    sys.executable,
+                    prog,
+                    "perf-stat",
+                    "run",
+                    "--cgroup=/sys/fs/cgroup/fio.slice",
+                    "--output",
+                    str(root / "unused.csv"),
+                ],
+                env={"PATH": ""},
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(no_perf.returncode, 127)
+
+            # Verify perf-stat run strips /sys/fs/cgroup, sets LC_ALL=C,
+            # and uses long-form flags.
+            bin_dir = root / "bin"
+            bin_dir.mkdir()
+            fake_perf = bin_dir / "perf"
+            args_out = root / "perf.args"
+            locale_out = root / "perf.locale"
+            fake_perf.write_text(
+                f"#!/bin/sh\n"
+                f"printf '%s\\n' \"$@\" > {args_out}\n"
+                f"printf '%s\\n' \"$LC_ALL\" > {locale_out}\n",
+                encoding="utf-8",
+            )
+            fake_perf.chmod(0o700)
+            sysfs_pmu = root / "pmu_sysfs" / "armv8_pmuv3_0" / "events"
+            sysfs_pmu.mkdir(parents=True)
+            for ev in ("l2d_cache", "l2d_cache_refill", "l2d_tlb", "dtlb_walk"):
+                (sysfs_pmu / ev).write_text("event=0x0\n", encoding="utf-8")
+            env = dict(
+                os.environ,
+                PATH=f"{bin_dir}:{os.environ.get('PATH', '')}",
+                LC_ALL="de_DE.UTF-8",
+                PERF_EVENT_SYSFS_DIR=str(root / "pmu_sysfs"),
+            )
+            out_csv = root / "out/perf-stat.csv"
+            subprocess.run(
+                [
+                    sys.executable,
+                    prog,
+                    "perf-stat",
+                    "run",
+                    "--cgroup=/sys/fs/cgroup/replay.slice/syscall-replay.service",
+                    "--output",
+                    str(out_csv),
+                ],
+                env=env,
+                check=True,
+            )
+            argv = args_out.read_text(encoding="utf-8").splitlines()
+            self.assertEqual(argv[0], "stat")
+            self.assertIn("--all-cpus", argv)
+            self.assertIn("--field-separator=,", argv)
+            self.assertIn(f"--output={out_csv}", argv)
+            self.assertIn("--cgroup=replay.slice/syscall-replay.service", argv)
+            ev_arg = next(a for a in argv if a.startswith("--event=cycles,"))
+            self.assertIn("LLC-loads", ev_arg)
+            self.assertIn("l2d_cache", ev_arg)
+            self.assertIn("l2d_tlb", ev_arg)
+            self.assertIn("dtlb_walk", ev_arg)
+            self.assertNotIn("l3d_cache", ev_arg)
+            self.assertEqual(locale_out.read_text(encoding="utf-8").strip(), "C")
 
 
 if __name__ == "__main__":

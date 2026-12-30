@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/vllm/stop --host NAME --config FILE [-- ARGUMENT...]
+##
+## Stop the vLLM that serves the configuration file FILE in the machine
+## NAME, or on this host where NAME is .host, so that the next replay
+## starts a server with an empty cache:
+##
+##   tasks/vllm/stop --host .host --config tasks/vllm/files/configs/lmcache.yaml
+set -o errexit -o nounset -o pipefail
+usage() { sed --quiet 's/^## \{0,1\}//p' "$0" >&2 && exit 2; }
+parse() {
+	local arguments longoptions=host:,config:
+	unset "${!kdopst_@}"
+	arguments=$(getopt --options '' --longoptions "$longoptions" --name "$0" -- "$@") || usage
+	eval set -- "$arguments"
+	while [ "$1" != -- ]; do
+		case $1 in
+		--host) kdopst_host=$2 ;;
+		--config) kdopst_config=$2 ;;
+		*) usage ;;
+		esac
+		shift 2
+	done
+	shift
+	[ -v kdopst_host ] && [ -v kdopst_config ] || usage
+	kdopst_arguments=("$@")
+}
+parse "$@"
+manager=(--user)
+if [ "$kdopst_host" != .host ]; then
+	manager=(--host="$kdopst_host")
+elif [ "$EUID" -eq 0 ]; then
+	manager=()
+fi
+instance=$(basename "$kdopst_config" .yaml)
+
+PS4='$ ' && set -o xtrace
+systemctl "${manager[@]}" stop "vllm@$instance.service" "${kdopst_arguments[@]}"

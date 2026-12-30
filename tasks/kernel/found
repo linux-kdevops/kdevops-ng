@@ -11,17 +11,28 @@
 ##   tasks/kernel/found --directory ~/linux --check sparse -- \
 ##       --file init/main.o
 set -o errexit -o nounset -o pipefail
-if [ "${1-}" != --directory ] || [ "${3-}" != --check ] || [ $# -lt 4 ] ||
-	[ "${5---}" != -- ]; then
-	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
-	exit 2
-fi
-directory=$2 check=$4
-shift 4
-[ $# -eq 0 ] || shift
-options=$(realpath "$(dirname "$0")")/files/checks/$check
-if [[ $check == */* ]] || [ ! -f "$options" ]; then
-	echo "$0: $check is no check of tasks/kernel" >&2
+usage() { sed --quiet 's/^## \{0,1\}//p' "$0" >&2 && exit 2; }
+parse() {
+	local arguments longoptions=directory:,check:
+	unset "${!kdopst_@}"
+	arguments=$(getopt --options '' --longoptions "$longoptions" --name "$0" -- "$@") || usage
+	eval set -- "$arguments"
+	while [ "$1" != -- ]; do
+		case $1 in
+		--directory) kdopst_directory=$2 ;;
+		--check) kdopst_check=$2 ;;
+		*) usage ;;
+		esac
+		shift 2
+	done
+	shift
+	[ -v kdopst_directory ] && [ -v kdopst_check ] || usage
+	kdopst_arguments=("$@")
+}
+parse "$@"
+options=$(realpath "$(dirname "$0")")/files/checks/$kdopst_check
+if [[ $kdopst_check == */* ]] || [ ! -f "$options" ]; then
+	echo "$0: $kdopst_check is no check of tasks/kernel" >&2
 	exit 2
 fi
 lines=$(sed '/^#/d' "$options")
@@ -29,5 +40,5 @@ mapfile -t find <<<"$lines"
 
 PS4='$ ' && set -o xtrace
 # krecord reads the tree's commit and its .config from the tree.
-cd "$directory"
-krecord find "${find[@]}" "$@"
+cd "$kdopst_directory"
+krecord find "${find[@]}" "${kdopst_arguments[@]}"

@@ -9,14 +9,25 @@
 ##   tasks/libguestfs/disk \
 ##       --add ~/.local/state/qemu-system/disk-debian/work.qcow2
 set -o errexit -o nounset -o pipefail
-if [ "${1-}" != --add ] || [ $# -lt 2 ] || [ "${3---}" != -- ]; then
-	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
-	exit 2
-fi
-add=$2
-shift 2
-[ $# -eq 0 ] || shift
-disk=$(realpath --canonicalize-missing "$add")
+usage() { sed --quiet 's/^## \{0,1\}//p' "$0" >&2 && exit 2; }
+parse() {
+	local arguments longoptions=add:
+	unset "${!kdopst_@}"
+	arguments=$(getopt --options '' --longoptions "$longoptions" --name "$0" -- "$@") || usage
+	eval set -- "$arguments"
+	while [ "$1" != -- ]; do
+		case $1 in
+		--add) kdopst_add=$2 ;;
+		*) usage ;;
+		esac
+		shift 2
+	done
+	shift
+	[ -v kdopst_add ] || usage
+	kdopst_arguments=("$@")
+}
+parse "$@"
+disk=$(realpath --canonicalize-missing "$kdopst_add")
 layers=$(dirname "$disk")/layers
 layer=disk
 # This layer's file and each later one's: the disk changes under them.
@@ -29,5 +40,5 @@ rm --force --verbose "${stale[@]}"
 mkdir --parents --verbose "$layers"
 virt-customize --format qcow2 --add "$disk" \
 	--edit "/etc/fstab:\$_ = '' if m{^modules /usr/lib/modules }" \
-	"$@"
+	"${kdopst_arguments[@]}"
 cp --verbose /dev/null "$layers/$layer"

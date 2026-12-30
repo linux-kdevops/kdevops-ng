@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: copyleft-next-0.3.1
+# tool: perf
+#
+# The instance names the unit of a run, which requires this one: the
+# monitor attaches hardware PMU counters to the run's cgroup and flushes
+# the CSV summary when the run ends. The run's unit keeps
+# %t/%i/environment. perf stat tells no service manager when its counters
+# are attached.
+
+[Unit]
+Description=Hardware PMU counters of %i.service
+Documentation=man:perf-stat(1)
+PartOf=%i.service
+Before=%i.service
+StopWhenUnneeded=yes
+
+[Service]
+Type=exec
+KillSignal=SIGINT
+SuccessExitStatus=SIGINT SIGTERM 130 143
+Environment=LC_ALL=C
+Environment=PATH=%h/.local/bin:%h/.nix-profile/bin:/usr/local/bin:/usr/bin:/run/current-system/sw/bin
+EnvironmentFile=%t/%i/environment
+ExecSearchPath=%h/.local/bin:%h/.nix-profile/bin:/usr/local/bin:/usr/bin:/run/current-system/sw/bin
+ExecStart=kmon perf-stat run --cgroup=${CGROUP} --output ${LOG}/monitors/perf-stat.csv

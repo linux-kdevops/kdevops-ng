@@ -11,11 +11,25 @@
 ##
 ##   tasks/fstests/requirements --group auto
 set -o errexit -o nounset -o pipefail
-if [ "${1-}" != --group ] || [ $# -ne 2 ] || [ -z "$2" ]; then
-	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
-	exit 2
-fi
-group=$2
+usage() { sed --quiet 's/^## \{0,1\}//p' "$0" >&2 && exit 2; }
+parse() {
+	local arguments longoptions=group:
+	unset "${!kdopst_@}"
+	arguments=$(getopt --options '' --longoptions "$longoptions" --name "$0" -- "$@") || usage
+	eval set -- "$arguments"
+	while [ "$1" != -- ]; do
+		case $1 in
+		--group) kdopst_group=$2 ;;
+		*) usage ;;
+		esac
+		shift 2
+	done
+	shift
+	[ -v kdopst_group ] || usage
+	[ -n "$kdopst_group" ] || usage
+	[ $# -eq 0 ] || usage
+}
+parse "$@"
 # A record reads every result under the machine's, so these go apart.
 output=$(mktemp --directory)
 trap 'rm --recursive --force --verbose "$output" >&2' EXIT
@@ -33,7 +47,7 @@ cd "$HOME/.local/lib/xfstests"
 # which counts no tests. What it prints is no fact.
 counted='^(Passed all [0-9]+|Failed [0-9]+ of [0-9]+) tests$'
 status=0
-./check -R xunit -g "$group" >&2 || status=$?
+./check -R xunit -g "$kdopst_group" >&2 || status=$?
 [ "$status" -eq 0 ] ||
 	{ [ "$status" -eq 1 ] && grep --quiet --extended-regexp "$counted" "$RESULT_BASE/check.log"; } ||
 	exit "$status"

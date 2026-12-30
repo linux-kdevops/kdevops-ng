@@ -11,13 +11,24 @@
 ##   tasks/libguestfs/fstests-setup \
 ##       --add ~/.local/state/machines/fstests-debian-14/work.qcow2
 set -o errexit -o nounset -o pipefail
-if [ "${1-}" != --add ] || [ $# -lt 2 ] || [ "${3---}" != -- ]; then
-	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
-	exit 2
-fi
-add=$2
-shift 2
-[ $# -eq 0 ] || shift
+usage() { sed --quiet 's/^## \{0,1\}//p' "$0" >&2 && exit 2; }
+parse() {
+	local arguments longoptions=add:
+	unset "${!kdopst_@}"
+	arguments=$(getopt --options '' --longoptions "$longoptions" --name "$0" -- "$@") || usage
+	eval set -- "$arguments"
+	while [ "$1" != -- ]; do
+		case $1 in
+		--add) kdopst_add=$2 ;;
+		*) usage ;;
+		esac
+		shift 2
+	done
+	shift
+	[ -v kdopst_add ] || usage
+	kdopst_arguments=("$@")
+}
+parse "$@"
 tasks=$(realpath "$(dirname "$0")/..")
 files=$tasks/libguestfs/files/fstests
 system=/usr/lib/systemd/system
@@ -45,7 +56,7 @@ owned="/etc/fstests /usr/lib/fstests /etc/exports.d/fstests.exports"
 owned+=" /etc/nfs.conf.d/fstests.conf $system/fstests-* $system/export-*.mount"
 
 PS4='$ ' && set -o xtrace
-virt-customize --format qcow2 --add "$add" \
+virt-customize --format qcow2 --add "$kdopst_add" \
 	--mkdir /etc/fstests --mkdir /usr/lib/fstests \
 	--mkdir /etc/exports.d --mkdir /etc/nfs.conf.d \
 	--mkdir /export/test --mkdir /export/scratch \
@@ -56,4 +67,4 @@ virt-customize --format qcow2 --add "$add" \
 	--append-line "$tmpfiles:d /var/lib/fstests/%v/results" \
 	--run-command "chown --recursive 0:0 $owned" \
 	--run-command "chmod --recursive u=rwX,go=rX $owned" \
-	--run-command "chmod 0755 /usr/lib/fstests/*" "$@"
+	--run-command "chmod 0755 /usr/lib/fstests/*" "${kdopst_arguments[@]}"

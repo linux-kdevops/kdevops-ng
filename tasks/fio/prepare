@@ -14,18 +14,29 @@ usage() {
 	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
 	exit 2
 }
-if [ "${1-}" != --aux-path ] || [ "${3-}" != --job ] || [ "${5-}" != --filename ]; then
-	usage
-fi
-aux_path=$(realpath --canonicalize-missing "$2")
-job=$(realpath "$4")
-device=$6
-monitor=
-if [ $# -eq 8 ] && [ "${7-}" = --monitor ]; then
-	monitor=$8
-elif [ $# -ne 6 ]; then
-	usage
-fi
+parse() {
+	local arguments longoptions=aux-path:,job:,filename:,monitor:
+	unset "${!kdopst_@}"
+	kdopst_monitor=''
+	arguments=$(getopt --options '' --longoptions "$longoptions" --name "$0" -- "$@") || usage
+	eval set -- "$arguments"
+	while [ "$1" != -- ]; do
+		case $1 in
+		--aux-path) kdopst_aux_path=$2 ;;
+		--job) kdopst_job=$2 ;;
+		--filename) kdopst_filename=$2 ;;
+		--monitor) kdopst_monitor=$2 ;;
+		*) usage ;;
+		esac
+		shift 2
+	done
+	shift
+	[ -v kdopst_aux_path ] && [ -v kdopst_job ] && [ -v kdopst_filename ] || usage
+	[ $# -eq 0 ] || usage
+}
+parse "$@"
+kdopst_aux_path=$(realpath --canonicalize-missing "$kdopst_aux_path")
+kdopst_job=$(realpath "$kdopst_job")
 files=$(realpath "$(dirname "$0")")/files
 top=$(realpath "$(dirname "$0")/../..")
 krecords=$top/tasks/krecords/files
@@ -37,63 +48,67 @@ fail() {
 PS4='$ ' && set -o xtrace
 fio=$(command -v fio) || fail "fio is not on PATH"
 "$fio" --version || fail "$fio does not run here"
-mkdir --parents --verbose "$aux_path"
-rm --recursive --force --verbose "$aux_path/machine" "$aux_path/device" \
-	"$aux_path/stat.before" "$aux_path/stat.after" "$aux_path/system.before" \
-	"$aux_path/system.after" "$aux_path/environment" "$aux_path/monitors"
-mkdir --verbose "$aux_path/monitors"
-"$top/monitors/kmon" machine dump --output "$aux_path/machine"
+mkdir --parents --verbose "$kdopst_aux_path"
+rm --recursive --force --verbose "$kdopst_aux_path/machine" "$kdopst_aux_path/device" \
+	"$kdopst_aux_path/stat.before" "$kdopst_aux_path/stat.after" "$kdopst_aux_path/system.before" \
+	"$kdopst_aux_path/system.after" "$kdopst_aux_path/environment" "$kdopst_aux_path/monitors"
+mkdir --verbose "$kdopst_aux_path/monitors"
 PATH=$HOME/.local/bin:/usr/local/bin:$PATH \
-	"$krecords/tools" "$aux_path/machine/tools" "$files/tools" ||
+	"$top/monitors/kmon" machine dump --output "$kdopst_aux_path/machine"
+PATH=$HOME/.local/bin:/usr/local/bin:$PATH \
+	"$krecords/tools" "$kdopst_aux_path/machine/tools" "$files/tools" ||
 	fail "no build of a tool the job runs with"
-if [ -n "$monitor" ]; then
-	: >"$aux_path/monitors/tools.list"
-	IFS=+ read -r -a mon_list <<<"$monitor"
+if [ -n "$kdopst_monitor" ]; then
+	: >"$kdopst_aux_path/monitors/tools.list"
+	IFS=+ read -r -a mon_list <<<"$kdopst_monitor"
 	for mon in "${mon_list[@]}"; do
 		case "$mon" in
 		nvme_tp_monitor | iouring_monitor | syscall_monitor | mmap_readamp)
-			echo "$mon ?--version" >>"$aux_path/monitors/tools.list"
+			echo "$mon ?--version" >>"$kdopst_aux_path/monitors/tools.list"
 			;;
 		blktrace)
-			echo "blktrace" >>"$aux_path/monitors/tools.list"
+			echo "blktrace" >>"$kdopst_aux_path/monitors/tools.list"
+			;;
+		perf_stat)
+			echo "perf ?--version" >>"$kdopst_aux_path/monitors/tools.list"
 			;;
 		esac
 	done
-	if [ -s "$aux_path/monitors/tools.list" ]; then
+	if [ -s "$kdopst_aux_path/monitors/tools.list" ]; then
 		PATH=$HOME/.local/bin:/usr/local/bin:$PATH \
-			"$krecords/tools" "$aux_path/monitors/tools" "$aux_path/monitors/tools.list"
-		cat "$aux_path/monitors/tools" >>"$aux_path/machine/tools"
+			"$krecords/tools" "$kdopst_aux_path/monitors/tools" "$kdopst_aux_path/monitors/tools.list"
+		cat "$kdopst_aux_path/monitors/tools" >>"$kdopst_aux_path/machine/tools"
 	fi
 fi
-path=$(readlink --canonicalize "$device")
-[ -e "$path" ] || fail "$device does not exist"
-mkdir --verbose "$aux_path/system.before"
-getconf CLK_TCK >"$aux_path/system.before/clk_tck"
+path=$(readlink --canonicalize "$kdopst_filename")
+[ -e "$path" ] || fail "$kdopst_filename does not exist"
+mkdir --verbose "$kdopst_aux_path/system.before"
+getconf CLK_TCK >"$kdopst_aux_path/system.before/clk_tck"
 if [ ! -b "$path" ]; then
-	echo "DEVICE=$path" >"$aux_path/environment"
-	cp --verbose /proc/stat /proc/interrupts "$aux_path/system.before"
+	echo "FILENAME=$path" >"$kdopst_aux_path/environment"
+	cp --verbose /proc/stat /proc/interrupts "$kdopst_aux_path/system.before"
 	exit 0
 fi
 name=$(basename "$path")
-mkdir --verbose "$aux_path/device"
-echo "$name" >"$aux_path/device/name"
+mkdir --verbose "$kdopst_aux_path/device"
+echo "$name" >"$kdopst_aux_path/device/name"
 cd "/sys/class/block/$name"
 hw=$(<queue/max_hw_sectors_kb)
 paths=(multipath/*)
 [ "${#paths[@]}" -eq 1 ] || fail "$name has ${#paths[@]} paths, and a sample counts on one"
 counters=$name
 [ ! -e "${paths[0]}" ] || counters=$(basename "${paths[0]}")
-echo "$counters" >"$aux_path/device/counters"
-nomerges=$(sed --quiet 's|^; queue/nomerges=||p' "$job")
+echo "$counters" >"$kdopst_aux_path/device/counters"
+nomerges=$(sed --quiet 's|^; queue/nomerges=||p' "$kdopst_job")
 nomerges=${nomerges:-0}
 if [ "$(<queue/nomerges)" -ne "$nomerges" ] ||
 	[ "$(<"/sys/class/block/$counters/queue/nomerges")" -ne "$nomerges" ]; then
 	[ "$EUID" -eq 0 ] ||
-		fail "$(basename "$job") runs with queue/nomerges $nomerges, which only root sets for $name"
+		fail "$(basename "$kdopst_job") runs with queue/nomerges $nomerges, which only root sets for $name"
 	echo "$nomerges" >queue/nomerges
 	echo "$nomerges" >"/sys/class/block/$counters/queue/nomerges"
 fi
-sectors=$(sed --quiet 's|^; queue/max_sectors_kb=||p' "$job")
+sectors=$(sed --quiet 's|^; queue/max_sectors_kb=||p' "$kdopst_job")
 sectors=${sectors:-$hw}
 for queue in queue "/sys/class/block/$counters/queue"; do
 	[ "$(<"$queue/max_sectors_kb")" -ne "$sectors" ] || continue
@@ -101,10 +116,11 @@ for queue in queue "/sys/class/block/$counters/queue"; do
 		fail "$name builds commands of another size than $sectors KiB: give it ATTR{queue/max_sectors_kb} (docs/getting-started/requirements.rst)"
 	echo "$sectors" >"$queue/max_sectors_kb"
 done
-PATH=$HOME/.local/bin:/usr/local/bin:$PATH "$krecords/device" "$aux_path/device" "$name"
+PATH=$HOME/.local/bin:/usr/local/bin:$PATH "$krecords/device" "$kdopst_aux_path/device" "$name"
 iu=$(<queue/optimal_io_size)
 [ "$iu" -ne 0 ] || iu=$(<queue/physical_block_size)
-printf 'DEVICE=/dev/%s\nIU=%s\n' "$name" "$iu" >"$aux_path/environment"
+printf 'FILENAME=/dev/%s\nOPTIMAL_IO_SIZE=%s\nMAX_HW_SECTORS_BYTES=%s\n' \
+	"$name" "$iu" "$((hw * 1024))" >"$kdopst_aux_path/environment"
 dev=$(<dev)
 watched() {
 	if [ -d /run/udev/watch ]; then
@@ -117,27 +133,28 @@ watched() {
 if watched; then
 	fail "udev watches $name and reads it each time fio closes it: give it OPTIONS+=\"nowatch\" (docs/getting-started/requirements.rst)"
 fi
-bs=$(sed --quiet 's/^bs=//p' "$job")
-bs=${bs/\$\{IU\}/$iu}
+bs=$(sed --quiet --regexp-extended 's/^(blocksize|bs)=//p' "$kdopst_job")
+bs=${bs/\$\{OPTIMAL_IO_SIZE\}/$iu}
+bs=${bs/\$\{MAX_HW_SECTORS_BYTES\}/$((hw * 1024))}
 [ -z "$bs" ] || bs=$(numfmt --from=iec "${bs^^}")
 batch=0
 [ -z "$bs" ] || batch=$((hw * 1024 / bs))
-[ -z "$bs" ] || echo "BATCH=$batch" >>"$aux_path/environment"
+[ -z "$bs" ] || echo "BATCH=$batch" >>"$kdopst_aux_path/environment"
 while IFS= read -r times; do
-	[ -z "$times" ] || echo "BATCHES_$times=$((times * batch))" >>"$aux_path/environment"
-done < <(grep --only-matching --perl-regexp '\$\{BATCHES_\K[0-9]+' "$job" | sort --unique)
-if grep --quiet '^atomic=1' "$job" && [ -n "$bs" ]; then
+	[ -z "$times" ] || echo "BATCHES_$times=$((times * batch))" >>"$kdopst_aux_path/environment"
+done < <(grep --only-matching --perl-regexp '\$\{BATCHES_\K[0-9]+' "$kdopst_job" | sort --unique)
+if grep --quiet '^atomic=1' "$kdopst_job" && [ -n "$bs" ]; then
 	max=$(<queue/atomic_write_unit_max_bytes)
 	[ "$bs" -le "$max" ] ||
-		fail "$(basename "$job") writes $bs bytes atomically, and $name takes $max at most"
+		fail "$(basename "$kdopst_job") writes $bs bytes atomically, and $name takes $max at most"
 	min=$(<queue/atomic_write_unit_min_bytes)
 	[ "$bs" -ge "$min" ] ||
-		fail "$(basename "$job") writes $bs bytes atomically, and $name takes $min at least"
+		fail "$(basename "$kdopst_job") writes $bs bytes atomically, and $name takes $min at least"
 fi
 queues=$(find "/sys/class/block/$counters/mq" -mindepth 1 -maxdepth 1 -type d | wc --lines)
 region_mib=$(($(<size) / 2048 / queues))
-printf 'QUEUES=%s\nREGION=%s\n' "$queues" "$((region_mib * 1048576))" \
-	>>"$aux_path/environment"
-cp --verbose "/sys/class/block/$counters/stat" "$aux_path/stat.before"
-basename "$(realpath "/sys/class/block/$counters/device")" >"$aux_path/device/controller"
-cp --verbose /proc/stat /proc/interrupts "$aux_path/system.before"
+printf 'MQ_QUEUES=%s\nREGION=%s\n' "$queues" "$((region_mib * 1048576))" \
+	>>"$kdopst_aux_path/environment"
+cp --verbose "/sys/class/block/$counters/stat" "$kdopst_aux_path/stat.before"
+basename "$(realpath "/sys/class/block/$counters/device")" >"$kdopst_aux_path/device/controller"
+cp --verbose /proc/stat /proc/interrupts "$kdopst_aux_path/system.before"

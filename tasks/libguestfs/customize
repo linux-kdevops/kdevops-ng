@@ -12,16 +12,27 @@
 ##       --add ~/.local/state/qemu-system/guest/work.qcow2 \
 ##       --hostname guest --ssh-inject root:file:$HOME/.ssh/guests.pub
 set -o errexit -o nounset -o pipefail
-if [ "${1-}" != --add ] || [ "${3-}" != --hostname ] ||
-	[ "${5-}" != --ssh-inject ] || [ $# -lt 6 ] ||
-	[ "${7---}" != -- ]; then
-	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
-	exit 2
-fi
-add=$2 hostname=$4 ssh_inject=$6
-shift 6
-[ $# -eq 0 ] || shift
-disk=$(realpath --canonicalize-missing "$add")
+usage() { sed --quiet 's/^## \{0,1\}//p' "$0" >&2 && exit 2; }
+parse() {
+	local arguments longoptions=add:,hostname:,ssh-inject:
+	unset "${!kdopst_@}"
+	arguments=$(getopt --options '' --longoptions "$longoptions" --name "$0" -- "$@") || usage
+	eval set -- "$arguments"
+	while [ "$1" != -- ]; do
+		case $1 in
+		--add) kdopst_add=$2 ;;
+		--hostname) kdopst_hostname=$2 ;;
+		--ssh-inject) kdopst_ssh_inject=$2 ;;
+		*) usage ;;
+		esac
+		shift 2
+	done
+	shift
+	[ -v kdopst_add ] && [ -v kdopst_hostname ] && [ -v kdopst_ssh_inject ] || usage
+	kdopst_arguments=("$@")
+}
+parse "$@"
+disk=$(realpath --canonicalize-missing "$kdopst_add")
 layers=$(dirname "$disk")/layers
 layer=customize
 # This layer's file and each later one's: the disk changes under them.
@@ -53,12 +64,12 @@ mkdir --parents --verbose "$HOME/.local/lib"
 # --ssh-inject writes to the home /etc/passwd names, which an earlier run
 # moved: the key goes to /root, which the guest mounts over ~/.ssh.
 virt-customize --add "$disk" \
-	--hostname "$hostname" \
+	--hostname "$kdopst_hostname" \
 	--run-command 'ssh-keygen -A' \
 	--touch /etc/cloud/cloud-init.disabled \
 	--mkdir "$lib" \
 	--edit "/etc/passwd:s|^(root:[^:]*:0:0:[^:]*):[^:]*:|\$1:/root:|" \
-	--delete "$ssh/authorized_keys" --ssh-inject "$ssh_inject" \
+	--delete "$ssh/authorized_keys" --ssh-inject "$kdopst_ssh_inject" \
 	--edit "/etc/passwd:s|^(root:[^:]*:0:0:[^:]*):[^:]*:|\$1:$HOME:|" \
 	--write "/etc/systemd/network/80-kdevops-ng.network:$network" \
 	--mkdir /etc/systemd/resolved.conf.d \
@@ -71,5 +82,5 @@ virt-customize --add "$disk" \
 	--append-line "/etc/fstab:$lib $HOME/.local/lib none bind,nosuid,nodev,$mark 0 0" \
 	--append-line "/etc/fstab:tmpfs $HOME/.config/systemd tmpfs ro,nosuid,nodev,mode=0555,$mark 0 0" \
 	--append-line "/etc/fstab:tmpfs $HOME/.local/share/systemd tmpfs ro,nosuid,nodev,mode=0555,$mark 0 0" \
-	"$@"
+	"${kdopst_arguments[@]}"
 cp --verbose /dev/null "$layers/$layer"

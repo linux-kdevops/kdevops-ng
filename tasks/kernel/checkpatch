@@ -7,23 +7,35 @@
 ##
 ##   tasks/kernel/checkpatch --directory ~/linux --range HEAD~3..
 set -o errexit -o nounset -o pipefail
-if [ "${1-}" != --directory ] || [ "${3-}" != --range ] || [ $# -lt 4 ] ||
-	[ "${5---}" != -- ]; then
-	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
-	exit 2
-fi
-directory=$(realpath "$2") range=$4
-shift 4
-[ $# -eq 0 ] || shift
+usage() { sed --quiet 's/^## \{0,1\}//p' "$0" >&2 && exit 2; }
+parse() {
+	local arguments longoptions=directory:,range:
+	unset "${!kdopst_@}"
+	arguments=$(getopt --options '' --longoptions "$longoptions" --name "$0" -- "$@") || usage
+	eval set -- "$arguments"
+	while [ "$1" != -- ]; do
+		case $1 in
+		--directory) kdopst_directory=$2 ;;
+		--range) kdopst_range=$2 ;;
+		*) usage ;;
+		esac
+		shift 2
+	done
+	shift
+	[ -v kdopst_directory ] && [ -v kdopst_range ] || usage
+	kdopst_arguments=("$@")
+}
+parse "$@"
+kdopst_directory=$(realpath "$kdopst_directory")
 printed=$(mktemp --directory)
 exec {stdout}<>"$printed/out" {stderr}<>"$printed/err"
 rm --recursive "$printed"
 
 PS4='$ ' && set -o xtrace
 # The script is the tree's, which names it from its top.
-cd "$directory"
+cd "$kdopst_directory"
 status=0
-{ scripts/checkpatch.pl --strict --codespell --git "$range" "$@" 2>&1 >&3 |
+{ scripts/checkpatch.pl --strict --codespell --git "$kdopst_range" "${kdopst_arguments[@]}" 2>&1 >&3 |
 	tee "/dev/fd/$stderr" >&2; } 3>&1 | tee "/dev/fd/$stdout" || status=$?
 echo "tool: EXIT_STATUS=$status" >&2
 # checkpatch.pl exits 1 for what it found, and counts it.

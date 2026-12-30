@@ -11,18 +11,33 @@
 ##
 ##   tasks/fstests/start --host fstests-nfs-v42 --group auto
 set -o errexit -o nounset -o pipefail
-if [ "${1-}" != --host ] || [ "${3-}" != --group ] || [ $# -ne 4 ] ||
-	[ -z "$4" ]; then
-	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
-	exit 2
-fi
-manager=(--host="$2")
-[ "$2" != .host ] || manager=()
+usage() { sed --quiet 's/^## \{0,1\}//p' "$0" >&2 && exit 2; }
+parse() {
+	local arguments longoptions=host:,group:
+	unset "${!kdopst_@}"
+	arguments=$(getopt --options '' --longoptions "$longoptions" --name "$0" -- "$@") || usage
+	eval set -- "$arguments"
+	while [ "$1" != -- ]; do
+		case $1 in
+		--host) kdopst_host=$2 ;;
+		--group) kdopst_group=$2 ;;
+		*) usage ;;
+		esac
+		shift 2
+	done
+	shift
+	[ -v kdopst_host ] && [ -v kdopst_group ] || usage
+	[ -n "$kdopst_group" ] || usage
+	[ $# -eq 0 ] || usage
+}
+parse "$@"
+manager=(--host="$kdopst_host")
+[ "$kdopst_host" != .host ] || manager=()
 # check takes a group after -g and a test without it, a unit for each.
 template=fstests-group
-[[ $4 != */* ]] || template=fstests-test
+[[ $kdopst_group != */* ]] || template=fstests-test
 # A test's name has a slash, which a unit's name has not.
-instance=$(systemd-escape -- "$4")
+instance=$(systemd-escape -- "$kdopst_group")
 
 PS4='$ ' && set -o xtrace
 systemctl "${manager[@]}" start "$template@$instance.service"

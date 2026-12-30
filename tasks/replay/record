@@ -12,29 +12,47 @@
 ##       --unit ~/linux/build/logs/syscall-replay \
 ##       --machine fio-knix-mon --capture syscall.jsonl --shape HEX
 set -o errexit -o nounset -o pipefail
-if [ "${1-}" != --directory ] || [ "${3-}" != --unit ] || [ "${5-}" != --machine ] ||
-	[ "${7-}" != --capture ] || [ "${9-}" != --shape ] || [ $# -ne 10 ]; then
-	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
-	exit 2
-fi
-directory=$(realpath "$2") machine=$6 shape=${10}
-unit=$(realpath "$4")
-title=$(basename "$8" .jsonl)
+usage() { sed --quiet 's/^## \{0,1\}//p' "$0" >&2 && exit 2; }
+parse() {
+	local arguments longoptions=directory:,unit:,machine:,capture:,shape:
+	unset "${!kdopst_@}"
+	arguments=$(getopt --options '' --longoptions "$longoptions" --name "$0" -- "$@") || usage
+	eval set -- "$arguments"
+	while [ "$1" != -- ]; do
+		case $1 in
+		--directory) kdopst_directory=$2 ;;
+		--unit) kdopst_unit=$2 ;;
+		--machine) kdopst_machine=$2 ;;
+		--capture) kdopst_capture=$2 ;;
+		--shape) kdopst_shape=$2 ;;
+		*) usage ;;
+		esac
+		shift 2
+	done
+	shift
+	[ -v kdopst_directory ] && [ -v kdopst_unit ] && [ -v kdopst_machine ] &&
+		[ -v kdopst_capture ] && [ -v kdopst_shape ] || usage
+	[ $# -eq 0 ] || usage
+}
+parse "$@"
+kdopst_directory=$(realpath "$kdopst_directory")
+kdopst_unit=$(realpath "$kdopst_unit")
+title=$(basename "$kdopst_capture" .jsonl)
 files=$(realpath "$(dirname "$0")")/files
 tasks=$(realpath "$(dirname "$0")/..")
 krecords=$tasks/krecords/files
-log=$directory/build/logs/replay-record
-kept=$unit/device
-release=$(<"$directory/build/include/config/kernel.release")
+log=$kdopst_directory/build/logs/replay-record
+kept=$kdopst_unit/device
+release=$(<"$kdopst_directory/build/include/config/kernel.release")
 virtual=()
-if [ "$machine" != .host ]; then
-	[ -n "$shape" ] || {
+if [ "$kdopst_machine" != .host ]; then
+	[ -n "$kdopst_shape" ] || {
 		echo "$0: a run in a machine needs its --shape" >&2
 		exit 2
 	}
-	pid=$(systemctl --user show --property=MainPID --value "qemu-system@$machine.service")
-	virtual=(--qemu "$(readlink "/proc/$pid/exe")" --shape "$shape")
-elif [ -n "$shape" ]; then
+	pid=$(systemctl --user show --property=MainPID --value "qemu-system@$kdopst_machine.service")
+	virtual=(--qemu "$(readlink "/proc/$pid/exe")" --shape "$kdopst_shape")
+elif [ -n "$kdopst_shape" ]; then
 	echo "$0: a run on this host has no shape: give --shape ''" >&2
 	exit 2
 fi
@@ -42,28 +60,36 @@ fi
 PS4='$ ' && set -o xtrace
 rm --recursive --force --verbose "$log"
 mkdir --parents --verbose "$log/cgroup"
+if [ "$kdopst_machine" != .host ]; then
+	PATH=$HOME/.local/bin:/usr/local/bin:$PATH \
+		"$tasks/../monitors/kmon" machine dump --output "$log/host"
+	virtual+=(--host "$log/host")
+fi
 IFS=$'\t' read -r ran exit_status timestamp seconds \
-	< <(awk --file "$krecords/unit.awk" -v dir="$log" "$unit/stderr")
+	< <(awk --file "$krecords/unit.awk" -v dir="$log" "$kdopst_unit/stderr")
 if [ "$ran" != "$release" ]; then
-	echo "$0: the run in $unit was on the kernel ${ran:-of no unit}, not $release" >&2
+	echo "$0: the run in $kdopst_unit was on the kernel ${ran:-of no unit}, not $release" >&2
 	exit 1
 fi
 if [ -z "$exit_status" ]; then
-	echo "$0: syscall_replayer did not run in $unit" >&2
+	echo "$0: syscall_replayer did not run in $kdopst_unit" >&2
 	exit 1
 fi
 started=$(date --utc --date="$timestamp" +%FT%TZ)
 smart_before=/dev/null
-[ ! -f "$unit/monitors/smart-log.after.json" ] ||
-	smart_before=$unit/monitors/smart-log.before.json
+[ ! -f "$kdopst_unit/monitors/smart-log.after.json" ] ||
+	smart_before=$kdopst_unit/monitors/smart-log.before.json
 model='file'
 device=()
 controller=/dev/null
 if [ -d "$kept" ]; then
 	controller=$kept/controller
+	pcie=/dev/null
+	[ ! -f "$kept/pcie" ] || pcie=$kept/pcie
 	jq --null-input --rawfile model "$kept/model" --rawfile size "$kept/size" \
 		--rawfile firmware "$kept/firmware" --rawfile transport "$kept/transport" \
-		--rawfile queue "$kept/queue" --slurpfile ctrl "$kept/id-ctrl.json" \
+		--rawfile queue "$kept/queue" --rawfile pcie "$pcie" \
+		--slurpfile ctrl "$kept/id-ctrl.json" \
 		--slurpfile ns "$kept/id-ns.json" --slurpfile smart "$smart_before" \
 		--rawfile filesystem "$kept/filesystem" \
 		--from-file "$krecords/device.jq" >"$log/device.json"
@@ -72,52 +98,59 @@ if [ -d "$kept" ]; then
 fi
 : >"$log/metrics"
 : >"$log/histograms"
-if [ -f "$unit/summary.json" ]; then
-	jq --raw-output --from-file "$files/metrics.jq" "$unit/summary.json" >"$log/metrics"
-	seconds=$(jq '(.elapsed_ns / 1000000000)' "$unit/summary.json")
+if [ -f "$kdopst_unit/summary.json" ]; then
+	jq --raw-output --from-file "$files/metrics.jq" "$kdopst_unit/summary.json" >"$log/metrics"
+	seconds=$(jq '(.elapsed_ns / 1000000000)' "$kdopst_unit/summary.json")
 fi
-[ ! -f "$unit/monitors/smart-log.after.json" ] ||
+[ ! -f "$kdopst_unit/monitors/smart-log.after.json" ] ||
 	jq --null-input --raw-output --slurpfile before "$smart_before" \
-		--slurpfile after "$unit/monitors/smart-log.after.json" \
+		--slurpfile after "$kdopst_unit/monitors/smart-log.after.json" \
 		--from-file "$krecords/smart.jq" >>"$log/metrics"
-[ ! -f "$unit/monitors/vmstat.after" ] ||
+[ ! -f "$kdopst_unit/monitors/vmstat.after" ] ||
 	"$tasks/../monitors/kmon" vmstat diff \
-		"$unit/monitors/vmstat.before" "$unit/monitors/vmstat.after" >>"$log/metrics"
-[ ! -f "$unit/monitors/mthp-stats.after" ] ||
+		"$kdopst_unit/monitors/vmstat.before" "$kdopst_unit/monitors/vmstat.after" >>"$log/metrics"
+[ ! -f "$kdopst_unit/monitors/mthp-stats.after" ] ||
 	"$tasks/../monitors/kmon" mthp diff \
-		"$unit/monitors/mthp-stats.before" "$unit/monitors/mthp-stats.after" >>"$log/metrics"
-[ ! -f "$unit/monitors/buddyinfo.after" ] ||
+		"$kdopst_unit/monitors/mthp-stats.before" "$kdopst_unit/monitors/mthp-stats.after" >>"$log/metrics"
+[ ! -f "$kdopst_unit/monitors/buddyinfo.after" ] ||
 	"$tasks/../monitors/kmon" buddyinfo diff \
-		"$unit/monitors/buddyinfo.before" "$unit/monitors/buddyinfo.after" >>"$log/metrics"
-[ ! -f "$unit/monitors/pagetypeinfo.after" ] ||
+		"$kdopst_unit/monitors/buddyinfo.before" "$kdopst_unit/monitors/buddyinfo.after" >>"$log/metrics"
+[ ! -f "$kdopst_unit/monitors/pagetypeinfo.after" ] ||
 	"$tasks/../monitors/kmon" pagetypeinfo diff \
-		"$unit/monitors/pagetypeinfo.before" "$unit/monitors/pagetypeinfo.after" >>"$log/metrics"
-if [ -f "$unit/monitors/procstat.after" ]; then
+		"$kdopst_unit/monitors/pagetypeinfo.before" "$kdopst_unit/monitors/pagetypeinfo.after" >>"$log/metrics"
+if [ -f "$kdopst_unit/monitors/procstat.after" ]; then
 	procstat_args=()
 	[ ! -s "$controller" ] || procstat_args=(--controller "$(<"$controller")")
 	"$tasks/../monitors/kmon" procstat diff \
-		"$unit/monitors/procstat.before" "$unit/monitors/procstat.after" \
+		"$kdopst_unit/monitors/procstat.before" "$kdopst_unit/monitors/procstat.after" \
 		"${procstat_args[@]}" >>"$log/metrics"
 fi
-[ ! -f "$unit/monitors/blockstat.after" ] ||
-	"$tasks/../monitors/kmon" blockstat diff \
-		"$unit/monitors/blockstat.before" "$unit/monitors/blockstat.after" >>"$log/metrics"
-if [ -d "$unit/monitors" ]; then
-	find "$unit/monitors" -name '*_monitor' -exec cat {} + >"$log/monitors"
+[ ! -f "$kdopst_unit/monitors/blockstat.after" ] ||
+	"$tasks/../monitors/kmon" blockstat diff --seconds "$seconds" \
+		"$kdopst_unit/monitors/blockstat.before" "$kdopst_unit/monitors/blockstat.after" >>"$log/metrics"
+[ ! -f "$kdopst_unit/monitors/qemu-threads.after.json" ] ||
+	"$tasks/../monitors/kmon" qemu-threads diff \
+		"$kdopst_unit/monitors/qemu-threads.before.json" \
+		"$kdopst_unit/monitors/qemu-threads.after.json" >>"$log/metrics"
+[ ! -f "$kdopst_unit/monitors/perf-stat.csv" ] ||
+	"$tasks/../monitors/kmon" perf-stat parse \
+		"$kdopst_unit/monitors/perf-stat.csv" >>"$log/metrics"
+if [ -d "$kdopst_unit/monitors" ]; then
+	find "$kdopst_unit/monitors" -name '*_monitor' -exec cat {} + >"$log/monitors"
 	jq --raw-output --slurp --from-file "$krecords/monitors.jq" "$log/monitors" >>"$log/metrics"
 	jq --raw-output --slurp --from-file "$krecords/histograms.jq" "$log/monitors" >"$log/histograms"
-	if [ -f "$unit/monitors/buddyinfo.before" ] && [ -f "$unit/monitors/buddyinfo.after" ]; then
+	if [ -f "$kdopst_unit/monitors/buddyinfo.before" ] && [ -f "$kdopst_unit/monitors/buddyinfo.after" ]; then
 		"$tasks/../monitors/kmon" buddyinfo hist \
-			"$unit/monitors/buddyinfo.before" "$unit/monitors/buddyinfo.after" >>"$log/histograms"
-	elif [ -f "$unit/monitors/buddyinfo.after" ]; then
-		"$tasks/../monitors/kmon" buddyinfo hist "$unit/monitors/buddyinfo.after" >>"$log/histograms"
+			"$kdopst_unit/monitors/buddyinfo.before" "$kdopst_unit/monitors/buddyinfo.after" >>"$log/histograms"
+	elif [ -f "$kdopst_unit/monitors/buddyinfo.after" ]; then
+		"$tasks/../monitors/kmon" buddyinfo hist "$kdopst_unit/monitors/buddyinfo.after" >>"$log/histograms"
 	fi
 fi
-cd "$directory"
+cd "$kdopst_directory"
 krecord sample --command "syscall_replayer $title" \
 	--output "syscall-replay/$model/$title.json" --exit "$exit_status" \
 	--started "$started" --seconds "$seconds" \
-	--machine "$unit/machine" "${virtual[@]}" "${device[@]}" \
+	--machine "$kdopst_unit/machine" "${virtual[@]}" "${device[@]}" \
 	--resources "$log/cgroup" \
 	--metrics "$log/metrics" --histograms "$log/histograms" \
 	--line "$log/unit" --output-file "$log/stderr" \

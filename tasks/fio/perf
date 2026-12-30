@@ -12,31 +12,46 @@
 ##       --job tasks/fio/files/jobs/atomic-write.fio \
 ##       --filename /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme0_1
 set -o errexit -o nounset -o pipefail
-if [ "${1-}" != --aux-path ] || [ "${3-}" != --job ] || [ "${5-}" != --filename ] ||
-	[ $# -ne 6 ]; then
-	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
-	exit 2
-fi
-aux_path=$(realpath --canonicalize-missing "$2")
-job=$(realpath "$4")
-section=$(basename "$job" .fio)
+usage() { sed --quiet 's/^## \{0,1\}//p' "$0" >&2 && exit 2; }
+parse() {
+	local arguments longoptions=aux-path:,job:,filename:
+	unset "${!kdopst_@}"
+	arguments=$(getopt --options '' --longoptions "$longoptions" --name "$0" -- "$@") || usage
+	eval set -- "$arguments"
+	while [ "$1" != -- ]; do
+		case $1 in
+		--aux-path) kdopst_aux_path=$2 ;;
+		--job) kdopst_job=$2 ;;
+		--filename) kdopst_filename=$2 ;;
+		*) usage ;;
+		esac
+		shift 2
+	done
+	shift
+	[ -v kdopst_aux_path ] && [ -v kdopst_job ] && [ -v kdopst_filename ] || usage
+	[ $# -eq 0 ] || usage
+}
+parse "$@"
+kdopst_aux_path=$(realpath --canonicalize-missing "$kdopst_aux_path")
+kdopst_job=$(realpath "$kdopst_job")
+section=$(basename "$kdopst_job" .fio)
 
 PS4='$ ' && set -o xtrace
-# What the job file expands, DEVICE first: the kernel's name for PATH.
-mapfile -t environment <"$aux_path/environment"
-if grep --quiet --line-regexp --fixed-strings '[warm-up]' "$job"; then
+# What the job file expands, FILENAME first: the kernel's name for PATH.
+mapfile -t environment <"$kdopst_aux_path/environment"
+if grep --quiet --line-regexp --fixed-strings '[warm-up]' "$kdopst_job"; then
 	env "${environment[@]}" fio --output-format=json --section=warm-up \
-		--aux-path="$aux_path" --filename="${environment[0]#DEVICE=}" \
-		--output="$aux_path/warm-up" "$job" >&2
+		--aux-path="$kdopst_aux_path" --filename="${environment[0]#FILENAME=}" \
+		--output="$kdopst_aux_path/warm-up" "$kdopst_job" >&2
 fi
 # 99 samples a second of each processor: perf's default of 4000 writes
 # gigabytes for the processors of a NUMA node over two minutes.
 env "${environment[@]}" perf record --all-cpus --call-graph fp --freq 99 \
-	--output "$aux_path/perf.data" --event '{cycles,instructions,ref-cycles}:S' -- \
-	fio --output-format=json --section="$section" --aux-path="$aux_path" \
-	--filename="${environment[0]#DEVICE=}" "$job"
+	--output "$kdopst_aux_path/perf.data" --event '{cycles,instructions,ref-cycles}:S' -- \
+	fio --output-format=json --section="$section" --aux-path="$kdopst_aux_path" \
+	--filename="${environment[0]#FILENAME=}" "$kdopst_job"
 # This machine's kernel names its own symbols, so the report is made
 # here. A column for each event: a processor's seconds follow its
 # frequency, its instructions do not.
-perf report --input "$aux_path/perf.data" --no-children --stdio --group \
-	--show-total-period >"$aux_path/report"
+perf report --input "$kdopst_aux_path/perf.data" --no-children --stdio --group \
+	--show-total-period >"$kdopst_aux_path/report"

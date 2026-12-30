@@ -9,30 +9,42 @@
 ##   tasks/b4/shazam --directory ~/wt/qemu \
 ##       --msgid 20260101-topic-v1-0-0123456789ab@example.org
 set -o errexit -o nounset -o pipefail
-if [ "${1-}" != --directory ] || [ "${3-}" != --msgid ] || [ $# -lt 4 ] ||
-	[ "${5---}" != -- ]; then
-	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
-	exit 2
-fi
-directory=$(realpath "$2") msgid=$4
-shift 4
-[ $# -eq 0 ] || shift
+usage() { sed --quiet 's/^## \{0,1\}//p' "$0" >&2 && exit 2; }
+parse() {
+	local arguments longoptions=directory:,msgid:
+	unset "${!kdopst_@}"
+	arguments=$(getopt --options '' --longoptions "$longoptions" --name "$0" -- "$@") || usage
+	eval set -- "$arguments"
+	while [ "$1" != -- ]; do
+		case $1 in
+		--directory) kdopst_directory=$2 ;;
+		--msgid) kdopst_msgid=$2 ;;
+		*) usage ;;
+		esac
+		shift 2
+	done
+	shift
+	[ -v kdopst_directory ] && [ -v kdopst_msgid ] || usage
+	kdopst_arguments=("$@")
+}
+parse "$@"
+kdopst_directory=$(realpath "$kdopst_directory")
 # b4 would apply the latest revision it finds: pin the one posted as
 # the Message-ID, from the first subject of the thread.
 version=$(sed --quiet '/^Subject: \[/{s/^[^]]*\bv\([0-9]\+\)\b.*/\1/p;q}' \
-	"$directory/build/logs/b4-mbox/thread.mbx")
+	"$kdopst_directory/build/logs/b4-mbox/thread.mbx")
 kept=build/logs/b4-shazam
 
 PS4='$ ' && set -o xtrace
 # b4 applies in the worktree it runs in.
-cd "$directory"
+cd "$kdopst_directory"
 mkdir --parents --verbose "$kept"
-echo "$msgid" | tee "$kept/message-id"
+echo "$kdopst_msgid" | tee "$kept/message-id"
 b4 --no-stdin --config b4.shazam-am-flags=--committer-date-is-author-date \
 	shazam --add-link --make-fetch-head \
-	--use-version "${version:-1}" "$msgid" "$@"
+	--use-version "${version:-1}" "$kdopst_msgid" "${kdopst_arguments[@]}"
 # The record needs a ref, so FETCH_HEAD becomes a branch, which a rerun
 # resets.
-git switch --force-create "b4/${msgid%@*}" FETCH_HEAD
+git switch --force-create "b4/${kdopst_msgid%@*}" FETCH_HEAD
 commit=$(git rev-parse HEAD)
 echo "commit=$commit"

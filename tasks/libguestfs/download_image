@@ -9,13 +9,30 @@
 ##   tasks/libguestfs/download_image \
 ##       --directory ~/.local/state/machines --distribution debian-13
 set -o errexit -o nounset -o pipefail
-if [ "${1-}" != --directory ] || [ "${3-}" != --distribution ] ||
-	[ $# -ne 4 ] || [ ! -d "$(dirname "$0")/files/images/$4" ] || [[ $4 == */* ]]; then
-	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
-	exit 2
-fi
-directory=$2 distribution=$4
-images=$(realpath "$(dirname "$0")")/files/images/$distribution
+usage() { sed --quiet 's/^## \{0,1\}//p' "$0" >&2 && exit 2; }
+parse() {
+	local arguments longoptions=directory:,distribution:
+	unset "${!kdopst_@}"
+	arguments=$(getopt --options '' --longoptions "$longoptions" --name "$0" -- "$@") || usage
+	eval set -- "$arguments"
+	while [ "$1" != -- ]; do
+		case $1 in
+		--directory) kdopst_directory=$2 ;;
+		--distribution) kdopst_distribution=$2 ;;
+		*) usage ;;
+		esac
+		shift 2
+	done
+	shift
+	[ -v kdopst_directory ] && [ -v kdopst_distribution ] || usage
+	if [ ! -d "$(dirname "$0")/files/images/$kdopst_distribution" ] ||
+		[[ $kdopst_distribution == */* ]]; then
+		usage
+	fi
+	[ $# -eq 0 ] || usage
+}
+parse "$@"
+images=$(realpath "$(dirname "$0")")/files/images/$kdopst_distribution
 machine=$(uname --machine)
 arch=$(sed 's/x86_64/amd64/;s/aarch64/arm64/' <<<"$machine")
 # urls, the image first, and the import, verify and check commands, a
@@ -33,19 +50,19 @@ image=$(basename "${urls[0]}")
 PS4='$ ' && set -o xtrace
 # The image is moved after its checks, so one in DIR passed them, and a
 # run cut before the link is made only makes the link.
-if [ ! -e "$directory/$image" ]; then
-	mkdir --parents --verbose "$directory/download"
+if [ ! -e "$kdopst_directory/$image" ]; then
+	mkdir --parents --verbose "$kdopst_directory/download"
 	# shellcheck disable=SC2164 # errexit ends the task where cd fails
-	cd "$directory/download"
+	cd "$kdopst_directory/download"
 	mkdir --parents --mode=0700 --verbose gnupg
 	curl --fail --fail-early --location --continue-at - --remote-name-all "${urls[@]}"
 	"${import[@]}"
 	"${verify[@]}"
 	"${check[@]}"
-	mv --verbose "$image" "$directory"
+	mv --verbose "$image" "$kdopst_directory"
 fi
 # The link is what the guests' disks name, so it is renamed into place
 # whole: ln --force would remove it first.
-ln --symbolic --force --no-target-directory --verbose "$image" "$directory/$distribution.qcow2.new"
-mv --no-target-directory --verbose "$directory/$distribution.qcow2.new" "$directory/$distribution.qcow2"
-rm --recursive --force --verbose "$directory/download"
+ln --symbolic --force --no-target-directory --verbose "$image" "$kdopst_directory/$kdopst_distribution.qcow2.new"
+mv --no-target-directory --verbose "$kdopst_directory/$kdopst_distribution.qcow2.new" "$kdopst_directory/$kdopst_distribution.qcow2"
+rm --recursive --force --verbose "$kdopst_directory/download"

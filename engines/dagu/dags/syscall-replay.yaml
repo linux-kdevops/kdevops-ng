@@ -74,6 +74,13 @@ params:
           Pass --only-mapped to syscall_replayer so unmapped absolute and
           cwd-resolved paths are skipped cleanly
           (https://github.com/SamsungDS/ebpf-syscall/blob/main/man/syscall_replayer.1).
+      buffer_pages:
+        type: string
+        default: ""
+        description: >-
+          Optional --buffer-pages backing mode for syscall_replayer I/O buffers
+          (4k, thp, or hugetlb;
+          https://github.com/SamsungDS/ebpf-syscall/blob/main/man/syscall_replayer.1).
       paced:
         type: boolean
         default: true
@@ -101,6 +108,38 @@ params:
           Optional QEMU nvme-ns physical_block_size property in bytes (e.g.
           512 or 4096;
           https://www.qemu.org/docs/master/system/devices/nvme.html).
+      file:
+        type: string
+        default: ""
+        description: >-
+          Optional QEMU drive.nvme0-ns0.file backing image path (e.g.
+          /dev/shm/<machine>-ns0.raw for tmpfs RAM-backed replays;
+          https://www.qemu.org/docs/master/system/qemu-block-drivers.html).
+      aio:
+        type: string
+        default: ""
+        description: >-
+          Optional QEMU backing drive aio backend (threads or io_uring;
+          https://www.qemu.org/docs/master/system/qemu-block-drivers.html).
+      cache:
+        type: string
+        default: ""
+        description: >-
+          Optional QEMU backing drive cache mode (none, unsafe, or writeback;
+          https://www.qemu.org/docs/master/system/qemu-block-drivers.html).
+      null_co:
+        type: string
+        default: ""
+        description: >-
+          Optional size (e.g. 4G) for an extra null-co NVMe namespace at
+          nsid=3 (/dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_nvme0_3).
+      max_sectors_kb:
+        type: string
+        default: ""
+        description: >-
+          Optional block queue max_sectors_kb written to sysfs before the
+          replay (requires root on the target; raises the 4 MiB default cap
+          for mdts >= 11).
       monitor:
         type: string
         default: ""
@@ -118,11 +157,13 @@ steps:
       tasks/qemu-system/nvme-geometry --machine "${machine}"
       --mdts "${mdts}" --logical-block-size "${logical_block_size}"
       --physical-block-size "${physical_block_size}"
+      --file "${file}" --aio "${aio}" --cache "${cache}"
+      --null-co "${null_co}"
     preconditions:
       - condition: "${machine}"
         expected: .host
         negate: true
-      - condition: "${mdts}${logical_block_size}${physical_block_size}"
+      - condition: "${mdts}${logical_block_size}${physical_block_size}${file}${aio}${cache}${null_co}"
         expected: "re:.+"
     continue_on:
       skipped: true
@@ -140,6 +181,7 @@ steps:
       tasks/replay/prepare --output "${output}"
       --unit syscall-replay.service
       --device "${device}" --monitor "${monitor}"
+      --max-sectors-kb "${max_sectors_kb}"
     nodes:
       labels: machine=${machine}
     preconditions:
@@ -154,9 +196,21 @@ steps:
       tasks/replay/prepare --output "${output}"
       --unit syscall-replay.service
       --device "${device}" --monitor "${monitor}"
+      --max-sectors-kb "${max_sectors_kb}"
     preconditions:
       - condition: "${machine}"
         expected: .host
+    continue_on:
+      skipped: true
+
+  - id: qemu_threads_before
+    run: >-
+      tasks/qemu-system/threads-dump --machine "${machine}"
+      --output "${output}/monitors/qemu-threads.before.json"
+    preconditions:
+      - condition: "${machine}"
+        expected: .host
+        negate: true
     continue_on:
       skipped: true
 
@@ -173,9 +227,20 @@ steps:
       --summary "${output}/summary.json"
       --cwd "${cwd}" --map "${map}" --root "${root}"
       --allow-writes="${allow_writes}" --only-mapped="${only_mapped}"
-      --paced="${paced}"
+      --buffer-pages "${buffer_pages}" --paced="${paced}"
     nodes:
       labels: machine=${machine}
+    preconditions:
+      - condition: "${machine}"
+        expected: .host
+        negate: true
+    continue_on:
+      skipped: true
+
+  - id: qemu_threads_after
+    run: >-
+      tasks/qemu-system/threads-dump --machine "${machine}"
+      --output "${output}/monitors/qemu-threads.after.json"
     preconditions:
       - condition: "${machine}"
         expected: .host
@@ -196,7 +261,7 @@ steps:
       --summary "${output}/summary.json"
       --cwd "${cwd}" --map "${map}" --root "${root}"
       --allow-writes="${allow_writes}" --only-mapped="${only_mapped}"
-      --paced="${paced}"
+      --buffer-pages "${buffer_pages}" --paced="${paced}"
     preconditions:
       - condition: "${machine}"
         expected: .host

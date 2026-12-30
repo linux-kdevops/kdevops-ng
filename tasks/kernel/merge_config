@@ -9,18 +9,29 @@
 ##   tasks/kernel/merge_config --directory ~/linux \
 ##       --profile block-layer+nvm-express-driver
 set -o errexit -o nounset -o pipefail
-if [ "${1-}" != --directory ] || [ "${3-}" != --profile ] || [ $# -lt 4 ] ||
-	[ "${5---}" != -- ]; then
-	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
-	exit 2
-fi
-directory=$2 profile=$4
-shift 4
-[ $# -eq 0 ] || shift
+usage() { sed --quiet 's/^## \{0,1\}//p' "$0" >&2 && exit 2; }
+parse() {
+	local arguments longoptions=directory:,profile:
+	unset "${!kdopst_@}"
+	arguments=$(getopt --options '' --longoptions "$longoptions" --name "$0" -- "$@") || usage
+	eval set -- "$arguments"
+	while [ "$1" != -- ]; do
+		case $1 in
+		--directory) kdopst_directory=$2 ;;
+		--profile) kdopst_profile=$2 ;;
+		*) usage ;;
+		esac
+		shift 2
+	done
+	shift
+	[ -v kdopst_directory ] && [ -v kdopst_profile ] || usage
+	kdopst_arguments=("$@")
+}
+parse "$@"
 files=$(realpath "$(dirname "$0")")/files
 configs=$(realpath "$(dirname "$0")/../../vendor/kfragments/kernel/configs")
 arch=${ARCH:-$(uname --machine | sed 's/aarch64/arm64/;s/riscv64/riscv/')}
-IFS=+ read -r -a names <<<"$profile"
+IFS=+ read -r -a names <<<"$kdopst_profile"
 lists=$(sed '/^#/d' "${names[@]/#/$files/profiles/}" && echo core/localversion.config)
 # grep below takes what it finds and says nothing of a name it does not.
 if unknown=$(grep --fixed-strings --line-regexp --invert-match --file="$files/fragments" <<<"$lists"); then
@@ -35,7 +46,7 @@ fragments=("${fragments[@]/#/build/kfragments/}")
 
 PS4='$ ' && set -o xtrace
 # merge_config.sh is a script of the tree, which names it from its top.
-cd "$directory"
+cd "$kdopst_directory"
 mkdir --parents --verbose build
 # The link keeps this host's paths out of the log and the record.
 ln --symbolic --force --no-dereference --verbose "$configs" build/kfragments
@@ -43,7 +54,7 @@ ln --symbolic --force --no-dereference --verbose "$configs" build/kfragments
 rm --force --verbose build/.config.{name,fragments}
 # No -y, though kfragments recommends it with a builtin/ fragment: a
 # builtin fragment wins by coming after the one it overrides.
-scripts/kconfig/merge_config.sh -n -O build "$@" "${fragments[@]}"
+scripts/kconfig/merge_config.sh -n -O build "${kdopst_arguments[@]}" "${fragments[@]}"
 # A record names the configuration by these files.
-echo "$profile" | tee build/.config.name
+echo "$kdopst_profile" | tee build/.config.name
 printf '%s\n' "${fragments[@]}" | tee build/.config.fragments

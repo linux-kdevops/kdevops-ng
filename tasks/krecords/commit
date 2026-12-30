@@ -12,11 +12,25 @@
 ##   tasks/krecords/commit --path linux/v7.4/v7.4-rc3-230-g4405c18c95d2 \
 ##       --ran "blktests nvme"
 set -o errexit -o nounset -o pipefail
-if [ "${1-}" != --path ] || [ "${3-}" != --ran ] || [ $# -ne 4 ]; then
-	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
-	exit 2
-fi
-path=$2 ran=$4
+usage() { sed --quiet 's/^## \{0,1\}//p' "$0" >&2 && exit 2; }
+parse() {
+	local arguments longoptions=path:,ran:
+	unset "${!kdopst_@}"
+	arguments=$(getopt --options '' --longoptions "$longoptions" --name "$0" -- "$@") || usage
+	eval set -- "$arguments"
+	while [ "$1" != -- ]; do
+		case $1 in
+		--path) kdopst_path=$2 ;;
+		--ran) kdopst_ran=$2 ;;
+		*) usage ;;
+		esac
+		shift 2
+	done
+	shift
+	[ -v kdopst_path ] && [ -v kdopst_ran ] || usage
+	[ $# -eq 0 ] || usage
+}
+parse "$@"
 
 PS4='$ ' && set -o xtrace
-krecord commit --path "$path" --ran "$ran"
+krecord commit --path "$kdopst_path" --ran "$kdopst_ran"

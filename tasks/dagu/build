@@ -7,18 +7,29 @@
 ##
 ##   tasks/dagu/build --directory ~/dagu
 set -o errexit -o nounset -o pipefail
-if [ "${1-}" != --directory ] || [ $# -lt 2 ] || [ "${3---}" != -- ]; then
-	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
-	exit 2
-fi
-directory=$2
-shift 2
-[ $# -eq 0 ] || shift
-directory=$(realpath "$directory")
+usage() { sed --quiet 's/^## \{0,1\}//p' "$0" >&2 && exit 2; }
+parse() {
+	local arguments longoptions=directory:
+	unset "${!kdopst_@}"
+	arguments=$(getopt --options '' --longoptions "$longoptions" --name "$0" -- "$@") || usage
+	eval set -- "$arguments"
+	while [ "$1" != -- ]; do
+		case $1 in
+		--directory) kdopst_directory=$2 ;;
+		*) usage ;;
+		esac
+		shift 2
+	done
+	shift
+	[ -v kdopst_directory ] || usage
+	kdopst_arguments=("$@")
+}
+parse "$@"
+kdopst_directory=$(realpath "$kdopst_directory")
 # Dagu's release tags are v*, most not annotated, among those of its
 # Helm chart.
-version=$(git -C "$directory" describe --tags --match 'v*' --always --dirty \
+version=$(git -C "$kdopst_directory" describe --tags --match 'v*' --always --dirty \
 	--abbrev=12)
 
 PS4='$ ' && set -o xtrace
-go build -C "$directory" "$@" -ldflags "-X main.version=$version" -o build/dagu ./cmd
+go build -C "$kdopst_directory" "${kdopst_arguments[@]}" -ldflags "-X main.version=$version" -o build/dagu ./cmd

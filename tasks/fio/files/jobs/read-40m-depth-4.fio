@@ -1,0 +1,25 @@
+; SPDX-License-Identifier: copyleft-next-0.3.1
+;
+; Sequential 40 MiB direct reads at depth 4 per hardware queue, matching
+; the Spark lmcache-fs chunk size to measure large-IO read saturation on
+; raw NVMe or a mounted filesystem file.
+
+[global]
+readwrite=read
+blocksize=40m
+size=240m
+ioengine=io_uring
+iodepth=4
+direct=1
+; Direct I/O passes the page cache, whose flush needs CAP_SYS_ADMIN.
+invalidate=0
+numjobs=${MQ_QUEUES}
+group_reporting
+time_based
+
+[warm-up]
+runtime=3
+
+[read-40m-depth-4]
+stonewall
+runtime=10

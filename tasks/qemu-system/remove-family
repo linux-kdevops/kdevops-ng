@@ -9,13 +9,26 @@
 ##
 ##   tasks/qemu-system/remove-family --family blktests
 set -o errexit -o nounset -o pipefail
-if [ "${1-}" != --family ] || [ $# -ne 2 ]; then
-	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
-	exit 2
-fi
-family=$2
+usage() { sed --quiet 's/^## \{0,1\}//p' "$0" >&2 && exit 2; }
+parse() {
+	local arguments longoptions=family:
+	unset "${!kdopst_@}"
+	arguments=$(getopt --options '' --longoptions "$longoptions" --name "$0" -- "$@") || usage
+	eval set -- "$arguments"
+	while [ "$1" != -- ]; do
+		case $1 in
+		--family) kdopst_family=$2 ;;
+		*) usage ;;
+		esac
+		shift 2
+	done
+	shift
+	[ -v kdopst_family ] || usage
+	[ $# -eq 0 ] || usage
+}
+parse "$@"
 config=${XDG_CONFIG_HOME:-$HOME/.config}/qemu/systemd
 
 PS4='$ ' && set -o xtrace
-rm --recursive --force --verbose "$config/$family-.qemu.d"
+rm --recursive --force --verbose "$config/$kdopst_family-.qemu.d"
 systemctl --user start qemu-system-generator.service

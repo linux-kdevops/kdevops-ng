@@ -9,23 +9,39 @@
 ##
 ##   tasks/blktests/check --group block
 set -o errexit -o nounset -o pipefail
-if [ "${1-}" != --group ] || [ $# -ne 2 ] || [ -z "$2" ] ||
-	[[ $2 == /* || $2 == */ || $2 =~ (^|/)\.\.?(/|$) ]]; then
-	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
-	exit 2
-fi
-group=$2
-instance=$(systemd-escape -- "$group")
+usage() { sed --quiet 's/^## \{0,1\}//p' "$0" >&2 && exit 2; }
+parse() {
+	local arguments longoptions=group:
+	unset "${!kdopst_@}"
+	arguments=$(getopt --options '' --longoptions "$longoptions" --name "$0" -- "$@") || usage
+	eval set -- "$arguments"
+	while [ "$1" != -- ]; do
+		case $1 in
+		--group) kdopst_group=$2 ;;
+		*) usage ;;
+		esac
+		shift 2
+	done
+	shift
+	[ -v kdopst_group ] || usage
+	if [ -z "$kdopst_group" ] ||
+		[[ $kdopst_group == /* || $kdopst_group == */ || $kdopst_group =~ (^|/)\.\.?(/|$) ]]; then
+		usage
+	fi
+	[ $# -eq 0 ] || usage
+}
+parse "$@"
+instance=$(systemd-escape -- "$kdopst_group")
 prefix=$HOME/.local/lib/blktests
 results=/var/lib/blktests/$(uname --kernel-release)/results
 # config reads the group and the results from these.
-export BLKTESTS_TESTS=$group BLKTESTS_RESULTS=$results
+export BLKTESTS_TESTS=$kdopst_group BLKTESTS_RESULTS=$results
 
 PS4='$ ' && set -o xtrace
 # GROUP.exclude and GROUP.crashed stay: tasks/blktests/resume wrote them
 # for this run. What the unit printed of an earlier run goes, or a record
 # would take it for this run's.
-rm --recursive --force --verbose "${results:?}/$group" \
+rm --recursive --force --verbose "${results:?}/$kdopst_group" \
 	"$results/$instance".{stdout,stderr,done}
 # The devices of the zbd and the fscrypt tests, where the disk has them.
 systemctl start blktests-zoned.service blktests-fscrypt.service || true
@@ -34,10 +50,10 @@ systemctl start blktests-zoned.service blktests-fscrypt.service || true
 cd "$prefix"
 # The fallback devices' run ends nothing.
 ./check --config=/etc/blktests/config --config=/etc/blktests/fallback \
-	--output="$results/$group" "$group" || true
+	--output="$results/$kdopst_group" "$kdopst_group" || true
 # check exits 1 where a test failed, and 2 or 3 for its own error or a
 # wedged device.
 status=0
-./check --config=/etc/blktests/config --output="$results/$group" "$group" ||
+./check --config=/etc/blktests/config --output="$results/$kdopst_group" "$kdopst_group" ||
 	status=$?
 [ "$status" -le 1 ] || exit "$status"

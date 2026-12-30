@@ -9,17 +9,32 @@
 ##   tasks/kernel/compile_commands-from --directory ~/linux \
 ##       --tree ~/linux-built
 set -o errexit -o nounset -o pipefail
-if [ "${1-}" != --directory ] || [ "${3-}" != --tree ] || [ $# -ne 4 ]; then
-	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
-	exit 2
-fi
-directory=$(realpath "$2") tree=$(realpath "$4")
+usage() { sed --quiet 's/^## \{0,1\}//p' "$0" >&2 && exit 2; }
+parse() {
+	local arguments longoptions=directory:,tree:
+	unset "${!kdopst_@}"
+	arguments=$(getopt --options '' --longoptions "$longoptions" --name "$0" -- "$@") || usage
+	eval set -- "$arguments"
+	while [ "$1" != -- ]; do
+		case $1 in
+		--directory) kdopst_directory=$2 ;;
+		--tree) kdopst_tree=$2 ;;
+		*) usage ;;
+		esac
+		shift 2
+	done
+	shift
+	[ -v kdopst_directory ] && [ -v kdopst_tree ] || usage
+	[ $# -eq 0 ] || usage
+}
+parse "$@"
+kdopst_directory=$(realpath "$kdopst_directory") kdopst_tree=$(realpath "$kdopst_tree")
 files=$(realpath "$(dirname "$0")")/files
 
 PS4='$ ' && set -o xtrace
-mkdir --parents --verbose "$directory/build"
-jq --arg tree "$tree" --arg directory "$directory" \
-	--from-file "$files/compile_commands.jq" "$tree/build/compile_commands.json" \
-	>"$directory/build/compile_commands.json.new"
-mv --force --verbose "$directory/build/compile_commands.json.new" \
-	"$directory/build/compile_commands.json"
+mkdir --parents --verbose "$kdopst_directory/build"
+jq --arg tree "$kdopst_tree" --arg directory "$kdopst_directory" \
+	--from-file "$files/compile_commands.jq" "$kdopst_tree/build/compile_commands.json" \
+	>"$kdopst_directory/build/compile_commands.json.new"
+mv --force --verbose "$kdopst_directory/build/compile_commands.json.new" \
+	"$kdopst_directory/build/compile_commands.json"

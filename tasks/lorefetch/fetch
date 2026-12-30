@@ -10,23 +10,36 @@
 ##       --profile nvm-express-driver \
 ##       --maildir ~/.local/state/lore/nvm-express-driver
 set -o errexit -o nounset -o pipefail
-if [ "${1-}" != --directory ] || [ "${3-}" != --profile ] ||
-	[ "${5-}" != --maildir ] || [ $# -lt 6 ] || [ "${7---}" != -- ]; then
-	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
-	exit 2
-fi
-directory=$(realpath "$2") profile=$4 maildir=$6
-shift 6
-[ $# -eq 0 ] || shift
+usage() { sed --quiet 's/^## \{0,1\}//p' "$0" >&2 && exit 2; }
+parse() {
+	local arguments longoptions=directory:,profile:,maildir:
+	unset "${!kdopst_@}"
+	arguments=$(getopt --options '' --longoptions "$longoptions" --name "$0" -- "$@") || usage
+	eval set -- "$arguments"
+	while [ "$1" != -- ]; do
+		case $1 in
+		--directory) kdopst_directory=$2 ;;
+		--profile) kdopst_profile=$2 ;;
+		--maildir) kdopst_maildir=$2 ;;
+		*) usage ;;
+		esac
+		shift 2
+	done
+	shift
+	[ -v kdopst_directory ] && [ -v kdopst_profile ] && [ -v kdopst_maildir ] || usage
+	kdopst_arguments=("$@")
+}
+parse "$@"
+kdopst_directory=$(realpath "$kdopst_directory")
 files=$(realpath "$(dirname "$0")")/files
 tools=$(realpath "$(dirname "$0")/../krecords/files/tools")
 entry=$(sed --quiet '2s/^# MAINTAINERS: //p' \
-	"$(dirname "$0")/../kernel/files/profiles/$profile")
+	"$(dirname "$0")/../kernel/files/profiles/$kdopst_profile")
 : "${entry:?}"
-patterns=$(awk --assign entry="$entry" --file "$files/patterns.awk" "$directory/MAINTAINERS")
+patterns=$(awk --assign entry="$entry" --file "$files/patterns.awk" "$kdopst_directory/MAINTAINERS")
 terms=
 for pattern in $patterns; do
-	for match in $(cd "$directory" && compgen -G "$pattern"); do
+	for match in $(cd "$kdopst_directory" && compgen -G "$pattern"); do
 		terms+="${terms:+ OR }dfn:${match%/}"
 	done
 done
@@ -34,12 +47,12 @@ done
 # A relative date: lorefetch resumes only while the query is the same.
 query="($terms) AND s:PATCH AND NOT s:Re AND NOT s:FAILED"
 query+=" AND NOT t:stable@vger.kernel.org AND d:30.days.ago.."
-kept=$directory/build/logs/lorefetch-fetch
+kept=$kdopst_directory/build/logs/lorefetch-fetch
 
 PS4='$ ' && set -o xtrace
-mkdir --parents --verbose "$maildir"/{cur,new,tmp} "$kept"
+mkdir --parents --verbose "$kdopst_maildir"/{cur,new,tmp} "$kept"
 # tasks/lorefetch/record files the mail under this query and these tools.
 echo "$query" | tee "$kept/query.new"
 mv --force --verbose "$kept/query.new" "$kept/query"
 "$tools" "$kept/tools" "$files/tools"
-lorefetch --query "$query" --maildir "$maildir" "$@"
+lorefetch --query "$query" --maildir "$kdopst_maildir" "${kdopst_arguments[@]}"

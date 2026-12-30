@@ -8,8 +8,8 @@
 ; and verify_header_seed are off for the same reasons. metrics.jq needs group_reporting.
 
 [atomic-verify-merge]
-rw=write
-bs=16k
+readwrite=write
+blocksize=16k
 size=256m
 direct=1
 ; Direct I/O passes the page cache, whose flush needs CAP_SYS_ADMIN.

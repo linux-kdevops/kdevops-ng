@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: copyleft-next-0.3.1
+## Usage: tasks/kvcache/start --output DIR --config FILE --preset PRESET
+##
+## Replay kvcache-bench's preset PRESET once against the running vLLM
+## that serves the configuration file FILE, on the machine this runs on
+## and the kernel it runs, and keep the run's files in DIR:
+##
+##   tasks/kvcache/start \
+##       --output ~/linux/build/logs/kvcache-start/lmcache/swebench-realistic \
+##       --config tasks/vllm/files/configs/lmcache.yaml \
+##       --preset swebench-realistic
+set -o errexit -o nounset -o pipefail
+usage() { sed --quiet 's/^## \{0,1\}//p' "$0" >&2 && exit 2; }
+parse() {
+	local arguments longoptions=output:,config:,preset:
+	unset "${!kdopst_@}"
+	arguments=$(getopt --options '' --longoptions "$longoptions" --name "$0" -- "$@") || usage
+	eval set -- "$arguments"
+	while [ "$1" != -- ]; do
+		case $1 in
+		--output) kdopst_output=$2 ;;
+		--config) kdopst_config=$2 ;;
+		--preset) kdopst_preset=$2 ;;
+		*) usage ;;
+		esac
+		shift 2
+	done
+	shift
+	[ -v kdopst_output ] && [ -v kdopst_config ] && [ -v kdopst_preset ] || usage
+	[ $# -eq 0 ] || usage
+}
+parse "$@"
+kdopst_output=$(realpath --canonicalize-missing "$kdopst_output")
+server=vllm@$(basename "$kdopst_config" .yaml).service
+krecords=$(realpath "$(dirname "$0")/../krecords/files")
+manager=(--user)
+[ "$EUID" -ne 0 ] || manager=()
+
+PS4='$ ' && set -o xtrace
+mkdir --parents "$kdopst_output"
+if [ -d "$kdopst_output/machine" ]; then
+	PATH=$PATH:/usr/bin:/run/current-system/sw/bin nvidia-smi \
+		--query-compute-apps=pid,used_memory --format=csv,noheader,nounits \
+		>"$kdopst_output/compute-apps.before" 2>/dev/null || rm --force "$kdopst_output/compute-apps.before"
+fi
+status=0
+kvcache-bench --preset "$kdopst_preset" --output "$kdopst_output" || status=$?
+echo "tool: EXIT_STATUS=$status" >&2
+if [ -d "$kdopst_output/machine" ]; then
+	env | grep '^KVBENCH_' >"$kdopst_output/environment" || :
+	cgroup=$(systemctl "${manager[@]}" show --property=ControlGroup --value "$server")
+	mkdir --parents "$kdopst_output/server"
+	cp "/sys/fs/cgroup$cgroup"/{cgroup.procs,cpu.stat,cpu.pressure,io.stat,io.pressure,memory.events,memory.peak,memory.pressure,memory.stat,memory.swap.peak,pids.peak} \
+		"$kdopst_output/server" 2>/dev/null || :
+	printf '%s\n' "$server" >"$kdopst_output/server/unit"
+	[ -z "$cgroup" ] || printf '%s\n' "$cgroup" >"$kdopst_output/server/cgroup"
+	if [ -s "$kdopst_output/server/cgroup.procs" ]; then
+		procs=$(while read -r pid; do
+			[ ! -r "/proc/$pid/comm" ] || cat "/proc/$pid/comm" 2>/dev/null || :
+		done <"$kdopst_output/server/cgroup.procs" | LC_ALL=C sort -u)
+		[ -z "$procs" ] || printf '%s\n' "$procs" >"$kdopst_output/server/processes"
+	fi
+	PATH=$PATH:/usr/bin:/run/current-system/sw/bin nvidia-smi \
+		--query-compute-apps=pid,used_memory --format=csv,noheader,nounits \
+		>"$kdopst_output/compute-apps" 2>/dev/null || rm --force "$kdopst_output/compute-apps"
+	[ ! -f "$kdopst_output/disk" ] ||
+		cp "/sys/class/block/$(<"$kdopst_output/disk")/stat" "$kdopst_output/stat.after"
+	# The file the server read, which a host may have changed from the tree's.
+	job=$(systemctl "${manager[@]}" show --property=ExecStart "$server" |
+		sed --quiet 's/.* --config \([^ ]*\) .*/\1/p')
+	cp "$job" "$kdopst_output/job.yaml"
+	: >"$kdopst_output/monitors/tools.list"
+	[ ! -e "$kdopst_output/monitors/nvme_tp_monitor" ] ||
+		echo "nvme_tp_monitor ?--version" >>"$kdopst_output/monitors/tools.list"
+	[ ! -e "$kdopst_output/monitors/iouring_monitor" ] ||
+		echo "iouring_monitor ?--version" >>"$kdopst_output/monitors/tools.list"
+	[ ! -e "$kdopst_output/monitors/syscall_monitor" ] ||
+		echo "syscall_monitor ?--version" >>"$kdopst_output/monitors/tools.list"
+	[ ! -e "$kdopst_output/monitors/mmap_readamp_monitor" ] ||
+		echo "mmap_readamp ?--version" >>"$kdopst_output/monitors/tools.list"
+	[ ! -e "$kdopst_output/monitors/perf-stat.csv" ] ||
+		echo "perf ?--version" >>"$kdopst_output/monitors/tools.list"
+	if [ -s "$kdopst_output/monitors/tools.list" ]; then
+		PATH=$HOME/.local/bin:/usr/local/bin:$PATH \
+			"$krecords/tools" "$kdopst_output/monitors/tools" "$kdopst_output/monitors/tools.list"
+		cat "$kdopst_output/monitors/tools" >>"$kdopst_output/machine/tools"
+	fi
+fi
+exit "$status"

@@ -11,11 +11,24 @@
 ##
 ##   tasks/krecords/changed --since 0
 set -o errexit -o nounset -o pipefail
-if [ "${1-}" != --since ] || [ $# -ne 2 ]; then
-	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
-	exit 2
-fi
-since=$2
+usage() { sed --quiet 's/^## \{0,1\}//p' "$0" >&2 && exit 2; }
+parse() {
+	local arguments longoptions=since:
+	unset "${!kdopst_@}"
+	arguments=$(getopt --options '' --longoptions "$longoptions" --name "$0" -- "$@") || usage
+	eval set -- "$arguments"
+	while [ "$1" != -- ]; do
+		case $1 in
+		--since) kdopst_since=$2 ;;
+		*) usage ;;
+		esac
+		shift 2
+	done
+	shift
+	[ -v kdopst_since ] || usage
+	[ $# -eq 0 ] || usage
+}
+parse "$@"
 
 PS4='$ ' && set -o xtrace
-krecord changed --since "$since"
+krecord changed --since "$kdopst_since"

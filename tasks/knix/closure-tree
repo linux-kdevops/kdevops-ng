@@ -8,22 +8,36 @@
 ##
 ##   tasks/knix/closure-tree --closure guest --package fio --directory ~/fio
 set -o errexit -o nounset -o pipefail
-if [ "${1-}" != --closure ] || [ "${3-}" != --package ] ||
-	[ "${5-}" != --directory ] || [ $# -ne 6 ]; then
-	sed --quiet 's/^## \{0,1\}//p' "$0" >&2
-	exit 2
-fi
-closure=$2 package=$4 directory=$6
+usage() { sed --quiet 's/^## \{0,1\}//p' "$0" >&2 && exit 2; }
+parse() {
+	local arguments longoptions=closure:,package:,directory:
+	unset "${!kdopst_@}"
+	arguments=$(getopt --options '' --longoptions "$longoptions" --name "$0" -- "$@") || usage
+	eval set -- "$arguments"
+	while [ "$1" != -- ]; do
+		case $1 in
+		--closure) kdopst_closure=$2 ;;
+		--package) kdopst_package=$2 ;;
+		--directory) kdopst_directory=$2 ;;
+		*) usage ;;
+		esac
+		shift 2
+	done
+	shift
+	[ -v kdopst_closure ] && [ -v kdopst_package ] && [ -v kdopst_directory ] || usage
+	[ $# -eq 0 ] || usage
+}
+parse "$@"
 checkout=$(realpath "$(dirname "$0")/../..")
 state=${XDG_STATE_HOME:-$HOME/.local/state}/knix
-directory=$(realpath "$directory")
+kdopst_directory=$(realpath "$kdopst_directory")
 
 PS4='$ ' && set -o xtrace
 # Nix only warns of an input the flake lacks, and builds knix's package.
 nix flake metadata --json "$checkout" |
-	jq --exit-status ".locks.nodes.root.inputs[\"$package-src\"]"
+	jq --exit-status ".locks.nodes.root.inputs[\"$kdopst_package-src\"]"
 # git+file takes a tree's uncommitted changes to its tracked files too.
-nix build "$checkout#nixosConfigurations.$closure.config.system.build.toplevel" \
+nix build "$checkout#nixosConfigurations.$kdopst_closure.config.system.build.toplevel" \
 	--override-input host "path:$state/host" \
-	--override-input "$package-src" "git+file://$directory" \
-	--out-link "$state/$closure/closure"
+	--override-input "$kdopst_package-src" "git+file://$kdopst_directory" \
+	--out-link "$state/$kdopst_closure/closure"
